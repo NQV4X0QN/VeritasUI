@@ -15,7 +15,9 @@
     the game allows only out of combat (queued through VUI.CombatQueue otherwise).
 
     Retail keeps fishing poles in the profession tool slot, so the main hand never holds one and this never fires.
-    Not remembered across a /reload or logout: put the pole on after logging in for it to know your weapons.
+    Remembered per character across a /reload or logout (owner, 2026-11-28: he reloaded with the pole on and the
+    key ran the rotation): the last weapons held without a pole are kept in VeritasUI_PriorityRotationDB.reequipHands
+    ["Realm-Name"] (account storage, per-character content: the profiles pattern) and read back at login.
 ]]
 
 local VUI = _G.VeritasUI
@@ -85,12 +87,48 @@ end
 
 local last = {}       -- the hands the last time no pole was held
 local pending
+local waitingNames = false   -- recalled weapons whose names the game has not sent yet
+
+-- This character's saved hands. No realm yet (WoW Forever can leave it blank at login): nothing read or written.
+local function CharKey()
+    local realm = VUI.RealmName and VUI.RealmName()
+    local ok, name = pcall(UnitName, "player")
+    if not (realm and ok and type(name) == "string") then return nil end
+    return realm .. "-" .. name
+end
+PR._ReequipKey = CharKey   -- for pr_test
+
+local function Saved()
+    local db, key = PR.db, CharKey()
+    if type(db) ~= "table" or not key then return nil end
+    db.reequipHands = db.reequipHands or {}
+    return db.reequipHands, key
+end
+
+local function Remember(mh, oh)
+    local all, key = Saved()
+    if not all then return end
+    if mh or oh then all[key] = { mh = mh, oh = oh } end
+end
+
+local function Recall()
+    if last.mh or last.oh then return end
+    local all, key = Saved()
+    local h = all and all[key]
+    if type(h) == "table" then last.mh, last.oh = h.mh, h.oh end
+end
 
 local function Sample()
     pending = nil
     local mh, oh = Hands()
     if IsPole(mh) then
+        Recall()
         local text = BuildText(last.mh, last.oh)
+        if not text and (last.mh or last.oh) and C_Item.RequestLoadItemDataByID then
+            -- Recalled at login before the game has the weapons' names: ask, and sample again when they arrive.
+            for _, id in ipairs({ last.mh, last.oh }) do pcall(C_Item.RequestLoadItemDataByID, id) end
+            waitingNames = true
+        end
         if text and text ~= armedText then
             local okS, poles = pcall(C_Item.GetItemSubClassInfo, WEAPON, FISHING_POLES)
             if okS and type(poles) == "string" and poles ~= "" then
@@ -99,6 +137,7 @@ local function Sample()
         end
     else
         last.mh, last.oh = mh, oh
+        Remember(mh, oh)
         if armedText then SetSnippet(nil, nil) end
     end
 end
@@ -106,8 +145,13 @@ end
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 f:SetScript("OnEvent", function(_, event, slot)
     if event == "PLAYER_EQUIPMENT_CHANGED" and slot ~= MAIN and slot ~= OFF then return end
+    if event == "GET_ITEM_INFO_RECEIVED" then
+        if not waitingNames then return end
+        waitingNames = false
+    end
     if pending then pending:Cancel() end
     pending = C_Timer.NewTimer(0.2, Sample)
 end)

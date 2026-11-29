@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.93.1] - 2026-11-28
+
+### Fixed
+
+- Priority Rotation — **your weapons go back on after fishing, even after a reload.** If you reloaded or logged in with your Fishing Pole equipped, the rotation key cast your rotation instead of putting your weapons back. Each character's weapons are now remembered
+
+
 ## [1.93.0] - 2026-11-28
 
 On WoW Forever, the Trainer button now covers your profession trainers, and buffs and debuffs on nameplates show their tooltips.
