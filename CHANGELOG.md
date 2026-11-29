@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.93.2] - 2026-11-29
+
+### Fixed
+
+- Auction House — **a scan no longer hangs when the Auction House doesn't answer.** This can happen on the first scan after a long time away. If there's no answer within 90 seconds, the scan finishes with item summaries instead, whose prices can be slightly less exact for that one scan. Retry Scan is gone
+
+### Other
+
+- Smaller fixes and interface improvements
+
+
 ## [1.93.1] - 2026-11-28
 
 ### Fixed

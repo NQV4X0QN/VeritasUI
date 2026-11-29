@@ -61,8 +61,9 @@ local SETTING_DEFAULTS = {
     --     items (live search "0 corrected"). The post-scan bag check that patched browse
     --     prices was deleted with this change.
     -- Known replicate risk, still present: after a long idle login the server can ignore
-    -- ReplicateItems for ~12 min (landmine 106); the stall message says to press Scan again.
-    -- Browse stays selectable (/ah engine browse) as the fallback.
+    -- ReplicateItems for ~12 min (landmine 106); since 2026-11-29 an unanswered request
+    -- becomes a browse scan after 90 s (Replicate.lua ArmFallback).
+    -- Browse stays selectable (/ah engine browse).
     --
     -- v1.12.12 -> browse (replicate failed the first scan of most days and lost 38-67% of
     -- gear rows). Before that the default flipped browse -> replicate -> browse on numbers

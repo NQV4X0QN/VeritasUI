@@ -24,7 +24,7 @@
 -- works at the exact moment this one is dead. That is the strongest lead we have ever had
 -- on the first-scan-of-the-day hang, and it is an ENDPOINT difference, not a timing,
 -- taint, readiness, fire-context or rate-limit difference — all five of which were
--- investigated and falsified (see ArmStallDetector and the SKILL landmines).
+-- investigated and falsified (see ArmFallback and the SKILL landmines).
 --
 -- Root cause of the replicate failure is still UNKNOWN. The browse-summary scan (Browse.lua) was added in v1.12.9
 -- and was the default engine from v1.12.12 to v1.90.1. ⚠ SINCE v1.90.2 (2026-11-26) THIS ENGINE IS THE DEFAULT
@@ -78,14 +78,16 @@ local SCAN_FLOOR_SECONDS    = 15 * 60   -- DEFAULT minimum gap between full scan
                                         -- see ScanFloorSeconds() below.
 local ROWS_PER_SLICE        = 2000      -- safety cap on rows per frame
 local FRAME_BUDGET_MS       = 8         -- ~8ms/frame work budget (debugprofilestop)
-local REPLICATE_STALL_TIMEOUT = 60      -- seconds of total silence after which the request is declared LOST.
-                                        -- MUST sit above the measured healthy first-event latency (~28-40s,
-                                        -- probe ref §5 2026-06-27 + confirmed 26.5s on 2026-07-02, 23.9s on
-                                        -- 2026-07-11 and 26.0s on 2026-07-24): at the old 10s this tripped on
-                                        -- EVERY healthy scan. At 60s, one request producing zero events inside
-                                        -- the window is an unambiguous loss. This does NOT abort the scan (see
-                                        -- the no-timeout rule above) — it only reports, and reports nothing
-                                        -- about the cause beyond the recorded facts. See ArmStallDetector.
+local FALLBACK_AFTER        = 90      -- seconds with NO answer after which the scan switches to browse
+                                        -- (2026-11-29, owner-chosen). Healthy first answers measured 18.8-44.1 s
+                                        -- (Retail 18.8 / 24.1 on 2026-11-29, Forever 44.1 on 2026-11-26); the
+                                        -- owner has seen ~65-70 s in Forever. A hung request has never been
+                                        -- answered (576 s on 2026-11-29; four hours of re-sends, 2026-07-24), so a
+                                        -- longer window only lengthens a real hang. A healthy answer later than
+                                        -- this costs ONE scan its per-auction prices, never the scan.
+                                        -- `/ah diag` "first answers" keeps the last FIRST_ANSWER_KEEP latencies so
+                                        -- this number can move on data. See ArmFallback.
+local FIRST_ANSWER_KEEP     = 20      -- first-answer latencies kept in AH.db.firstAnswers
 -- GEAR WAIT (rewritten 2026-11-26). Gear rows whose link was cold on the main drain wait
 -- here for their item data. The wait is judged by the GAME'S ANSWERS, not by our sweeps:
 -- ITEM_DATA_LOAD_RESULT / GET_ITEM_INFO_RECEIVED for an item still waited on restart the
@@ -184,8 +186,7 @@ local driver               -- OnUpdate ticker frame
 local finder               -- OnUpdate ticker frame for /ah find, reused across calls
 local progress   = 0        -- 0..1
 local rowsTotal  = 0        -- auctions in the snapshot being read (for the bar's tooltip)
-local stallTimer            -- C_Timer handle watching for a lost ReplicateItems()
-local requestLost = false   -- the stall detector fired for the request now outstanding
+local stallTimer            -- C_Timer handle: switches to browse if ReplicateItems() is not answered
 local fireTime              -- GetTime() at the moment ReplicateItems() was issued
 local finalizeResolved      -- live counters for the gear-residue retry phase;
 local finalizeTotal         -- nil outside the phase (backs FinalizeStatus())
@@ -308,12 +309,6 @@ function AH.Replicate.ScanFloorSeconds()
 end
 
 -- Seconds remaining before another scan is permitted (0 = ready).
--- Click-to-refire IS meaningful here: the pre-data wait is a ~30s snapshot wait that can
--- stretch indefinitely when the server silently drops the request (measured ~12 min, v1.9.5),
--- and Start() clears a fired-but-never-arrived request and re-fires. That is what the
--- "Retry Scan" button state exists for.
-AH.Replicate.SupportsRetry = true
-
 function AH.Replicate.SecondsUntilReady()
     local elapsed = time() - LastScanTime()
     local remaining = ScanFloorSeconds() - elapsed
@@ -322,12 +317,6 @@ end
 
 function AH.Replicate.IsScanning()
     return scanning
-end
-
--- True from the moment the stall detector declares the request lost until data arrives, a
--- new request goes out, or the AH closes. Read through AH.Scan.RequestLost by the button.
-function AH.Replicate.RequestLost()
-    return (scanning and not co and requestLost) and true or false
 end
 
 function AH.Replicate.Progress()
@@ -966,10 +955,15 @@ local function CancelStallDetector()
 end
 
 ----------------------------------------------------------------
---  ArmStallDetector — detect a lost request; decide nothing (v1.12.6)
+--  ArmFallback — an unanswered request becomes a browse scan (2026-11-29)
 --
---  Reports a request that produced no data, and stops. It does not re-fire, and
---  as of v1.12.6 it no longer claims to know the recovery, because we don't yet.
+--  Was ArmStallDetector (v1.12.6-v1.93.1): after 60 s it printed "the request was lost"
+--  and the button offered "Retry Scan". Now, after FALLBACK_AFTER seconds with no answer,
+--  this replicate scan is ENDED and a browse scan (Browse.lua, a different request: the
+--  one Blizzard's own Buy tab sends) runs in its place. It never re-sends ReplicateItems
+--  (landmine 26). Measured cause of the switch, 2026-11-29: the owner's PC, first Retail
+--  login in two weeks, one request, 576 s, 0 event pulses; 36 minutes later the same PC
+--  answered in 18.8 s. The history below is why the cause is still unknown.
 --
 --  ⚠ THE v1.9.14 MODEL THIS REPLACES WAS WRONG IN BOTH DIRECTIONS. It is quoted
 --  here so the same two mistakes are not made a third time:
@@ -1002,55 +996,65 @@ end
 --  then this handler deliberately prescribes nothing except "wait for the floor"
 --  and "send me the trace".
 --
---  Deliberately does NOT abort the scan: `scanning` stays true and the event
---  handler stays live, so a late snapshot is still processed (the no-timeout rule
---  above). That matters more now than it did: if we are in the dropped-packet
---  regime, late delivery is exactly what we would be throwing away.
+--  ONE WRITER PER SCAN. The switch sets `scanning` false BEFORE browse starts, so a late
+--  REPLICATE_ITEM_LIST_UPDATE meets the handler's `if not scanning or co then return end`
+--  and is dropped unread: the two engines can never both save prices for one press.
+--  (Browse.Start also refuses while replicate is scanning, so the order here matters.)
+--  The cost, accepted by the owner: a healthy answer later than FALLBACK_AFTER loses its
+--  per-auction prices for that one scan. The no-timeout rule above still holds for the
+--  SCAN: it is never abandoned, only answered by the other request.
 ----------------------------------------------------------------
-local function ArmStallDetector()
+
+-- Persisted record of recent first answers, newest last: { at = time(), s = seconds } for an
+-- answer, { at = time(), fallback = true } for a switch. Read by /ah diag ("first answers").
+local function NoteFirstAnswer(entry)
+    if not AH.db then return end
+    local list = AH.db.firstAnswers
+    if type(list) ~= "table" then list = {}; AH.db.firstAnswers = list end
+    list[#list + 1] = entry
+    while #list > FIRST_ANSWER_KEEP do table.remove(list, 1) end
+end
+
+local function ArmFallback()
     CancelStallDetector()
-    stallTimer = C_Timer.NewTimer(REPLICATE_STALL_TIMEOUT, function()
+    stallTimer = C_Timer.NewTimer(FALLBACK_AFTER, function()
         stallTimer = nil
-        -- Only report if: AH still open, scan flag still set, but the coroutine
-        -- never started. co ~= nil means data arrived and we're processing.
+        -- Only if: AH still open, scan flag still set, but no data yet (co ~= nil = rows draining).
         if not AH.isOpen or not scanning or co then return end
-        -- From here the button offers "Retry Scan" (AH.Scan.RequestLost).
-        requestLost = true
-        -- Says only what is known. It does NOT quote a cooldown (v1.12.6 did, and the
-        -- attempt-stamp behind it was reverted in v1.12.7 — see DoFire), and it does
-        -- NOT prescribe a recovery: reopening and /reload are both confirmed useless,
-        -- and no client-side signal distinguishes this from a slow-but-coming scan.
-        VUI.Print(AH.TAG, format(
-            VUI.COL.RED .. "No response after %ds — the request was lost.|r "
-            .. "You can press " .. VUI.COL.YELLOW .. "Retry Scan|r. Reopening the Auction House "
-            .. "makes no difference, and neither does /reload.", REPLICATE_STALL_TIMEOUT))
+        scanning = false   -- FIRST: a late answer is now dropped by the event handler
+        progress = 0
+        if trace then
+            trace.outcome    = "fellback"
+            trace.fallbackAt = GetTime() - (trace.firedAt or GetTime())
+        end
+        NoteFirstAnswer({ at = time(), fallback = true })
+        VUI.Print(AH.TAG, format("No answer after %d s. Scanning with item summaries instead "
+            .. "(prices may be a little less exact this time).", FALLBACK_AFTER))
+        local ok, reason = false, "the summary scan is not loaded"
+        if AH.Browse and AH.Browse.Start then ok, reason = AH.Browse.Start({ fallback = true }) end
+        if not ok then
+            if trace then trace.outcome = "failed" end
+            AH.Events.Fire("AH_SCAN_FAILED", tostring(reason or "the summary scan could not start"))
+        end
     end)
 end
+AH.Replicate.FALLBACK_AFTER = FALLBACK_AFTER
 
 local function DoFire()
     scanning = true          -- set ONLY here, at the real fire moment
-    requestLost = false      -- a new request is outstanding; the button greys out again
     fireTime = GetTime()     -- stamp for first-event / total-scan latency measurement
     firstEventLogged = false -- re-arm the one-line-per-scan trace for this attempt
     -- Gear-wait diagnostics, reset per attempt (incremented, not assigned, at the use site).
     noIDRows  = 0
     mainCommit = nil         -- no durable commit yet for THIS attempt
-    -- Trace chain continuity: a manual Retry click on a still-hung request
-    -- (outcome "requesting" — no data ever arrived) CONTINUES the existing
-    -- chain, so /ah diag shows the full history of a hang across user retries.
-    -- Anything else (fresh scan, or a scan that reached data) starts a new chain.
-    if trace and trace.outcome == "requesting" then
-        trace.attempts = (trace.attempts or 1) + 1
-        trace.firedAt  = GetTime()
-    else
-        trace = {
-            startedAt = time(),
-            firedAt   = GetTime(),
-            attempts  = 1,
-            pulses    = 0,
-            outcome   = "requesting",
-        }
-    end
+    -- One request per press since 2026-11-29 (no Retry Scan), so every fire starts a new trace.
+    trace = {
+        startedAt = time(),
+        firedAt   = GetTime(),
+        attempts  = 1,
+        pulses    = 0,
+        outcome   = "requesting",
+    }
     -- FIRE-MOMENT STATE SNAPSHOT: capture the observable AH API state at the exact instant
     -- we issue ReplicateItems(). Compare a FAILING cold open vs the WORKING reopen right
     -- after — whatever field differs is the "something different on first open". This is
@@ -1096,14 +1100,12 @@ local function DoFire()
     if VUI.debug then
         VUI.Print(AH.TAG, "ReplicateItems() fired")
     end
-    -- Arm the stall detector: if REPLICATE_ITEM_LIST_UPDATE doesn't arrive
-    -- within REPLICATE_STALL_TIMEOUT seconds the request was lost (a lost
-    -- request produces NO event at all). It does not re-fire and does not
-    -- abort — it reports the loss and says Scan may be pressed again (reopening
-    -- the AH and /reload are both stated as useless; see ArmStallDetector).
+    -- Arm the fallback: if REPLICATE_ITEM_LIST_UPDATE doesn't arrive within
+    -- FALLBACK_AFTER seconds (an unanswered request produces NO event at all), this
+    -- scan ends and a browse scan runs instead. It never re-sends ReplicateItems.
     -- If the event arrives first (normal path), CancelStallDetector() in the
     -- event handler defuses it immediately.
-    ArmStallDetector()
+    ArmFallback()
 end
 
 ----------------------------------------------------------------
@@ -1118,9 +1120,9 @@ end
 --  ReplicateItems into the server's own cooldown, a silent no-op that looks
 --  like a failure).
 --
---  Recovers a hung scan: if a prior fire this session left `scanning` true with
---  no coroutine (co == nil) — the fired-but-never-arrived state — clear it and
---  fire fresh. A scan actively draining rows (co ~= nil) is NOT interrupted.
+--  Refuses while ANY scan runs, including the wait for the first answer and a browse
+--  fallback. Until 2026-11-29 a press during the wait cleared it and re-fired ("Retry
+--  Scan"); the fallback replaced that, and a second request would race the first.
 --  Returns true if a scan was fired, false + reason otherwise.
 ----------------------------------------------------------------
 function AH.Replicate.Start()
@@ -1130,14 +1132,8 @@ function AH.Replicate.Start()
     if not (C_AuctionHouse and C_AuctionHouse.ReplicateItems) then
         return false, "C_AuctionHouse.ReplicateItems unavailable."
     end
-    if scanning then
-        if co then
-            return false, "A scan is already processing."
-        end
-        -- scanning == true, co == nil  ->  a fired-but-never-arrived (hung) request:
-        -- clear it and re-fire.
-        scanning = false
-        CancelStallDetector()
+    if scanning or (AH.Browse and AH.Browse.IsScanning and AH.Browse.IsScanning()) then
+        return false, "A scan is already running."
     end
 
     local wait = AH.Replicate.SecondsUntilReady()
@@ -1231,7 +1227,7 @@ ef:SetScript("OnEvent", function(_, event)
         --                                   first request (readiness/timing path)
         -- The reported latency also sets the stall threshold: a HEALTHY first arrival is
         -- ~28-40s (probe ref §5; confirmed 26.5s on 2026-07-02, 26.0s on 2026-07-24), so
-        -- the stall timer must sit above that (REPLICATE_STALL_TIMEOUT=60).
+        -- the fallback timer must sit above that (FALLBACK_AFTER=90; /ah diag "first answers").
         -- Costs nothing in normal play (only emits under VeritasUI.debug).
         -- ALWAYS-ON trace capture (v1.9.5): pulse count + first-event latency are
         -- recorded regardless of VUI.debug, so the next rare hang repro is never
@@ -1249,11 +1245,13 @@ ef:SetScript("OnEvent", function(_, event)
             VUI.Print(AH.TAG, format("REPLICATE_ITEM_LIST_UPDATE first pulse (scanning=%s, co=%s) "
                 .. "time-to-first-event=%.1fs", tostring(scanning), tostring(co ~= nil), latency))
         end
-        -- Event arrived — the request was NOT dropped. Cancel the retry chain.
+        -- Event arrived — the request was answered. Defuse the browse fallback.
         CancelStallDetector()
         -- The snapshot is ready to read. Only act if WE initiated a scan
-        -- (scanning == true) and we're not already draining a coroutine.
+        -- (scanning == true) and we're not already draining a coroutine. After a
+        -- fallback `scanning` is false, so a late answer stops here (one writer per scan).
         if not scanning or co then return end
+        if fireTime then NoteFirstAnswer({ at = time(), s = GetTime() - fireTime }) end
         if trace then trace.outcome = "processing" end
         co = coroutine.create(ProcessAllRows)
         EnsureDriver():Show()

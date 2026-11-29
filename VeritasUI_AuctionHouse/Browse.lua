@@ -5,7 +5,8 @@
 -- Replicate.lua's C_AuctionHouse.ReplicateItems() fails the first scan of most days
 -- and has resisted a fix since the module was written: taint, fire context, readiness
 -- gates, request pacing and an account-level rate limit were each investigated and
--- falsified (see ArmStallDetector and the SKILL landmines).
+-- falsified (see ArmFallback in Replicate.lua and the SKILL landmines). Since 2026-11-29 this
+-- engine is also replicate's FALLBACK: an unanswered replicate request becomes a browse scan.
 --
 -- MEASURED 2026-08-03, owner's PC: with our replicate scan freshly failed (zero event
 -- pulses, no data), another auction AddOn's full scan returned 20,056 items seconds later on the
@@ -478,13 +479,6 @@ function AH.Browse.IsScanning() return scanning end
 function AH.Browse.Progress()   return progress end
 
 -- Shared with Replicate on purpose; see Finish().
--- No click-to-refire recovery on this engine. `Start` refuses outright while a scan is
--- already running, so a second click is a no-op, and the pre-data window here is one throttled
--- send plus a server round trip -- fractions of a second, not replicate's ~30s snapshot wait.
--- Offering "Retry Scan" for that window made the button flash it on every scan (owner-reported
--- on 2026-08-24). Consumed via AH.Scan.SupportsRetry(); see UI/ScanButton.lua.
-AH.Browse.SupportsRetry = false
-
 function AH.Browse.SecondsUntilReady()
     if AH.Replicate and AH.Replicate.SecondsUntilReady then
         return AH.Replicate.SecondsUntilReady()
@@ -493,6 +487,8 @@ function AH.Browse.SecondsUntilReady()
 end
 
 -- opts.dry = true → observe and report without writing the price DB (/ah compare).
+-- opts.fallback = true → started by Replicate.lua ArmFallback after an unanswered request: the
+-- player already saw "Full scan started…", so AH_SCAN_START carries the flag and Core stays quiet.
 function AH.Browse.Start(opts)
     if not AH.isOpen then
         return false, "Open the Auction House first."
@@ -528,7 +524,7 @@ function AH.Browse.Start(opts)
 
     SuppressBlizzardBrowseUI()
 
-    AH.Events.Fire("AH_SCAN_START")
+    AH.Events.Fire("AH_SCAN_START", (opts and opts.fallback) == true)
     Enqueue(function()
         C_AuctionHouse.SendBrowseQuery({
             searchString     = "",

@@ -220,12 +220,15 @@ end)
 --  Replicate.lua fires these on the AH.Events bus; Core owns the user-facing
 --  chat output so the scanner stays UI-agnostic.
 ----------------------------------------------------------------
-AH.Events.On("AH_SCAN_START", function()
+AH.Events.On("AH_SCAN_START", function(fallback)
     -- Auto-scan removed (2026-07-02): all scans are user-initiated, one wording.
     --
     -- v1.12.13 to v1.91.0 added the engine name in grey, "(replicate)", so a scan on the wrong engine could be
     -- seen (the owner's v1.12.12 browse trial silently ran on replicate). Owner, 2026-11-27: "What does that even
     -- mean to a player?" It is gone; `/ah diag` and `/ah engine` still name the engine and whether it is pinned.
+    -- `fallback`: the browse scan Replicate.lua ArmFallback starts after an unanswered request; it prints
+    -- its own line, and "Full scan started…" was already shown for this press.
+    if fallback then return end
     VUI.Print(AH.TAG, "Full scan started…")
 end)
 
@@ -524,25 +527,8 @@ function AH.Scan.Progress()
     return 0
 end
 
--- Does the ACTIVE engine support the click-to-refire recovery that the button's "Retry Scan"
--- state offers? Asked through the facade rather than having the button test engine names --
--- UI/ScanButton.lua is a pure view over this API and references neither engine.
--- ⚠ Defaults to FALSE for an engine that does not declare it: a disabled "Scanning…" is never
--- wrong, whereas offering a recovery we cannot honour is.
-function AH.Scan.SupportsRetry()
-    local e = Engine()
-    return (e and e.SupportsRetry) and true or false
-end
-
--- Has the running scan's request been declared LOST (no answer inside the engine's stall
--- window)? Only then does the button offer "Retry Scan" (owner, 2026-11-26: "Retry Scan"
--- reads as "something is wrong", so a healthy wait shows a greyed "Scanning…"). Engines
--- that do not declare it never report a loss.
-function AH.Scan.RequestLost()
-    local r = AH.Replicate and AH.Replicate.RequestLost and AH.Replicate.RequestLost()
-    local b = AH.Browse    and AH.Browse.RequestLost    and AH.Browse.RequestLost()
-    return (r or b) and true or false
-end
+-- (AH.Scan.SupportsRetry / AH.Scan.RequestLost, the "Retry Scan" state, were removed 2026-11-29:
+-- an unanswered replicate request now becomes a browse scan on its own, Replicate.lua ArmFallback.)
 
 function AH.Scan.SecondsUntilReady()
     -- The floor is SHARED (one auction house, one sensible cadence) and both engines
@@ -665,6 +651,10 @@ local function PrintDiag()
             elseif tr.outcome == "complete" then
                 line = format(COL.GREEN .. "complete|r — %d attempt(s), %d/%d in %.0fs",
                     tr.attempts or 0, tr.committed or 0, tr.rows or 0, tr.totalTime or 0)
+            elseif tr.outcome == "fellback" then
+                -- Replicate.lua ArmFallback: no answer, so browse scanned instead.
+                line = format(COL.YELLOW .. "no answer|r — switched to item summaries after %.0fs",
+                    tr.fallbackAt or 0)
             else
                 -- processing / failed / aborted
                 line = format("%s — %d attempt(s)", tostring(tr.outcome), tr.attempts or 0)
@@ -717,6 +707,27 @@ local function PrintDiag()
                 end
             end
         end
+    end
+
+    -- First answers of recent replicate scans (persisted, Replicate.lua NoteFirstAnswer),
+    -- oldest first, "none" for a scan that switched to item summaries. The evidence for
+    -- moving FALLBACK_AFTER: a healthy answer near it means the window is too short.
+    local fa = AH.db and AH.db.firstAnswers
+    if type(fa) == "table" and #fa > 0 then
+        local parts, slowest, switched = {}, 0, 0
+        for i = 1, #fa do
+            local e = fa[i]
+            if e.fallback then
+                switched = switched + 1
+                parts[#parts + 1] = COL.RED .. "none|r"
+            elseif type(e.s) == "number" then
+                if e.s > slowest then slowest = e.s end
+                parts[#parts + 1] = format("%.0f", e.s)
+            end
+        end
+        VUI.Print(AH.TAG, format("  first answers: %s s (slowest %.0f s of %d; %d switched; switch at %d s)",
+            table.concat(parts, ", "), slowest, #fa, switched,
+            AH.Replicate and AH.Replicate.FALLBACK_AFTER or 0))
     end
 
     -- Money helper self-test (verifies coin formatting without needing the AH).

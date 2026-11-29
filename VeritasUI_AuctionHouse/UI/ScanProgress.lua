@@ -401,10 +401,6 @@ local function TooltipLines()
 
     local p = (AH.Scan.Progress and AH.Scan.Progress()) or 0
     if p <= 0 then
-        if AH.Scan.RequestLost and AH.Scan.RequestLost() then
-            return { "No Answer from the Auction House",
-                     "The request may have been lost. Press Retry Scan to ask again." }
-        end
         local secs = state.waitStart and floor(GetTime() - state.waitStart) or 0
         return { "Waiting for the Auction House",
                  "Preparing a list of every auction. This usually takes 30 to 45 seconds; "
@@ -656,23 +652,8 @@ local function WaitLabel()
     if state.waitStart then
         local secs = floor(GetTime() - state.waitStart)
         if secs > 0 then
-            -- Attempt counter (v1.9.5): the retry chain is now persistent
-            -- ⚠ CORRECTED v1.13.8. This used to read "Replicate re-fires every 60s
-            -- while the server drops requests". THERE IS NO AUTOMATIC RETRY. DoFire has
-            -- exactly ONE caller (Replicate.lua:1074, inside Start), and
-            -- Replicate.lua:247-250 states it outright: since v1.9.14 `attempts` counts
-            -- USER-INITIATED fires only. The measurement behind the old wording was real
-            -- — ~12 min of silent server drops on 2026-07-11 — but the automatic chain
-            -- that was built for it has since been removed. Believing this comment
-            -- means debugging a hang on the assumption that re-fires are happening
-            -- while the addon is in fact sitting waiting for a click.
-            -- So `attempts` climbs only when the USER clicks Retry Scan. Shown from the
-            -- second attempt on; attempt 1 keeps the plain label.
-            local tr = AH.Replicate.LastTrace and AH.Replicate.LastTrace()
-            local attempts = tr and tr.attempts or 1
-            if attempts > 1 then
-                return format("%s (%ds, try %d)", base, secs, attempts)
-            end
+            -- (The "(Ns, try N)" attempt counter is gone with Retry Scan, 2026-11-29: one
+            -- request per press, and an unanswered one becomes a browse scan.)
             return format("%s (%ds)", base, secs)
         end
     end

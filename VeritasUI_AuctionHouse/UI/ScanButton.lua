@@ -18,19 +18,14 @@
 -- synchronous because that is the simplest thing that works and nothing needs a
 -- defer — NOT because deferring is known to break the request.
 --
--- The button doubles as hung-scan recovery: once the engine declares the request LOST
--- (AH.Scan.RequestLost, 60 s with no answer on replicate) it turns ENABLED "Retry Scan"
--- (Start() clears a fired-but-never-arrived request and re-fires). Before that, and while
--- rows drain, it is a greyed "Scanning…" (owner, 2026-11-26).
+-- While any scan runs the button is a greyed "Scanning…". From v2 to v1.93.1 it doubled as
+-- hung-scan recovery ("Retry Scan", re-firing ReplicateItems); since 2026-11-29 an unanswered
+-- request becomes a browse scan after 90 s instead (Replicate.lua ArmFallback).
 --
 -- ⚠ CORRECTED v1.13.8. This used to claim that since v1.9.5's "persistent 60s retry
 -- chain a dropped request recovers with zero clicks, so this is the impatient path,
--- no longer the only one." That is the OPPOSITE of the truth and the more harmful of
--- the two stale retry comments: there is no automatic retry (DoFire has one caller,
--- Replicate.lua:1074; see Replicate.lua:247-250), so a dropped request recovers ONLY
--- when the user clicks this button. It is not the impatient path — it is the only
--- path. (Since 2026-11-26 the button is enabled only once the request is declared lost; a
--- healthy wait is a greyed "Scanning…" -- see RefreshLabel. Corrected, audit 2026-11-27 A3.)
+-- no longer the only one." That was the OPPOSITE of the truth then: there was no automatic
+-- retry, and the button was the only recovery. (History; the fallback replaced both.)
 --
 -- ISOLATION (suite rule #4: one module never edits another)
 --   Pure VIEW + controller over the SCAN FACADE's public api: AH.Scan.StartManual(),
@@ -52,13 +47,8 @@
 --   exists in either game (Blizzard names it only by parentKey), so the button does not
 --   follow the money frame (audit 2026-11-09 A3).
 --
--- ENABLED-DURING-HANG (v2, in-game finding): the original label logic disabled the
---   button whenever IsScanning() was true — which INCLUDED the dropped-request state
---   (scanning=true, Progress()==0 for as long as the server keeps refusing; ~12
---   minutes in the v1.9.5 repro), the exact state StartManual() exists to recover.
---   The hang was therefore untestable. The button became ENABLED through the whole
---   pre-data wait; since 2026-11-26 only from the moment the request is declared lost,
---   which still covers the hang (the drop lasts minutes, the stall window is 60 s).
+-- ENABLED-DURING-HANG (v2 to v1.93.1, history): the button was enabled during the pre-data
+--   wait so a hung request could be re-fired. Removed with Retry Scan (2026-11-29).
 
 local _, AH = ...
 local VUI = _G.VeritasUI
@@ -160,27 +150,11 @@ local function RefreshLabel()
     local btn = state.btn
     if not btn then return end
     if AH.Scan and AH.Scan.IsScanning and AH.Scan.IsScanning() then
-        local p = (AH.Scan.Progress and AH.Scan.Progress()) or 0
-        if p > 0 then
-            -- Rows are actually draining — a real scan is in flight; hands off.
-            btn:SetText("Scanning…")
-            btn:Disable()
-        elseif AH.Scan.SupportsRetry and AH.Scan.SupportsRetry()
-               and AH.Scan.RequestLost and AH.Scan.RequestLost() then
-            -- The request was declared LOST (no answer inside the engine's stall window,
-            -- 60 s on replicate). Only now is the button a recovery: Start() clears a
-            -- fired-but-never-arrived request and re-fires.
-            -- ⚠ Owner, 2026-11-26: "Retry Scan" must mean something is wrong. Until
-            -- 2026-11-26 it showed through every healthy ~45 s wait, which read as a fault
-            -- and invited clicking; a healthy wait is now a greyed "Scanning…" below.
-            btn:SetText("Retry Scan")
-            btn:Enable()
-        else
-            -- Waiting for the first data, nothing wrong yet (or an engine with no retry
-            -- path: browse, where "Retry Scan" flashed on every scan, owner 2026-08-24).
-            btn:SetText("Scanning…")
-            btn:Disable()
-        end
+        -- Any scan in flight, including the wait for the first answer and a browse fallback:
+        -- greyed "Scanning…". There is no "Retry Scan" since 2026-11-29 -- an unanswered
+        -- replicate request becomes a browse scan on its own (Replicate.lua ArmFallback).
+        btn:SetText("Scanning…")
+        btn:Disable()
         return
     end
     local wait = (AH.Scan and AH.Scan.SecondsUntilReady
@@ -243,10 +217,7 @@ local function Build()
 
     btn:SetScript("OnClick", OnClick)
     -- No tooltip, deliberately (removed v1.14.17, owner request): Blizzard's own AH
-    -- buttons carry none, the label already says what a click does, and the old text
-    -- explained a "Retry Scan" recovery that belongs to the REPLICATE engine —
-    -- Browse.Start refuses while a scan is running, so on the default engine the
-    -- advice was wrong, not just noisy.
+    -- buttons carry none, and the label already says what a click does.
 
     state.btn = btn
     state.built = true
