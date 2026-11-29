@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.93.0] - 2026-11-28
+
+On WoW Forever, the Trainer button now covers your profession trainers, and buffs and debuffs on nameplates show their tooltips.
+
+### Added
+
+- Quality of Life — **Profession trainers on the Trainer button** (WoW Forever): the trainer list window has a tab for your class and one for each profession you know, laid out like the profession trainer's own window, with your skill bar and current rank. Each list is saved when you talk to that trainer, and a recipe or rank counts as ready once your skill and level reach it. The button shows the icon of the first trainer with something ready, and its tooltip lists every ready trainer. When something new is ready it pulses with the calendar's invite glow, showing through Fade Minimap Alerts, until you click it
+- Quality of Life — **Tooltips on Nameplate Auras** (WoW Forever): hover a buff or debuff above a nameplate to see its tooltip, the way your target's frame shows it. Clicking it still targets that enemy. On by default, under Tooltips
+
+### Fixed
+
+- Interface — **hovering the minimap brings back faded Minimap Alerts**, along with the minimap buttons
+
+### Other
+
+- Smaller fixes and interface improvements
+
+
 ## [1.92.0] - 2026-11-27
 
 On WoW Forever, gear that would be an upgrade is marked in your bags and quest rewards, and every piece's tooltip says how much better it is.

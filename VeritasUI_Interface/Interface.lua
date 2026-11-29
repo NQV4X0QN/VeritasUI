@@ -2294,6 +2294,14 @@ end
 -- row's effective alpha (QualityOfLife.lua, Great Vault), so it fades with it for free; hovering it
 -- counts as hovering the row, read by its global name and simply absent when QoL is off. Poll only
 -- and nothing written but alpha: MinimapCluster is an Edit Mode system frame (landmine 114).
+-- The mouse on the minimap itself. Fade Minimap Buttons shows its pieces then (below); since 2026-11-28 the alerts
+-- too (owner: hovering the minimap brought back the buttons but not the mail row beside them). A shouldShow
+-- reason, like the buttons', so it brings in the minimap's own pieces only, not the rest of a Fade Together group.
+local function MinimapHovered()
+    local m = _G.Minimap
+    return m and m.IsMouseOver and m:IsMouseOver() or false
+end
+
 local function SetupMinimapAlertsFade()
     local ind = _G.MinimapCluster and _G.MinimapCluster.IndicatorFrame
     if type(ind) ~= "table" or not ind.SetAlpha then return end
@@ -2307,7 +2315,7 @@ local function SetupMinimapAlertsFade()
         VUI.RegisterFadeAttachment("fadeMinimapAlerts", VaultHovered)
     end
     SetupLiveFade("fadeMinimapAlerts", { ind },
-        function() return not db.fadeMinimapAlerts end,
+        function() return not db.fadeMinimapAlerts or MinimapHovered() end,
         true, Opacity("fadeMinimapAlertsOpacity"))
 end
 
@@ -2316,8 +2324,7 @@ end
 -- minimap or on any picked piece, so hovering one brings back all. Poll only (noEnterHook), as for the
 -- alerts: every piece is a child of MinimapCluster, an Edit Mode system frame (landmine 114).
 local function MinimapButtonsHovered()
-    local m = _G.Minimap
-    if m and m.IsMouseOver and m:IsMouseOver() then return true end
+    if MinimapHovered() then return true end
     for _, b in ipairs(MINIMAP_BUTTONS) do
         if db.fadeMinimapButtons[b.id] then
             for _, f in ipairs(b.frames() or {}) do

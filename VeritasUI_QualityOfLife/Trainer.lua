@@ -2,6 +2,8 @@
 -- WoW Forever: new class skills at your trainer (owner's request, 2026-11-05). A class-icon button by the minimap
 -- shows when your class trainer has something for your level; it opens a read-only copy of the trainer window
 -- (no Train buttons) listing what you can learn now and what comes later. `/qol trainable` prints the same list.
+-- Since 2026-11-28 (owner's request) your profession trainers too: a side tab per profession you know, and the
+-- button shows the first ready trainer's icon (see "Profession trainers" below).
 --
 -- WHERE THE LIST COMES FROM -- the trainer, saved at each visit:
 --   MEASURED (owner, Forever, level 7): the spellbook lists NO future spells, and shows no rank for ranked
@@ -182,15 +184,114 @@ local function Refile(db, key)
     if c and (IsPetList(c.list) or IsWeaponList(c.list)) then db.trainerCache[key] = nil end
 end
 
+-- ── Profession trainers (owner, 2026-11-28) ─────────────────
+-- A tab per profession you know, in the window and on the button, beside the class trainer.
+-- YOUR PROFESSIONS, any time: GetProfessions() -> prof1, prof2, then First Aid, Fishing, Cooking in WoW Forever
+-- (Blizzard_ProfessionsBook/Camelot/Blizzard_ProfessionsBook.lua:21), each an index for GetProfessionInfo ->
+-- name, texture, rank, maxRank (:55). Kept in that order: it is the order of the tabs and of the button's tooltip.
+-- THE LIST, at the trainer: the same services as a class trainer's, plus each one's skill requirement,
+-- GetTrainerServiceSkillReq(i) -> skill, rank, met (Blizzard_TrainerUI.lua:637-644 forever), saved per profession
+-- in account trainerProfCache["Realm-Name"][profession name]. Which profession a trainer teaches: the profession
+-- you know that its services' skill lines or skill requirements name. MEASURED (owner, 2026-11-28): the game fills
+-- both (First Aid trainer: 7 services, "First Aid x14"); gathering trainers work the same (Journeyman Mining offered).
+local function Professions()
+    local out = {}
+    if not (GetProfessions and GetProfessionInfo) then return out end
+    local okP, a, b, c, d, e = pcall(GetProfessions)
+    if not okP then return out end
+    for _, index in ipairs({ a or false, b or false, c or false, d or false, e or false }) do
+        if index then
+            local ok, name, icon, rank, maxRank = pcall(GetProfessionInfo, index)
+            if ok and type(name) == "string" and name ~= "" then
+                out[#out + 1] = { name = name, icon = icon, rank = tonumber(rank) or 0,
+                    maxRank = tonumber(maxRank) or 0 }
+            end
+        end
+    end
+    return out
+end
+VUI.QoL_TrainerProfessions = Professions   -- for qol_trainer_prof_test
+
+local lastProfRead   -- what the last profession trainer visit read, for /qol trainable
+local function CaptureProfession()
+    local db = DB()
+    local okN, n = pcall(GetNumTrainerServices)
+    if type(db) ~= "table" or not okN or type(n) ~= "number" then return false end
+    local list, votes = {}, {}
+    -- The profession's rank service ("Journeyman First Aid"), drawn above the list as the trainer draws it:
+    -- GetTrainerServiceStepIndex() (Blizzard_TrainerUI.lua:462-468 / :500-512 forever). MEASURED (owner, First
+    -- Aid trainer, build 7): "7 services, rank row index 11" -- the known rank sits OUTSIDE the count the filters
+    -- give (Already Known is off by default), so it is read on its own, by its index, as the trainer does.
+    local okI, stepIndex = pcall(GetTrainerServiceStepIndex)
+    if not okI or type(stepIndex) ~= "number" or stepIndex < 1 then stepIndex = nil end
+    local function Read(i)
+        local ok, name, stype, icon, level, sub = pcall(GetTrainerServiceInfo, i)
+        if not (ok and name and stype ~= "header") then return nil end
+        local e = { name = name, type = stype, icon = icon, level = level, sub = sub }
+        if i == stepIndex then e.step = true end
+        local okC, cost = pcall(GetTrainerServiceCost, i)
+        e.cost = okC and cost or nil
+        local okS, line = pcall(GetTrainerServiceSkillLine, i)
+        e.line = okS and line or nil
+        if type(e.line) == "string" then votes[e.line] = (votes[e.line] or 0) + 1 end
+        local okK, skill, rank = pcall(GetTrainerServiceSkillReq, i)
+        if okK and type(skill) == "string" and skill ~= "" then
+            e.skill = { skill, tonumber(rank) or 0 }
+            votes[skill] = (votes[skill] or 0) + 1
+        end
+        local okA, na = pcall(GetTrainerServiceNumAbilityReq, i)
+        for a = 1, (okA and na or 0) do
+            local okR, ability, met = pcall(GetTrainerServiceAbilityReq, i, a)
+            if okR and ability then
+                e.req = e.req or {}
+                e.req[#e.req + 1] = { ability, met and true or false }
+            end
+        end
+        e.tip = TipLines(i)
+        return e
+    end
+    for i = 1, n do
+        local e = Read(i)
+        if e then list[#list + 1] = e end
+    end
+    -- Read even when nothing else is listed (owner, 2026-11-28: Journeyman Fishing bought, the button kept offering
+    -- it). HYPOTHESIS, unmeasured: a trainer that teaches only ranks lists nothing once its rank is known (Already
+    -- Known is filtered out), so the read after the purchase was empty and the empty-read rule kept the old list.
+    -- A rank row is the trainer answering, so a read of it alone is saved.
+    if stepIndex and stepIndex > n then
+        local e = Read(stepIndex)
+        if e then table.insert(list, 1, e) end
+    end
+    local prof, best = nil, 0
+    for _, p in ipairs(Professions()) do
+        if (votes[p.name] or 0) > best then prof, best = p.name, votes[p.name] end
+    end
+    local stepName
+    for _, e in ipairs(list) do if e.step then stepName = e.name end end
+    lastProfRead = { services = #list, profession = prof, votes = votes, trainer = UnitName("npc"), step = stepName }
+    -- Empty read (no service and no rank row): never saved over the last list (the class trainer's rule, v1.77.3).
+    -- A profession you do not know (a trainer offering its Apprentice rank): not saved; after you learn it, the
+    -- trainer's update saves it.
+    if not list[1] or not prof then return false end
+    local key = CharKey()
+    db.trainerProfCache = db.trainerProfCache or {}
+    db.trainerProfCache[key] = db.trainerProfCache[key] or {}
+    db.trainerProfCache[key][prof] = { list = list, level = Level(), trainer = UnitName("npc"), time = time() }
+    return true
+end
+
 local function Capture()
     local db = DB()
     if type(db) ~= "table" then return false end
     local okT, ttype = pcall(C_Trainer.GetTrainerType)
     local TT = Enum and Enum.TrainerType
     local general = TT and TT.General or 0
-    if not okT or ttype ~= general then return false end   -- Beast Training (Pet) and profession trainers: not saved
+    local tradeskills = TT and TT.Tradeskills or 2
+    if not okT then return false end
     local okTS, trade = pcall(IsTradeskillTrainer)
-    if okTS and trade then return false end
+    -- Profession trainers (owner, 2026-11-28): saved per profession, beside the class list (CaptureProfession).
+    if ttype == tradeskills or (okTS and trade) then return CaptureProfession() end
+    if ttype ~= general then return false end   -- Beast Training (Pet): not saved
     local okN, n = pcall(GetNumTrainerServices)
     if not okN or type(n) ~= "number" then return false end
     local list = {}
@@ -272,6 +373,61 @@ local function Trainable()
 end
 VUI.QoL_Trainable = Trainable
 
+-- A profession service's skill requirement: met when your rank in that skill has reached it (read live, so the
+-- list moves as you level the profession; the "met" the trainer gave at the visit is not kept).
+local function SkillMet(e, ranks)
+    if type(e.skill) ~= "table" then return true end
+    local have = ranks[e.skill[1]]
+    return have ~= nil and have >= (e.skill[2] or 0)
+end
+
+-- The saved list for one of your professions, split like Trainable: `now` = learnable now (level, skill and
+-- ability requirements met), `later` = the rest; `shown` = both, in the trainer's order, without the rank
+-- service; `step` = the rank service, known or not (drawn above the list). nil: no list saved yet.
+local function TrainableProfession(name)
+    local db = DB()
+    if type(db) ~= "table" then return nil end
+    local all = db.trainerProfCache and db.trainerProfCache[CharKey()]
+    local cache = all and all[name]
+    if not cache then return nil end
+    local ranks = {}
+    for _, p in ipairs(Professions()) do ranks[p.name] = p.rank end
+    local level = Level()
+    local now, later, shown, step = {}, {}, {}, nil
+    for _, e in ipairs(cache.list or {}) do
+        if e.step then step = e end
+        if e.type ~= "used" then
+            if not e.step then shown[#shown + 1] = e end
+            if (e.level or 0) <= level and SkillMet(e, ranks) and ReqsMet(e) then now[#now + 1] = e
+            else later[#later + 1] = e end
+        end
+    end
+    return cache, now, later, shown, step
+end
+VUI.QoL_TrainableProfession = TrainableProfession
+
+-- Every trainer with something learnable now, in tab order: your class trainer, then your professions in the
+-- game's order. { kind = "class" or the profession's name, name = what the tooltip calls it, icon, now }.
+local function ClassName()
+    local ok, name = pcall(UnitClass, "player")
+    return ok and name or "Class"
+end
+local function ReadyTrainers()
+    local ready = {}
+    local _, now = Trainable()
+    if now and #now > 0 then
+        local ok, _, classFile = pcall(UnitClass, "player")
+        ready[#ready + 1] = { kind = "class", name = ClassName(), now = now,
+            icon = "Interface\\Icons\\ClassIcon_" .. ((ok and classFile) or "WARRIOR") }
+    end
+    for _, p in ipairs(Professions()) do
+        local _, pnow = TrainableProfession(p.name)
+        if pnow and #pnow > 0 then ready[#ready + 1] = { kind = p.name, name = p.name, icon = p.icon, now = pnow } end
+    end
+    return ready
+end
+VUI.QoL_TrainerReady = ReadyTrainers
+
 local function Line(tag, e)
     return format("  %s  %s%s (level %s, %s, cost %s%s)", tag, tostring(e.name),
         (e.sub and e.sub ~= "") and (" [" .. e.sub .. "]") or "", tostring(e.level), tostring(e.type),
@@ -294,6 +450,21 @@ VUI.QoL_TrainableProbe = function()
         if i > 8 then VUI.Print("Quality of Life", format("  ... and %d more later", #later - 8)); break end
         VUI.Print("Quality of Life", Line("LATER", e))
     end
+    -- Professions: each one's skill and its saved list; then what the last profession trainer visit read, which
+    -- profession it was filed under and its rank row (how the rank row past the count was found, build 7).
+    for _, p in ipairs(Professions()) do
+        local pc, pnow, plater = TrainableProfession(p.name)
+        VUI.Print("Quality of Life", format("  %s %d/%d: %s", p.name, p.rank, p.maxRank,
+            pc and format("%d now, %d later (list from %s at level %s)", #pnow, #plater, tostring(pc.trainer),
+                tostring(pc.level)) or "no list yet"))
+    end
+    if lastProfRead then
+        local v = {}
+        for k, c in pairs(lastProfRead.votes) do v[#v + 1] = format("%s x%d", k, c) end
+        VUI.Print("Quality of Life", format("  last profession trainer: %s, %d services, filed as %s, rank row %s; "
+            .. "skill names: %s", tostring(lastProfRead.trainer), lastProfRead.services,
+            tostring(lastProfRead.profession), tostring(lastProfRead.step), #v > 0 and table.concat(v, ", ") or "none"))
+    end
 end
 
 if not VUI.IS_FOREVER then return end   -- Retail characters learn their class spells without a trainer
@@ -313,12 +484,20 @@ VUI.RegisterManagedPanel(WIN_NAME, { area = "left", pushable = 2 })
 local TRAINER_TEX = "Interface\\ClassTrainerFrame\\TrainerTextures"
 local ROW_H, LIST_W, LIST_H = 47, 302, 330
 local win
+local curKind = "class"   -- the tab shown: "class" or one of your professions' names
+local curRanks = {}       -- your rank in each profession, read when the window is drawn
 
 local function Requirements(e)
     local level, parts = Level(), {}
     if e.level and e.level > 1 then
         local tmpl = level >= e.level and (TRAINER_REQ_LEVEL or "Level %d") or (TRAINER_REQ_LEVEL_RED or "Level %d")
         parts[#parts + 1] = format(tmpl, e.level)
+    end
+    -- "First Aid (80)", the rank in red until you reach it: the trainer's own strings (Blizzard_TrainerUI.lua:637-644).
+    if type(e.skill) == "table" and type(e.skill[1]) == "string" then
+        local met = SkillMet(e, curRanks)
+        local tmpl = met and (TRAINER_REQ_SKILL_RANK or "%s (%d)") or (TRAINER_REQ_SKILL_RANK_RED or "%s (%d)")
+        parts[#parts + 1] = format(tmpl, e.skill[1], e.skill[2] or 0)
     end
     for _, r in ipairs(e.req or {}) do
         local name, met = ReqInfo(r)
@@ -406,22 +585,22 @@ local function InitRow(row, e)
     row.entry = e
     if GameTooltip:IsOwned(row) then RowTooltip(row) end   -- a refresh under the mouse (money, level)
     local level = Level()
-    local available = (e.level or 0) <= level and ReqsMet(e)
+    local known = e.type == "used"   -- the rank service you already have
+    local available = known or ((e.level or 0) <= level and ReqsMet(e) and SkillMet(e, curRanks))
     row.icon:SetTexture(e.icon)
     row.icon:SetDesaturated(not available)
     row.disabledBG:SetShown(not available)
-    if available then
-        row.name:SetText(e.name)
-    else
-        row.name:SetText((GRAY_FONT_COLOR_CODE or "") .. tostring(e.name) .. (FONT_COLOR_CODE_CLOSE or ""))
-    end
+    -- The name stays gold on rows you can't learn yet: the trainer greys it, then sets it again plain
+    -- (Blizzard_TrainerUI.lua:665-681 forever; owner's side-by-side, 2026-11-28).
+    row.name:SetText(e.name)
     if e.sub and e.sub ~= "" then
         row.nameSubText:SetText((PARENS_TEMPLATE or "(%s)"):format(e.sub))
     else
         row.nameSubText:SetText("")
     end
-    row.subText:SetText(Requirements(e))
-    if e.cost and e.cost > 0 and MoneyFrame_Update then
+    -- Known: "Already known" and no price, as the trainer shows it (:676-678).
+    row.subText:SetText(known and (ITEM_SPELL_KNOWN or "Already known") or Requirements(e))
+    if not known and e.cost and e.cost > 0 and MoneyFrame_Update then
         row.money:Show()
         pcall(MoneyFrame_Update, row.money, e.cost)
         if SetMoneyFrameColorByFrame then
@@ -433,9 +612,86 @@ local function InitRow(row, e)
     end
 end
 
+local MAX_PROF_TABS = 5   -- WoW Forever: two professions, then First Aid, Fishing and Cooking (all of them, owner)
+
+-- The portrait: your class icon on the class tab, the profession's icon on its tab. SetPortraitToClassIcon leaves
+-- the class-circle texture coords on the portrait (Blizzard_SharedXML/PortraitFrame.lua:67-71; the pet tab's black
+-- corner, 2026-11-07), so they are reset before any other portrait.
+local function SetPortrait(icon)
+    if not icon then
+        local okC, _, classFile = pcall(UnitClass, "player")
+        if okC and classFile and win.SetPortraitToClassIcon then win:SetPortraitToClassIcon(classFile) end
+        return
+    end
+    local tex = win.GetPortrait and win:GetPortrait()
+    if tex and tex.SetTexCoord then tex:SetTexCoord(0, 1, 0, 1) end
+    if win.SetPortraitToAsset then pcall(win.SetPortraitToAsset, win, icon) end
+end
+
 local function RefreshWindow()
     if not (win and win:IsShown()) then return end
-    local _, _, _, shown = Trainable()
+    local profs = Professions()
+    curRanks = {}
+    for _, p in ipairs(profs) do curRanks[p.name] = p.rank end
+    local prof
+    for _, p in ipairs(profs) do if p.name == curKind then prof = p end end
+    if curKind ~= "class" and not prof then curKind = "class" end
+    -- Tabs: your class trainer, then each profession you know (owner, 2026-11-28), stacked with no gaps (Lib
+    -- CreateSideTabs: first at the window's TOPRIGHT 0,-30, each next 2 below the last). No profession: no tabs,
+    -- and no room kept for them (VUI.SetManagedPanelExtraWidth; read by the manager when it places windows).
+    if win.tabs then
+        local prev
+        for i, t in ipairs(win.tabs) do
+            local p = i > 1 and profs[i - 1] or nil
+            local show = #profs > 0 and (i == 1 or p ~= nil)
+            t:SetShown(show)
+            if p then
+                t.Icon:SetTexture(p.icon)
+                t.tooltipText = p.name
+            end
+            if show and t.ClearAllPoints then
+                t:ClearAllPoints()
+                if prev then t:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -2)
+                else t:SetPoint("TOPLEFT", win, "TOPRIGHT", 0, -30) end
+                prev = t
+            end
+        end
+        if win.selectTab then
+            local sel = 1
+            for i, p in ipairs(profs) do if p.name == curKind then sel = i + 1 end end
+            win.selectTab(sel)
+        end
+    end
+    if VUI.SetManagedPanelExtraWidth then
+        VUI.SetManagedPanelExtraWidth(WIN_NAME, #profs > 0 and VUI.SIDE_TAB_PANEL_PADDING or nil)
+    end
+    local cache, shown, step
+    if prof then
+        local c, _, _, s, st = TrainableProfession(prof.name)
+        cache, shown, step = c, s, st
+    else
+        local c, _, _, s = Trainable()
+        cache, shown = c, s
+    end
+    -- The rank service above the list, the profession trainer's layout (Blizzard_TrainerUI.lua:499-519 forever):
+    -- the Inset shrinks to hold it, a second Inset holds the list, 47 + 5 shorter. Without one, the class
+    -- trainer's layout.
+    local R = PANEL_INSET_RIGHT_OFFSET or -6
+    win.ScrollBox:ClearAllPoints()
+    if step then
+        win.Inset:SetPoint("BOTTOMRIGHT", win, "TOPRIGHT", R, (PANEL_INSET_ATTIC_OFFSET or -60) - ROW_H)
+        win.bottomInset:Show()
+        win.ScrollBox:SetPoint("TOPLEFT", win.bottomInset, "TOPLEFT", 5, -5)
+        win.ScrollBox:SetHeight(LIST_H - ROW_H - 5)
+        InitRow(win.stepRow, step)
+        win.stepRow:Show()
+    else
+        win.Inset:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", R, PANEL_INSET_BOTTOM_BUTTON_OFFSET or 26)
+        win.bottomInset:Hide()
+        win.ScrollBox:SetPoint("TOPLEFT", win.Inset, "TOPLEFT", 5, -5)
+        win.ScrollBox:SetHeight(LIST_H)
+        win.stepRow:Hide()
+    end
     -- Titled with your character's name, not the trainer's: any of the class's trainers teaches this list
     -- (owner, 2026-11-05: naming one of them looked odd). First AND last name: Forever's UnitName returns the
     -- surname as a second value, and Blizzard joins them with NameUtil.FormatUnitNameForDisplay
@@ -445,19 +701,76 @@ local function RefreshWindow()
         okN, me = pcall(NameUtil.FormatUnitNameForDisplay, "player")
     end
     if not (okN and me) then okN, me = pcall(UnitName, "player") end
-    if win.SetPortraitToClassIcon then
-        local okC, _, classFile = pcall(UnitClass, "player")
-        if okC and classFile then win:SetPortraitToClassIcon(classFile) end
-    end
+    SetPortrait(prof and prof.icon or nil)
     if okN and me and win.SetTitle then win:SetTitle(me) end
+    -- A profession's skill bar under the title, as the profession trainer shows it (ClassTrainerStatusBar,
+    -- Blizzard_TrainerUI.xml:167-216 / .lua:555-569 forever: "70/150", TRADESKILL_RANK).
+    if win.status then
+        win.status:SetShown(prof ~= nil)
+        if prof then
+            win.status:SetMinMaxValues(1, math.max(prof.maxRank, 1))
+            win.status:SetValue(prof.rank)
+            win.status.rankText:SetFormattedText(TRADESKILL_RANK or "%d/%d", prof.rank, prof.maxRank)
+        end
+    end
     local provider = CreateDataProvider()
     for _, e in ipairs(shown or {}) do provider:Insert(e) end
     win.ScrollBox:SetDataProvider(provider, ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
+    if prof and not cache then
+        win.empty:SetText(format("Talk to your %s trainer once to see its list here.", prof.name))
+    else
+        win.empty:SetText("Nothing left to learn from this trainer.")
+    end
     win.empty:SetShown(not shown or #shown == 0)
     if MoneyFrame_Update then
         local okM, money = pcall(GetMoney)
         pcall(MoneyFrame_Update, win.money, okM and money or 0)
     end
+end
+
+-- The profession trainer's skill bar, copied from its art (Blizzard_TrainerUI.xml:167-216 forever): 130 x 18 at
+-- the window's TOPLEFT 64,-35; GuildFrame end and middle pieces; the skills bar texture, blue at 0.5 over a dark
+-- blue background; the rank in GameFontHighlightSmall. Not Blizzard's frame: it lives in a load-on-demand addon.
+local function BuildStatusBar()
+    local bar = CreateFrame("StatusBar", nil, win)
+    bar:SetSize(130, 18)
+    bar:SetPoint("TOPLEFT", 64, -35)
+    bar:SetStatusBarTexture("Interface\\PaperDollInfoFrame\\UI-Character-Skills-Bar")
+    bar:SetStatusBarColor(0, 0, 1, 0.5)
+    -- The fill in the BACKGROUND layer, under the border pieces (ARTWORK), as Blizzard's drawLayer="BACKGROUND":
+    -- left in ARTWORK it drew over the border's rounded ends (owner, 2026-11-28: the blue bled out of the pill).
+    -- Sub-level 1 keeps it above the dark background texture in the same layer.
+    local fill = bar.GetStatusBarTexture and bar:GetStatusBarTexture()
+    if fill and fill.SetDrawLayer then fill:SetDrawLayer("BACKGROUND", 1) end
+    local back = bar:CreateTexture(nil, "BACKGROUND")
+    back:SetAllPoints()
+    -- Blizzard's <Color> AND its OnLoad SetVertexColor with the same values: the two multiply, so the unfilled
+    -- part is a much darker, fainter blue than the fill (owner: ours read blue all the way across).
+    back:SetColorTexture(0, 0, 0.75, 0.5)
+    back:SetVertexColor(0, 0, 0.75, 0.5)
+    local GUILD = "Interface\\GuildFrame\\GuildFrame"
+    local left = bar:CreateTexture(nil, "ARTWORK")
+    left:SetTexture(GUILD)
+    left:SetWidth(18)
+    left:SetPoint("TOPLEFT", -2, 0)
+    left:SetPoint("BOTTOMLEFT", -2, 0)
+    left:SetTexCoord(0.60742188, 0.62500000, 0.78710938, 0.82226563)
+    local right = bar:CreateTexture(nil, "ARTWORK")
+    right:SetTexture(GUILD)
+    right:SetWidth(18)
+    right:SetPoint("TOPRIGHT", 2, 0)
+    right:SetPoint("BOTTOMRIGHT", 2, 0)
+    right:SetTexCoord(0.60742188, 0.62500000, 0.82617188, 0.86132813)
+    local mid = bar:CreateTexture(nil, "ARTWORK")
+    mid:SetTexture(GUILD)
+    mid:SetPoint("TOPLEFT", left, "TOPRIGHT")
+    mid:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
+    mid:SetTexCoord(0.60742188, 0.62500000, 0.74804688, 0.78320313)
+    local text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    text:SetPoint("CENTER")
+    bar.rankText = text
+    bar:Hide()
+    win.status = bar
 end
 
 local function BuildWindow()
@@ -482,10 +795,40 @@ local function BuildWindow()
     money:SetPoint("RIGHT", moneyBg, "RIGHT", 8, 6)
     win.money = money
 
+    BuildStatusBar()
+    -- Side tabs (owner, 2026-11-28): your class trainer, then one per profession you know -- all five fit
+    -- (owner: assume every player has them all). Lib VUI.CreateSideTabs, as Priority Rotation and Advanced
+    -- Options use in Forever; the profession tabs get their icon and name when the window is drawn.
+    if VUI.CreateSideTabs then
+        local specs = { { icon = ClassIcon(), tooltip = "Class Trainer" } }
+        for _ = 1, MAX_PROF_TABS do specs[#specs + 1] = { icon = 134400, tooltip = "" } end   -- 134400: the "?" icon
+        local select, tabs = VUI.CreateSideTabs(win, specs, function(i)
+            local p = i > 1 and Professions()[i - 1] or nil
+            curKind = p and p.name or "class"
+            RefreshWindow()
+        end)
+        win.selectTab, win.tabs = select, tabs
+    end
+
     local box = CreateFrame("Frame", nil, win, "WowScrollBoxList")
     box:SetSize(LIST_W, LIST_H)
     box:SetPoint("TOPLEFT", win.Inset or win, "TOPLEFT", 5, -5)
     win.ScrollBox = box
+    -- The profession trainer's rank row and the second Inset under it (Blizzard_TrainerUI.xml:265-270, :283-288
+    -- forever: skillStepButton 316 x 40 at the Inset's TOPLEFT 6,-5; bottomInset InsetFrameTemplate, BOTTOMRIGHT
+    -- -6,26, TOPLEFT 3 under the Inset, at the window's own level). Shown by RefreshWindow on a profession tab.
+    local bottom = CreateFrame("Frame", nil, win, "InsetFrameTemplate")
+    bottom:SetFrameLevel(win:GetFrameLevel())
+    bottom:SetPoint("BOTTOMRIGHT", -6, 26)
+    bottom:SetPoint("TOPLEFT", win.Inset or win, "BOTTOMLEFT", 0, -3)
+    bottom:Hide()
+    win.bottomInset = bottom
+    local stepRow = CreateFrame("Button", nil, win)
+    BuildRow(stepRow)
+    stepRow:SetSize(316, 40)
+    stepRow:SetPoint("TOPLEFT", win.Inset or win, "TOPLEFT", 6, -5)
+    stepRow:Hide()
+    win.stepRow = stepRow
     local bar = CreateFrame("EventFrame", nil, win, "MinimalScrollBar")
     bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 5, -2)
     bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 5, -2)
@@ -529,6 +872,8 @@ VUI.QoL_TrainerWindowToggle = ToggleWindow
 local SIZE_W, SIZE_H, ICON, GAP = 23, 22, 11.5, 2
 local TRACK_GAP = 1   -- owner, in game: the trainer button's gap under tracking; the AddOn compartment follows it
 local button, watcher, anchoredTo
+local release   -- after the click that ends a pulse: { leftAt, fading } until it has faded with the row (Follow)
+local RELEASE_GRACE, RELEASE_FADE = 0.15, 0.5   -- Lib's HOVER_LEAVE_GRACE and HOVER_FADE_OUT (Lib.lua:259-261)
 local enabled, active, pendingLevel = false, false, nil
 local hasNow = false   -- something on the saved list is learnable at your level
 
@@ -586,24 +931,111 @@ local function Follow()
     end
     local scale = ind:GetEffectiveScale() / UIParent:GetEffectiveScale()
     if scale > 0 and math.abs(button:GetScale() - scale) > 0.001 then button:SetScale(scale) end
-    local alpha = ind:GetEffectiveAlpha()
-    if button:GetAlpha() ~= alpha then button:SetAlpha(alpha) end
+    -- The alerts row's alpha, so Interface's Fade Minimap Alerts fades it too -- except while it pulses (owner,
+    -- 2026-11-28): faded, the pulse would be missed; a click ends the pulse and it fades with the row again.
+    -- RELEASE after that click (owner: it vanished at once, jarring): it stays while the mouse is on it, then
+    -- waits the Fade Delay and fades out the way every hover fade does -- Lib's hover fader: the larger of its
+    -- 0.15 s leave grace and Fade Delay (VUI.GetFadeDelay), then VUI.SmoothFade over 0.5 s (Lib.lua:258-261,
+    -- :521-529). Then it follows the row directly again.
+    local pulsing = button.Glow and button.Glow:IsShown()
+    local rowAlpha = ind:GetEffectiveAlpha()
+    if pulsing then
+        release = nil
+        if button:GetAlpha() ~= 1 then button:SetAlpha(1) end
+    elseif release then
+        if button:IsMouseOver() then
+            release.leftAt, release.fading = nil, nil
+            if button:GetAlpha() ~= 1 then button:SetAlpha(1) end
+        else
+            local now = GetTime()
+            release.leftAt = release.leftAt or now
+            local delay = math.max(RELEASE_GRACE, VUI.GetFadeDelay and VUI.GetFadeDelay() or 0)
+            if now - release.leftAt >= delay then
+                if not release.fading then
+                    release.fading = true
+                    if VUI.SmoothFade then VUI.SmoothFade(button, RELEASE_FADE, rowAlpha) end
+                end
+                if not VUI.SmoothFade or math.abs(button:GetAlpha() - rowAlpha) < 0.01 then release = nil end
+            end
+        end
+    elseif button:GetAlpha() ~= rowAlpha then
+        button:SetAlpha(rowAlpha)
+    end
     if not button:IsShown() then button:Show() end
+end
+
+-- ── The pulse (owner, 2026-11-28: the icon is small and easy to miss) ──
+-- Blizzard's own on the calendar button beside ours, for a new calendar invite (Blizzard_Minimap
+-- Camelot/GameTimeFrameTemplate.xml:23-28, Mainline/GameTime.lua:7, :117-129 and :136-145, both loaded in WoW
+-- Forever): Interface\Calendar\EventNotificationGlow, 48 x 48 in ADD, 2 above the centre, its alpha
+-- max(0, 0.5 + 0.5 * cos(2pi * t * 0.5)) -- in and out once every 2 s -- until the button is clicked. Here it
+-- pulses while a trainer has something you have not been shown yet; a click shows it to you. What you have been
+-- shown is kept per character (account trainerSeen["Realm-Name"], like trainerCache), so a /reload with the same
+-- skills waiting does not pulse again; something new does.
+local PULSE_SEC = 1.0 / (2.0 * 1.0)   -- Blizzard's INVITE_PULSE_SEC
+local pulseTimer = 0
+
+local function ReadyKeys(ready)
+    local keys = {}
+    for _, t in ipairs(ready) do
+        for _, e in ipairs(t.now) do
+            keys[#keys + 1] = t.kind .. "\1" .. tostring(e.name) .. "\1" .. tostring(e.sub or "")
+        end
+    end
+    return keys
+end
+
+local function Unseen(ready)
+    local db = DB()
+    if type(db) ~= "table" then return false end
+    local seen = db.trainerSeen and db.trainerSeen[CharKey()] or {}
+    for _, k in ipairs(ReadyKeys(ready)) do if not seen[k] then return true end end
+    return false
+end
+
+local function MarkSeen()
+    local db = DB()
+    if type(db) ~= "table" then return end
+    local seen = {}
+    for _, k in ipairs(ReadyKeys(ReadyTrainers())) do seen[k] = true end
+    db.trainerSeen = db.trainerSeen or {}
+    db.trainerSeen[CharKey()] = seen
+end
+
+local function PulseUpdate(_, elapsed)
+    local index = 2 * math.pi * pulseTimer * PULSE_SEC
+    if index >= 2 * math.pi then pulseTimer = 0 else pulseTimer = pulseTimer + (elapsed or 0) end
+    if button and button.Glow then button.Glow:SetAlpha(math.max(0, 0.5 + 0.5 * math.cos(index))) end
+end
+
+local function SetPulse(on)
+    if not (button and button.Glow) then return end
+    if on == (button.Glow:IsShown() == true) then return end
+    button.Glow:SetShown(on)
+    if on then
+        pulseTimer = 0
+        button:SetScript("OnUpdate", PulseUpdate)
+    else
+        button:SetScript("OnUpdate", nil)
+    end
 end
 
 -- Shown when something is learnable now; with Always Show Trainer Button (owner, 2026-11-05) also when nothing
 -- is, the class icon then dimmed (desaturated, at 50%) so it reads at a glance that nothing is ready, as
--- Blizzard greys a button with nothing to act on.
+-- Blizzard greys a button with nothing to act on. The icon is the first ready trainer's, in tab order (owner,
+-- 2026-11-28): your class first, then your professions; nothing ready, your class.
 local function Refresh()
-    local _, now = Trainable()
+    local ready = ReadyTrainers()
     local db = DB()
     local always = type(db) == "table" and db.trainerButtonAlways == true
-    hasNow = now ~= nil and #now > 0
+    hasNow = #ready > 0
     active = enabled and (hasNow or always)
     if button and button.Icon then
+        button.Icon:SetTexture(ready[1] and ready[1].icon or ClassIcon())
         button.Icon:SetDesaturated(not hasNow)
         button.Icon:SetAlpha(hasNow and 1 or 0.5)
     end
+    SetPulse(active and hasNow and Unseen(ready))
     Follow()
 end
 VUI.QoL_TrainerButtonRefresh = Refresh
@@ -612,21 +1044,30 @@ local function SetAdd(a) if button then button.AddTexture:SetAlpha(a) end end
 
 local function SkillName(e) return (e.sub and e.sub ~= "") and format("%s (%s)", e.name, e.sub) or e.name end
 
--- The tooltip. Learnable now: those skills, in tooltip green (owner's colours). Nothing yet: the next level's
--- skills, greyed. No saved list: how to get one.
+-- The tooltip. Learnable now: those skills, in tooltip green (owner's colours) -- for every ready trainer, in
+-- tab order, each under its name in gold once a profession is among them (owner, 2026-11-28: class, then First
+-- Aid, then Cooking). Nothing yet: the class trainer's next level's skills, greyed. No saved list: how to get one.
 local function ShowTip(self)
-    local cache, now, later = Trainable()
+    local cache, _, later = Trainable()
+    local ready = ReadyTrainers()
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     local gold, white = NORMAL_FONT_COLOR, HIGHLIGHT_FONT_COLOR
-    if not cache then
+    if #ready > 0 then
+        GameTooltip_SetTitle(GameTooltip, #ready > 1 and "New Skills at Your Trainers" or "New Skills at Your Trainer")
+        local named = #ready > 1 or ready[1].kind ~= "class"
+        for i, t in ipairs(ready) do
+            if named then
+                if i > 1 then GameTooltip:AddLine(" ") end
+                GameTooltip:AddLine(t.name, gold:GetRGB())
+            end
+            for _, e in ipairs(t.now) do
+                -- Skills in tooltip green (GREEN_FONT_COLOR, the green of Blizzard's tooltip instruction lines).
+                GameTooltip:AddLine(SkillName(e), GREEN_FONT_COLOR:GetRGB())
+            end
+        end
+    elseif not cache then
         GameTooltip_SetTitle(GameTooltip, "No Trainer List Yet")
         GameTooltip:AddLine("Talk to your class trainer once to see your skills here.", white.r, white.g, white.b, true)
-    elseif now and #now > 0 then
-        GameTooltip_SetTitle(GameTooltip, "New Skills at Your Trainer")
-        for _, e in ipairs(now) do
-            -- Skills in tooltip green (GREEN_FONT_COLOR, the green of Blizzard's tooltip instruction lines).
-            GameTooltip:AddLine(SkillName(e), GREEN_FONT_COLOR:GetRGB())
-        end
     else
         -- Only the next level's skills, in the trainer's order, in Blizzard's grey for "not ready yet", with
         -- that level beside each (owner, 2026-11-06: no later levels, no "and N more").
@@ -668,8 +1109,34 @@ local function Build()
     add:SetBlendMode("ADD")
     add:SetAlpha(0)
     button.AddTexture = add
+    -- The calendar invite's glow (GameTimeFrameTemplate.xml:23-28 forever): ARTWORK, ADD, 0,2; listed before the
+    -- button's ring there, so under it here too. SIZED TO OUR RING, not copied: Blizzard's 48 x 48 sits on the
+    -- calendar's ring, and ours is smaller (owner, side by side, 2026-11-28: ours looked too big). MEASURED (atlas
+    -- 3945, wowf 1.60.1.71139, alpha > 64 inside each -2x rect): calendar ring 42 x 41 at 2x = 21 x 20.5,
+    -- addon-indicator ring 35 x 34 = 17.5 x 17 -- ours is 0.83 of it, so 48 x 0.83 = 40.
+    local glow = button:CreateTexture(nil, "ARTWORK", nil, -1)
+    glow:SetTexture("Interface\\Calendar\\EventNotificationGlow")
+    glow:SetBlendMode("ADD")
+    glow:SetSize(40, 40)
+    -- Centred on the class icon (CENTER 0,1), not at the calendar's 0,2 (owner, 2026-11-28: sat high). MEASURED: the
+    -- glow file (FileDataID 235437, 64 x 64 DXT1) is centred to under a pixel (brightness centroid 31.5, 32.5), and
+    -- our ring's visible centre is 0.5 above the frame's, so the icon's 0,1 is the whole-pixel centre of both.
+    glow:SetPoint("CENTER", 0, 1)
+    glow:Hide()
+    button.Glow = glow
     button:Hide()
-    button:SetScript("OnClick", ToggleWindow)
+    -- Opens on the tab of the trainer the icon shows (the first ready one), else your class trainer's. The click
+    -- shows you what is waiting, so the pulse stops (as the calendar's does, GameTime.lua:136-145).
+    button:SetScript("OnClick", function()
+        if not (win and win:IsShown()) then
+            local ready = ReadyTrainers()
+            curKind = ready[1] and ready[1].kind or "class"
+        end
+        MarkSeen()
+        if button.Glow and button.Glow:IsShown() then release = {} end
+        SetPulse(false)
+        ToggleWindow()
+    end)
     button:SetScript("OnMouseDown", function() SetAdd(0.2) end)
     button:SetScript("OnMouseUp", function(self) SetAdd(self:IsMouseOver() and 0.1 or 0) end)
     button:SetScript("OnEnter", function(self)
@@ -696,7 +1163,7 @@ end
 -- ── Events ───────────────────────────────────────────────────
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "TRAINER_SHOW", "TRAINER_UPDATE", "TRAINER_CLOSED", "PLAYER_LEVEL_UP",
-                     "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+                     "SPELLS_CHANGED", "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED" }) do
     pcall(f.RegisterEvent, f, e)
 end
 f:SetScript("OnEvent", function(_, event)

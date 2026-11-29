@@ -187,6 +187,8 @@ local UNIVERSAL = {
     upgradeGainTooltip = true,
     -- LootSparkles.lua (owner's request, 2026-11-27): the game's own loot sparkle. Off unless the game shows it.
     lootSparkles = false,
+    -- NameplateAuraTips.lua (owner's request, 2026-11-28, WoW Forever only): hover only, so on by default.
+    nameplateAuraTips = true,
     -- Automation.lua (v1.52.0): OFF by default -- it uses up items in your bags. Warbound containers are
     -- kept for you unless the sub-option is turned off.
     autoOpenContainers = false,
@@ -5098,9 +5100,10 @@ local function InitializeOptions()
     -- about your level), which in Forever would otherwise hold Track Latest Reputation alone (v1.70.0).
     if VUI.IS_FOREVER then
         AddCheckbox("trainerButton", "Show Trainer Button by the Minimap",
-            "Shows your class icon by the minimap when your class trainer has new skills for your level. Click "
-            .. "it to see the trainer's list, with what you can learn now and what comes at later levels. The "
-            .. "list is saved each time you talk to your class trainer. You can also type /qol trainer.",
+            "Shows a button by the minimap when your class trainer or one of your profession trainers has "
+            .. "something new for you to learn, with that trainer's icon. Click it to see the trainers' lists, with "
+            .. "what you can learn now and what comes later. Each list is saved when you talk to that trainer. "
+            .. "You can also type /qol trainer.",
             function(value) if VUI.QoL_TrainerButtonSet then VUI.QoL_TrainerButtonSet(value) end end)
         -- Sub-option (owner, 2026-11-05): the list one click away even with nothing new to learn.
         local alwaysInit = AddCheckbox("trainerButtonAlways", "Always Show Trainer Button",
@@ -5204,6 +5207,9 @@ local function InitializeOptions()
         "Shows a player's faction, Horde or Alliance, in the game's own faction red or blue when you "
         .. "hover them. The rest of the tooltip is unchanged.",
         function(value) if value then SetupTooltipLines() end end)
+
+    -- NameplateAuraTips.lua: WoW Forever only (it checks).
+    if VUI.QoL_NameplateAuraTipsOption then VUI.QoL_NameplateAuraTipsOption(AddCheckbox) end
 
     -- v1.72.0 (owner's request, joining a guild): one place for the guild options.
     Header("Guild and Friends")
