@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.93.3] - 2026-11-29
+
+### Changed
+
+- Interface — **Fade Buffs leaves your debuffs alone.** Formerly Fade Buffs and Debuffs: your debuffs now always stay shown, so you never miss one
+- Interface — **buffs that come back while faded sit next to the minimap.** A buff shown by Show Expiring Buffs or Show Campfire Buff now takes the first spot by the minimap instead of appearing in its usual place among the hidden ones, and stays there until it ends
+
+### Fixed
+
+- Interface — **running-out buffs stay shown when a fight ends.** After some fights every buff faded out, running-out ones included, until your buffs next changed
+
+
 ## [1.93.2] - 2026-11-29
 
 ### Fixed

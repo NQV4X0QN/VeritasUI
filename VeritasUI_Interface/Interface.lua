@@ -126,7 +126,7 @@ local UNIVERSAL = {
     fadeObjectiveTrackerTurnIn = true,
     -- v1.72.0 (owner's request): sub-option, ON -- this zone's quests with a usable item stay shown too.
     fadeObjectiveTrackerItems = true,
-    -- v1.43.0 (owner's request): your buffs and debuffs by the minimap, shown in combat or on hover.
+    -- v1.43.0 (owner's request): your buffs by the minimap, shown in combat or on hover (debuffs: never, 2026-11-29).
     fadeAuras           = false,
     -- v1.63.0 (owner's request): sub-option, ON -- the buffs come back while one has 30 s or less left.
     fadeAurasShowExpiring = true,
@@ -1602,10 +1602,9 @@ end
 -- the MainMenuBar era; the v1.39.0 test build measured Action Bar 1 fading correctly (owner).
 local liveFadeHooked = {}
 
--- Fade Together keys (v1.76.0): one per row of the dropdown. A live fade's key is its own, except the debuff
--- half of Buffs and Debuffs and each picked minimap button, which link as their option.
+-- Fade Together keys (v1.76.0): one per row of the dropdown. A live fade's key is its own, except each picked
+-- minimap button, which links as its option.
 local function LinkKeyOf(key)
-    if key == "fadeAurasDebuffs" then return "fadeAuras" end
     if key:sub(1, 18) == "fadeMinimapButtons" then return "fadeMinimapButtons" end
     return key
 end
@@ -2133,13 +2132,14 @@ local function SetupObjectiveTrackerFade()
     end)
 end
 
--- Your buffs and debuffs by the minimap (v1.43.0, owner's request): BuffFrame and DebuffFrame
--- (Blizzard_BuffFrame/BuffFrame.xml:6, :87). Shown in combat like Action Bar 1 and the damage meter,
--- and on hover; hovering either shows both, as one group. Blizzard never sets either frame's own alpha,
--- only single aura buttons' (the expiry flash, BuffFrame.lua:956, :1045), which multiply under ours.
+-- Your buffs by the minimap (v1.43.0, owner's request): BuffFrame (Blizzard_BuffFrame/BuffFrame.xml:6).
+-- Shown in combat like Action Bar 1 and the damage meter, and on hover. Blizzard never sets the frame's own
+-- alpha, only single aura buttons' (the expiry flash, BuffFrame.lua:956, :1045), which multiply under ours.
 -- Poll only, no OnEnter hook: a right-click cancels a buff through a protected call (CancelUnitBuff,
 -- BuffFrame.lua:868-877), so we stay off their scripts. External Defensives, at the top of the screen,
 -- is not by the minimap and is left alone.
+-- DEBUFFS ARE NEVER FADED (2026-11-29, owner: "debuffs should be viewable as they are important to know about,
+-- even if buffs are faded"). v1.43.0-v1.93.2 faded DebuffFrame with the buffs ("Fade Buffs and Debuffs").
 -- Show Expiring Buffs (v1.63.0, owner's request 2026-11-04: Walk on Air, 10 s, was invisible while faded):
 -- while one of your buffs has 30 s or less left, THAT buff comes back and the rest stay faded (owner, test
 -- build 1: showing the whole group put a 37-minute Mark of the Wild up beside it). Blizzard's own icons start
@@ -2153,18 +2153,27 @@ end
 --     its buttonInfo.expirationTime (the field Blizzard's own CalculateTimeLeft reads). The expand/collapse
 --     arrow fades with the long icons. Each region's own alpha is restored afterwards, once BuffFrame has faded
 --     back down (so the long icons do not flash up while it fades) or at once if it is shown for another reason.
---   * Debuffs no longer follow this (only buffs expire here); hovering either frame still shows both.
+--   * Debuffs are not faded at all (above).
+--   * SHOWN BUFFS FIRST (2026-11-29, owner: an expiring buff came back "floating 6 inches from the minimap"):
+--     Blizzard lays its icon buttons out once in a fixed grid (AuraContainerMixin:UpdateGridLayout,
+--     BuffFrame.lua:57-167)
+--     and fills them in the game's order each UNIT_AURA (UpdateAuraButtons, :202-234), so a lone shown icon sat in
+--     its own slot with invisible ones between it and the minimap. An icon shown while the buffs are faded is now
+--     PINNED: laid out first, by the minimap, until its buff ends -- through hover and combat too, so nothing moves
+--     under the mouse (the Objective Tracker's rule for a focused quest). A buff that starts running out while
+--     everything is shown is not pinned. The layout is Blizzard's own: GridLayoutUtil.ApplyGridLayout with the
+--     AuraContainer's currentGridLayoutInfo anchor + layout (Edit Mode direction, wrap and padding), only the
+--     button order changes; nothing is written into Blizzard's tables (ApplyGridLayout and
+--     AnchorMixin:SetPointWithExtraOffset only read them, GridLayoutUtil.lua:148-166, AnchorUtil.lua:50-56, the same
+--     in both games). With no pins Blizzard's order (ConsolidatedBuffs first when shown, BuffFrame.lua:514-524)
+--     is laid out again the same way. Re-applied after Blizzard's UpdateAuraButtons / UpdateGridLayout (post-hooks).
 local function SetupAuraFade()
     if liveFadeHooked.fadeAuras then return end   -- turned off and on again: already installed
     local SHORT_BUFF_SECONDS = 30
-    local buffs, debuffs = _G.BuffFrame, _G.DebuffFrame
-    local frames = { buffs, debuffs }
+    local buffs = _G.BuffFrame
     local opacity = Opacity("fadeAurasOpacity")
     local function Hovered()
-        for _, f in ipairs(frames) do
-            if f and f:IsVisible() and f:IsMouseOver() then return true end
-        end
-        return false
+        return buffs and buffs:IsVisible() and buffs:IsMouseOver() or false
     end
     local expiries = {}
     -- Show Campfire Buff (v1.72.0, owner's request, WoW Forever): the buff you get near a campfire stays shown
@@ -2187,21 +2196,44 @@ local function SetupAuraFade()
         end
         return campfireName and name == campfireName or false
     end
+    -- AFTER COMBAT THE TIMES ARE READ AGAIN (2026-11-29, owner: after a fight every buff faded out, short ones
+    -- too, then the short ones came back). Aura times read during combat can be SECRET (skipped below), and both
+    -- this list and Blizzard's buttonInfo were only refreshed by the next UNIT_AURA -- which may not come for
+    -- seconds after the fight (the owner's trace: buttons holding short buffs read as no time at +0.0, right at
+    -- the next UNIT_AURA +0.2). So PLAYER_REGEN_ENABLED re-reads, and again every 0.25 s for 3 s while any time is
+    -- still unreadable (when the game lifts the restriction is UNMEASURED); and an icon whose own time is secret
+    -- is judged by this fresh read, by auraInstanceID (Forever) or aura index (Retail buttonInfo.index).
+    local freshByIndex, freshByIID = {}, {}
     local function Collect()
         for i = #expiries, 1, -1 do expiries[i] = nil end
         for k in pairs(campfire) do campfire[k] = nil end
+        for k in pairs(freshByIndex) do freshByIndex[k] = nil end
+        for k in pairs(freshByIID) do freshByIID[k] = nil end
         local ua = _G.C_UnitAuras
-        if not (ua and ua.GetAuraDataByIndex) then return end
+        if not (ua and ua.GetAuraDataByIndex) then return false end
+        local hadSecret = false
         for i = 1, 255 do
             local ok, aura = pcall(ua.GetAuraDataByIndex, "player", i, "HELPFUL")
             if not ok or type(aura) ~= "table" then break end
             local e, d = aura.expirationTime, aura.duration
-            if not IsSecret(e) and not IsSecret(d) and type(e) == "number" and type(d) == "number"
-                and d > 0 and e > 0 then
-                expiries[#expiries + 1] = e
-            end
             local iid = aura.auraInstanceID
+            if IsSecret(e) or IsSecret(d) then
+                hadSecret = true
+            elseif type(e) == "number" and type(d) == "number" and d > 0 and e > 0 then
+                expiries[#expiries + 1] = e
+                freshByIndex[i] = e
+                if iid ~= nil and not IsSecret(iid) then freshByIID[iid] = e end
+            end
             if VUI.IS_FOREVER and not IsSecret(iid) and iid and IsCampfire(aura) then campfire[iid] = true end
+        end
+        return hadSecret
+    end
+    local retries = 0
+    local function RecollectAfterCombat()
+        if InCombatLockdown() then return end
+        if Collect() and retries < 12 then
+            retries = retries + 1
+            C_Timer.After(0.25, RecollectAfterCombat)
         end
     end
     local function Short(e, now)
@@ -2213,7 +2245,13 @@ local function SetupAuraFade()
     -- An icon kept at full opacity: a buff running out (Show Expiring Buffs), or the campfire buff.
     local function Kept(info, now)
         if type(info) ~= "table" then return false end
-        if db.fadeAurasShowExpiring and Short(info.expirationTime, now) then return true end
+        local e = info.expirationTime
+        if IsSecret(e) then   -- read in combat: use the fresh read (above)
+            local iid, idx = info.auraInstanceID, info.index
+            e = (iid ~= nil and not IsSecret(iid) and freshByIID[iid])
+                or (info.auraType == "Buff" and not IsSecret(idx) and idx and freshByIndex[idx]) or nil
+        end
+        if db.fadeAurasShowExpiring and Short(e, now) then return true end
         local iid = info.auraInstanceID
         return CampfireOn() and not IsSecret(iid) and iid ~= nil and campfire[iid] == true
     end
@@ -2254,27 +2292,130 @@ local function SetupAuraFade()
         for r in pairs(saved) do saved[r] = nil end
         touched = false
     end
+    -- Shown buffs first (header). pins[key] = true from the moment an icon is shown while faded until its buff
+    -- ends. A button's key: the aura's auraInstanceID (Forever's buttonInfo carries it, BuffFrame.lua:744-756) or,
+    -- where it is absent (Retail, weapon enchants), its type, icon and expiration time -- fixed for one aura.
+    local pins = {}
+    local ordered = false        -- the icons are laid out in our order, not Blizzard's
+    local laidInfo, laidOrder    -- the layout and order applied last (skip a repeat)
+    local function PinKey(info)
+        if type(info) ~= "table" then return nil end
+        local iid = info.auraInstanceID
+        if iid ~= nil and not IsSecret(iid) then return "i" .. tostring(iid) end
+        local tex, e = info.texture, info.expirationTime
+        if tex == nil or IsSecret(tex) or IsSecret(e) or type(e) ~= "number" then return nil end
+        return tostring(info.auraType) .. "|" .. tostring(tex) .. "|" .. tostring(e)
+    end
+    local function ButtonKey(b)
+        return type(b) == "table" and b.hasValidInfo and b.IsShown and b:IsShown() and PinKey(b.buttonInfo) or nil
+    end
+    -- Blizzard's own order for BuffFrame (BuffFrameMixin:UpdateGridLayout, BuffFrame.lua:514-524).
+    local function BlizzardOrder()
+        local list = {}
+        local cb = buffs.ConsolidatedBuffs
+        if type(cb) == "table" and cb.ShouldShow and cb:ShouldShow() then list[1] = cb end
+        for _, b in ipairs(buffs.auraFrames or {}) do list[#list + 1] = b end
+        return list
+    end
+    local function Lay(list)
+        local c = buffs.AuraContainer
+        local gi = c and c.currentGridLayoutInfo
+        local GLU = _G.GridLayoutUtil
+        if not (gi and gi.anchor and gi.layout and GLU and GLU.ApplyGridLayout) or #list == 0 then return false end
+        if laidInfo == gi and laidOrder and #laidOrder == #list then
+            local same = true
+            for i = 1, #list do if laidOrder[i] ~= list[i] then same = false; break end end
+            if same then return true end
+        end
+        if not pcall(GLU.ApplyGridLayout, list, gi.anchor, gi.layout) then return false end
+        laidInfo, laidOrder = gi, list
+        return true
+    end
+    local function Arrange()
+        if not buffs then return end
+        if not db.fadeAuras or IsEditModeActive() then
+            for k in pairs(pins) do pins[k] = nil end
+        else
+            local present = {}
+            for _, b in ipairs(buffs.auraFrames or {}) do
+                local k = ButtonKey(b)
+                if k then present[k] = true end
+            end
+            for k in pairs(pins) do if not present[k] then pins[k] = nil end end
+        end
+        if next(pins) == nil then
+            if ordered then
+                Lay(BlizzardOrder())
+                ordered = false
+            end
+            return
+        end
+        local first, rest = {}, {}
+        for _, b in ipairs(BlizzardOrder()) do
+            local k = ButtonKey(b)
+            if k and pins[k] then first[#first + 1] = b else rest[#rest + 1] = b end
+        end
+        for _, b in ipairs(rest) do first[#first + 1] = b end
+        if Lay(first) then ordered = true end
+    end
+    -- ⚠ WHILE THE FRAME FADES DOWN, EVERY ICON STAYS AT THE FADED LOOK (2026-11-29, owner, Demon Hunter): the
+    -- last running-out buffs ended together, so nothing was expiring and the frame began its Fade Delay + fade
+    -- from full -- but the pieces were left as last set, and Blizzard had just re-filled the buttons
+    -- (UpdateAuraButtons, BuffFrame.lua:202-234): a button that had held a kept buff at full now held Enduring
+    -- Torment, a permanent buff, which came up alone in its slot for about a second and then faded with the frame.
+    -- So once touched, pieces are re-applied (nothing kept) until the frame is down, and only then restored.
     local function ApplyIcons()
         if not buffs then return end
-        if not ShownAnyway() and Expiring() then
-            local now, faded = GetTime(), VUI.FadedAlpha(opacity)
-            for _, b in ipairs(buffs.auraFrames or {}) do
-                if type(b) == "table" and b.IsShown and b:IsShown() then
-                    SetPieces(b, Kept(b.buttonInfo, now) and 1 or faded)
+        local faded = VUI.FadedAlpha(opacity)
+        local exp = not ShownAnyway() and Expiring()
+        if not ShownAnyway() and (exp or touched) then
+            if not exp and (buffs:GetAlpha() or 0) <= faded + 0.01 then
+                Restore()
+            else
+                local now = GetTime()
+                for _, b in ipairs(buffs.auraFrames or {}) do
+                    if type(b) == "table" and b.IsShown and b:IsShown() then
+                        local kept = exp and Kept(b.buttonInfo, now)
+                        SetPieces(b, kept and 1 or faded)
+                        if kept then
+                            local k = ButtonKey(b)
+                            if k then pins[k] = true end
+                        end
+                    end
                 end
+                SetPieces(buffs.CollapseAndExpandButton, faded)
+                touched = true
             end
-            SetPieces(buffs.CollapseAndExpandButton, faded)
-            touched = true
-        elseif touched and (ShownAnyway() or (buffs:GetAlpha() or 0) <= VUI.FadedAlpha(opacity) + 0.01) then
+        elseif touched and ShownAnyway() then
             Restore()
         end
+        Arrange()
+    end
+    -- Blizzard re-fills the buttons on every aura change and re-lays them on an Edit Mode change: apply the icon
+    -- looks and put the pinned icons back first at once, rather than up to a poll later (a re-filled button showed
+    -- its new buff at the old button's look until then). Post-hooks on BuffFrame's own methods.
+    if buffs and buffs.UpdateAuraButtons then hooksecurefunc(buffs, "UpdateAuraButtons", ApplyIcons) end
+    if buffs and buffs.UpdateGridLayout then
+        hooksecurefunc(buffs, "UpdateGridLayout", function()
+            laidInfo, laidOrder = nil, nil   -- Blizzard just laid its own order
+            ordered = false
+            Arrange()
+        end)
     end
 
     local watch = CreateFrame("Frame")
     watch._vuiAuraWatch = true   -- found by interface_opacity_test
     watch:RegisterUnitEvent("UNIT_AURA", "player")
     watch:RegisterEvent("PLAYER_ENTERING_WORLD")
-    watch:SetScript("OnEvent", Collect)
+    watch:RegisterEvent("PLAYER_REGEN_ENABLED")
+    watch:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_ENABLED" then
+            retries = 0
+            RecollectAfterCombat()
+        else
+            Collect()
+        end
+    end)
     watch:SetScript("OnUpdate", function(self, elapsed)
         self._t = (self._t or 0) + (elapsed or 0)
         if self._t < 0.1 then return end
@@ -2285,7 +2426,6 @@ local function SetupAuraFade()
     SetupLiveFade("fadeAuras", { buffs },
         function() return ShownAnyway() or Expiring() end,
         true, opacity)
-    SetupLiveFade("fadeAurasDebuffs", { debuffs }, ShownAnyway, true, opacity)
 end
 
 -- The alert icons by the minimap (v1.44.0, owner's request): MinimapCluster.IndicatorFrame, the row
@@ -2662,18 +2802,18 @@ local function InitializeOptions()
           tip = "Your player frame, with your pet's frame, stays up while your pet is not happy, so you can see when "
              .. "it needs feeding. Then it fades. Applies at once.",
           apply = function() end },
-        { key = "fadeAuras",           name = "Fade Buffs and Debuffs",
-          tip = "Your buffs and debuffs by the minimap fade out unless you're in combat or mousing "
-             .. "over them. Applies at once.",
+        { key = "fadeAuras",           name = "Fade Buffs",
+          tip = "Your buffs by the minimap fade out unless you're in combat or mousing over them. "
+             .. "Your debuffs always stay shown. Applies at once.",
           apply = function(value) if value then SetupAuraFade() end end,
           opacity = "fadeAurasOpacity" },
         { key = "fadeAurasShowExpiring", name = "Show Expiring Buffs", parent = "fadeAuras",
-          tip = "Your buffs and debuffs come back while one of your buffs has 30 seconds or less left, so "
-             .. "you can see it run out, then fade again. Applies at once.",
+          tip = "A buff with 30 seconds or less left comes back next to the minimap, so you can see it run out, "
+             .. "while the rest stay faded. Applies at once.",
           apply = function() end },
         { key = "fadeAurasShowCampfire", name = "Show Campfire Buff", parent = "fadeAuras", foreverOnly = true,
-          tip = "The buff you get near a campfire stays shown while you have it, so you never miss a campfire "
-             .. "nearby. The rest of your buffs stay faded. Applies at once.",
+          tip = "The buff you get near a campfire stays shown next to the minimap while you have it, so you never "
+             .. "miss a campfire nearby. The rest of your buffs stay faded. Applies at once.",
           apply = function() end },
         { key = "fadeMinimapAlerts",   name = "Fade Minimap Alerts",
           tip = "The mail and crafting order icons by the minimap, and the Great Vault button, fade "
@@ -3152,7 +3292,7 @@ local function InitializeOptions()
         { id = "fadeBagButtons",       label = "Bag Buttons" },
         { id = "fadeStatusBars",       label = "Reputation and Experience Bars" },
         { id = "fadePlayerFrame",      label = "Player Frame" },
-        { id = "fadeAuras",            label = "Buffs and Debuffs" },
+        { id = "fadeAuras",            label = "Buffs" },
         { id = "fadeMinimapAlerts",    label = "Minimap Alerts" },
         { id = "fadeMinimapButtons",   label = "Fade Minimap Buttons" },
         { id = "fadeDamageMeter",      label = "Damage Meter" },
