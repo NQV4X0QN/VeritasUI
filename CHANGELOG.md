@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.93.4] - 2026-12-01
+
+### Changed
+
+- **Updated for World of Warcraft 12.1.7.** VeritasUI is no longer marked out of date in the AddOns list. Nothing else changes
+
+
 ## [1.93.3] - 2026-11-29
 
 ### Changed

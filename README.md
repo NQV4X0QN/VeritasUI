@@ -1,6 +1,6 @@
 # VeritasUI
 
-A World of Warcraft addon suite for **Midnight** (patch 12.1.5) that makes the default interface cleaner and more convenient, especially for solo play. It also loads in **WoW Forever**; support there is early, and anything Forever doesn't have is left out there.
+A World of Warcraft addon suite for **Midnight** (patch 12.1.7) that makes the default interface cleaner and more convenient, especially for solo play. It also loads in **WoW Forever**; support there is early, and anything Forever doesn't have is left out there.
 
 VeritasUI doesn't replace Blizzard's interface. It works inside it: its settings live in the normal **Options → AddOns** panel, all under one **VeritasUI** entry, its windows look and behave like Blizzard's own, and anything WoW already does well is left to WoW. If you didn't know VeritasUI was installed, most of it should just feel like the game.
 
@@ -146,7 +146,7 @@ Install all seven folders together. They share one version number, and every mod
 
 ## Requirements
 
-- World of Warcraft: Midnight, patch 12.1.5, or WoW Forever 1.60.1. One download works in both
+- World of Warcraft: Midnight, patch 12.1.7, or WoW Forever 1.60.1. One download works in both
 - No other addons or libraries needed
 
 ## Design principles
