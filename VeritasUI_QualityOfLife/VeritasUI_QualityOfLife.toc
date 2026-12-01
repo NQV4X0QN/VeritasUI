@@ -1,4 +1,4 @@
-## Interface: 120105, 16001
+## Interface: 120107, 16001
 ## Title: VeritasUI — Quality of Life
 ## Notes: Item levels, auto-repair and junk selling, /way waypoints, AFK screen and Delve helpers. |cFF808080by NQV4X0QN|r
 ## Version: 1.93.3

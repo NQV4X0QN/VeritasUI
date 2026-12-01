@@ -1,4 +1,4 @@
-## Interface: 120105, 16001
+## Interface: 120107, 16001
 ## Title: VeritasUI — Interface
 ## Notes: Fades or hides parts of the default interface: action bars, chat, player frame, buffs, minimap, trackers and pop-ups. |cFF808080by NQV4X0QN|r
 ## Version: 1.93.3

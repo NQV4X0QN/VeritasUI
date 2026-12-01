@@ -1,4 +1,4 @@
-## Interface: 120105, 16001
+## Interface: 120107, 16001
 ## Title: VeritasUI — Priority Rotation
 ## Notes: One-button rotation: step through a spell list you build, per specialization. |cFF808080by NQV4X0QN|r
 ## Version: 1.93.3

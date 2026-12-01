@@ -1,4 +1,4 @@
-## Interface: 120105, 16001
+## Interface: 120107, 16001
 ## Title: VeritasUI — Auction House
 ## Notes: Auction House price database, tooltip prices, and a sellable-items strip on the native Sell tab. |cFF808080by NQV4X0QN|r
 ## Version: 1.93.3
