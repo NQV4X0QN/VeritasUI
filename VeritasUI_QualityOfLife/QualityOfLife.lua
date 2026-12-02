@@ -4556,11 +4556,13 @@ local SetupCharacterSheet
     local PaintStatus   -- assigned below, used by PaintSlot
     local ratingFrame
     local ratingShown = false   -- our own record: whether WE moved Attributes below the rating line
+    local slotDataID = {}       -- [slotID] = dataInstanceID of the tooltip data last read for that slot
 
     local function EnchantText(slotID)
         if not (C_TooltipInfo and C_TooltipInfo.GetInventoryItem) then return nil end
         local ok, data = pcall(C_TooltipInfo.GetInventoryItem, "player", slotID)
         if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+        slotDataID[slotID] = data.dataInstanceID
         for _, line in ipairs(data.lines) do
             if line.type == ENCHANT_LINE and type(line.leftText) == "string" then
                 local text = line.leftText
@@ -4822,6 +4824,25 @@ local SetupCharacterSheet
             if PaperDollFrame_UpdateStats then
                 hooksecurefunc("PaperDollFrame_UpdateStats", function() pcall(UpdateRating) end)
             end
+            -- An item's tooltip data can arrive after the slot was painted (owner, 2026-12-01, the 12.1.7 patch
+            -- day: red X on boots, chest, shoulders while hovering showed the enchant; reopening the window
+            -- fixed it). The game then sends TOOLTIP_DATA_UPDATE, and Blizzard's item tooltip refreshes on it
+            -- when the ID is nil or matches its data's dataInstanceID (GameTooltip.lua:969-975,
+            -- TooltipDataHandler.lua:423-426). Same rule here, only while the character sheet is shown, and at
+            -- most one repaint per 0.2 s (an update without an ID matches everything).
+            local tipFrame, queued = CreateFrame("Frame"), false
+            pcall(tipFrame.RegisterEvent, tipFrame, "TOOLTIP_DATA_UPDATE")
+            tipFrame:SetScript("OnEvent", function(_, _, dataInstanceID)
+                local pdf = _G.PaperDollFrame
+                if queued or not (pdf and pdf:IsVisible()) then return end
+                local match = dataInstanceID == nil
+                for _, id in pairs(slotDataID) do
+                    if id == dataInstanceID then match = true; break end
+                end
+                if not match then return end
+                queued = true
+                C_Timer.After(0.2, function() queued = false; RepaintAllSlots() end)
+            end)
             charHooked = true
         end
         RepaintAllSlots()
