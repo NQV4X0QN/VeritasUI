@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.93.5] - 2026-12-01
+
+### Fixed
+
+- Interface — **a quest no longer goes invisible in a faded objective tracker.** If you moused over the tracker or focused the quest again while it was fading out after losing focus, the quest and its section title stayed invisible until you reloaded
+
+### Other
+
+- Smaller fixes and interface improvements
+
+
 ## [1.93.4] - 2026-12-01
 
 ### Changed

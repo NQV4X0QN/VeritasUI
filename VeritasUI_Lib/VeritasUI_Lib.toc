@@ -1,7 +1,7 @@
 ## Interface: 120107, 16001
 ## Title: VeritasUI
 ## Notes: Shared core for the VeritasUI suite, required by every module. |cFF808080Must load first.|r
-## Version: 1.93.4
+## Version: 1.93.5
 ## Author: NQV4X0QN
 ## IconTexture: Interface\AddOns\VeritasUI_Lib\Media\VeritasUI
 ## SavedVariables: VeritasUI_LibDB
