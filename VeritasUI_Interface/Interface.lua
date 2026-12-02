@@ -2012,13 +2012,17 @@ local function SetupObjectiveTrackerFade()
     -- does it follow the section again, laid out as Blizzard has it (and collapsed at 0%). Its own alpha
     -- and its header's are put back to 1 afterwards (Blizzard's value for a shown block,
     -- AnimTemplates.lua:85), unseen, as they then follow the section's.
+    -- ⚠ Through VUI.SmoothFade, never a bare SetAlpha: this also runs while the leaving fade is still under way
+    -- (focus back, hover, the block re-laid), and a bare SetAlpha(1) left that fade running -- it finished at 0
+    -- and the quest and its section header stayed invisible until a reload (owner, 2026-12-01: "All Objectives"
+    -- over nothing, a blank gap over Quests on hover). SmoothFade to the alpha a frame already has cancels it.
     local lastFocus, leaving, leavingFade = {}, {}, {}
     local lastCollapsed, lastFocused, lastOrder = {}, {}, nil
     local function EndLeaving(mod)
         local lb = leaving[mod]
         if not lb then return end
-        lb:SetAlpha(1)
-        if mod.Header then mod.Header:SetAlpha(1) end
+        lb:SetAlpha(1); VUI.SmoothFade(lb, 0, 1)
+        if mod.Header then mod.Header:SetAlpha(1); VUI.SmoothFade(mod.Header, 0, 1) end
         leaving[mod], leavingFade[lb] = nil, nil
     end
     local hoverUntil, sinceCollect = 0, 0
