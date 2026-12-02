@@ -3761,11 +3761,44 @@ SlashCmdList["VERITASUI_INTERFACE"] = function(msg)
         -- fades with the header (`extras`) and has no slider until it gets an entry there.
         local otf = _G.ObjectiveTrackerFrame
         if not (otf and otf.GetChildren) then VUI.Print("Interface", "no objective tracker"); return end
+        -- Also height, Blizzard's contents height (0 = Blizzard would not lay it out, Container.lua Update) and the
+        -- first anchor, so a section that is shown but empty, or one taking room with nothing drawn, is named.
+        local function nm(f)
+            if not f then return "-" end
+            return (f.GetName and f:GetName()) or (f == otf.Header and "Header")
+                or (f == otf.NineSlice and "Background") or (f == otf and "Tracker") or "?"
+        end
+        local function num(v) return type(v) == "number" and string.format("%.0f", v) or "-" end
+        local okST, superID = pcall(C_SuperTrack.GetSuperTrackedQuestID)
+        VUI.Print("Interface", string.format("hover %s, focused quest %s, topModulePadding %s",
+            tostring(otf:IsMouseOver()), tostring(okST and superID or "?"), num(otf.topModulePadding)))
         for _, c in ipairs({ otf:GetChildren() }) do
             if c:IsShown() then
-                local name = (c.GetName and c:GetName()) or (c == otf.Header and "Header")
-                    or (c == otf.NineSlice and "Background") or "?"
-                VUI.Print("Interface", string.format("%s  alpha %.2f", tostring(name), c:GetAlpha()))
+                local okC, ch = pcall(function() return c.GetContentsHeight and c:GetContentsHeight() end)
+                local p1, rel, rp, _, y = c:GetPoint(1)
+                local blocks, b, n = 0, c.firstBlock, 0
+                while b and n < 200 do
+                    if b:IsShown() then blocks = blocks + 1 end
+                    b, n = b.nextBlock, n + 1
+                end
+                VUI.Print("Interface", string.format(
+                    "%s  alpha %.2f  height %s  contents %s  %s->%s %s y %s  quests %d",
+                    nm(c), c:GetAlpha(), num(c:GetHeight()), okC and num(ch) or "err", tostring(p1), nm(rel),
+                    tostring(rp), num(y), blocks))
+                if okST and type(superID) == "number" and type(c.usedBlocks) == "table" then
+                    for _, set in pairs(c.usedBlocks) do
+                        local fb = type(set) == "table" and set[superID]
+                        if fb then
+                            local q1, qrel, _, _, qy = fb:GetPoint(1)
+                            local ign = fb.IsIgnoringParentAlpha and fb:IsIgnoringParentAlpha()
+                            VUI.Print("Interface", string.format(
+                                "  focused block: shown %s  alpha %.2f  shown-alpha %.2f  ignoreParent %s"
+                                .. "  height %s  %s->%s y %s", tostring(fb:IsShown()), fb:GetAlpha(),
+                                fb:GetEffectiveAlpha(), tostring(ign), num(fb:GetHeight()), tostring(q1),
+                                nm(qrel), num(qy)))
+                        end
+                    end
+                end
             end
         end
         return
