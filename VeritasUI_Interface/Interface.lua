@@ -3789,6 +3789,12 @@ SlashCmdList["VERITASUI_INTERFACE"] = function(msg)
                     "%s  alpha %.2f  height %s  contents %s  %s->%s %s y %s  quests %d",
                     nm(c), c:GetAlpha(), num(c:GetHeight()), okC and num(ch) or "err", tostring(p1), nm(rel),
                     tostring(rp), num(y), blocks))
+                local h = c ~= otf.Header and c.Header
+                if type(h) == "table" and h.GetAlpha then
+                    VUI.Print("Interface", string.format("  section header: shown %s  alpha %.2f  shown-alpha %.2f"
+                        .. "  ignoreParent %s", tostring(h:IsShown()), h:GetAlpha(), h:GetEffectiveAlpha(),
+                        tostring(h.IsIgnoringParentAlpha and h:IsIgnoringParentAlpha())))
+                end
                 if okST and type(superID) == "number" and type(c.usedBlocks) == "table" then
                     for _, set in pairs(c.usedBlocks) do
                         local fb = type(set) == "table" and set[superID]
