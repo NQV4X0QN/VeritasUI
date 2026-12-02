@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.93.6] - 2026-12-01
+
+### Fixed
+
+- Quality of Life — **the character sheet no longer shows a red X for an enchant that's there.** When the game was slow to load an item's details, for example right after a patch, Show Enchants and Gems on Character Sheet could mark an enchant missing until you closed and reopened the window. It now updates as soon as the details arrive
+
+
 ## [1.93.5] - 2026-12-01
 
 ### Fixed
