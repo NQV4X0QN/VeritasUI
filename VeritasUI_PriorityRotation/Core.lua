@@ -1514,6 +1514,19 @@ local function AddSpecFlyout(_, root)
             -- opts in (Menu.lua:2233-2243, flag at :742-748). Without this the AddOns menu stayed
             -- on screen after the click opened our window, unlike every other entry.
             desc:SetShouldRespondIfSubmenu(true)
+            -- SOURCED (wow-ui-source live): AddonCompartment.lua:31-35 anchors the 16x16 addon
+            -- icon at RIGHT, and MenuVariants.lua:31-38 anchors button.arrow (16x16) at the same
+            -- RIGHT point. Initializers added here run after both (Menu.lua:930-937) and before
+            -- MeasureExtents sizes the row (Menu.lua:943-947), so shifting the arrow 18 px left
+            -- keeps all VeritasUI icons aligned on the right edge without covering ours.
+            if desc.AddInitializer then
+                desc:AddInitializer(function(button)
+                    if button and button.arrow then
+                        button.arrow:ClearAllPoints()
+                        button.arrow:SetPoint("RIGHT", -18, 0)
+                    end
+                end)
+            end
             for i = 1, n do
                 local id, name = C_SpecializationInfo.GetSpecializationInfo(i)
                 if id and name then

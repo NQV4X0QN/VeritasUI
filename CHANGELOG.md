@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.93.7] - 2026-12-03
+
+### Changed
+
+- **New VeritasUI icon.** Updated the suite's icon across the AddOns list and minimap AddOns menu to a simpler, higher-contrast shield so it reads clearly at small sizes
+
+### Fixed
+
+- Priority Rotation — **the spec-switcher arrow no longer covers the icon.** In the minimap AddOns menu, the submenu arrow now sits to the left of Priority Rotation's icon so all five VeritasUI icons stay aligned
+
+
 ## [1.93.6] - 2026-12-01
 
 ### Fixed
