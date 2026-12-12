@@ -282,6 +282,12 @@ VUI.QoL_JunkListsToggle = ToggleWindow
 -- :79-81), not bank tabs or the keyring, and only while Auto Sell Junk is on (the lists do nothing otherwise).
 local function AddBagMenuEntry(owner, root)
     if not (root and root.CreateButton) then return end
+    -- Not with the Gamepad UI on (audit 2026-12-11 Q4, owner-measured with /vui padtrace, 2026-12-12): with our entry
+    -- in it, opening the bag's Manage Bag menu with the controller (ContainerFrame.lua:3118) made the controller code
+    -- refuse at the menu's Show (SuspendCursor, SmartNavigation.lua:361, FrameControlsManager.lua:263) -- "Interface
+    -- action failed" -- although ModifyMenu calls us in securecall: the entry's values are ours and the menu reads them
+    -- after (landmine 217, the same family). With a controller, Junk Lists opens from its Options Open button.
+    if VUI.GamepadUIOn and VUI.GamepadUIOn() then return end
     if not (VUI.QoL_Live and VUI.QoL_Live("autoSellJunk")) then return end
     local cf = owner and owner.GetParent and owner:GetParent()
     if cf and cf.IsCombinedBagContainer and not cf:IsCombinedBagContainer() and cf.GetBagID then

@@ -289,7 +289,10 @@ function U.Compute()
             bad = CannotUse(r.link)
             if fct and bad ~= nil then fct.red, fct.redLevel = bad, SkillKey(level) end
         end
-        if bad then info.unusable = info.unusable + 1 else kept[#kept + 1] = r end
+        -- Unreadable or still loading (nil): not listed yet -- it was listed as usable, and a gun showed for a bow user
+        -- until the next opening (owner 2026-12-12, audit A17). Counted, and Refresh tries again shortly.
+        if bad == nil then info.pendingUse = (info.pendingUse or 0) + 1
+        elseif bad then info.unusable = info.unusable + 1 else kept[#kept + 1] = r end
     end
     return kept, info
 end
@@ -469,12 +472,22 @@ local function SetLoading(on)
     if state.spinner then state.spinner:SetShown(on and true or false) end
 end
 
+local USE_RETRIES, USE_RETRY_S = 5, 1
 local function Refresh(keepScroll)
     if not state.list then return end
     SetLoading(false)
     local rows, info = U.Compute()
     state.rows = rows or {}
     ShowRows(keepScroll)
+    -- Rows held back because their tooltip was still loading (Compute, pendingUse): read again shortly, a few times,
+    -- keeping the scroll (audit A17). Reset on each opening (U.Load).
+    if type(info) == "table" and (info.pendingUse or 0) > 0 and (state.useRetries or 0) < USE_RETRIES
+        and C_Timer and C_Timer.After then
+        state.useRetries = (state.useRetries or 0) + 1
+        C_Timer.After(USE_RETRY_S, function()
+            if state.list and state.list:IsShown() and not loader.pending then Refresh(true) end
+        end)
+    end
     if not rows then
         state.empty:SetText(info)
     elseif #rows == 0 then
@@ -538,6 +551,7 @@ end
 
 function U.Load(keepScroll)
     StopLoading()
+    state.useRetries = 0
     if not state.list then return end
     local listings = AH.db and AH.db.gearListings
     if type(listings) ~= "table" or not next(listings) or not (VUI.GearScore and VUI.GearScore.Current
@@ -1054,8 +1068,10 @@ function U.Probe()
         tostring(f.maxPrice), tostring(f.minGain), tostring(f.bestArmor)))
     local rows, info = U.Compute()
     if not rows then P("  not worked out: " .. tostring(info)); return end
-    P(format("  rows %d; hidden by price %d, gain %d, armor %d; unusable %d; unread %d; checked %d",
-        #rows, info.byPrice or 0, info.byGain or 0, info.byArmor or 0, info.unusable, info.unread, info.checked))
+    P(format("  rows %d; hidden by price %d, gain %d, armor %d; unusable %d; not readable yet %d; unread %d; "
+        .. "checked %d",
+        #rows, info.byPrice or 0, info.byGain or 0, info.byArmor or 0, info.unusable, info.pendingUse or 0, info.unread,
+        info.checked))
     local a = U.lastArmorRead
     P(format("  best armor type %s (1 cloth .. 4 plate); last type line read: type %s, red %s, on %s",
         tostring(info.bestArmor), tostring(a and a.t), tostring(a and a.red), tostring(a and a.link)))
