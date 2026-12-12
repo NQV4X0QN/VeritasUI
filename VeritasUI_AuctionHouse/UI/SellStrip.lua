@@ -700,6 +700,30 @@ end
 ----------------------------------------------------------------
 --  Build once
 ----------------------------------------------------------------
+-- Controller paging (audit 2026-12-11 A1): the D-pad stopped at the last icon shown, because the strip pages
+-- with the mouse wheel and the controller has none. Blizzard's own hook for this is a navigation override:
+-- a function on a button, called when the D-pad leaves it in that direction; returning true keeps the focus
+-- where it is (SmartNavigation.lua:1503-1528, Utility.lua:414-420 and :513-525). Right on the last icon and
+-- left on the first move the strip one item, like one wheel notch, while there are more items that way;
+-- otherwise the D-pad moves on as before. Set once, out of combat (Build), as Blizzard requires
+-- (Utility.lua:14-16). Mouse play never calls these.
+local function WirePadPaging()
+    local addOverride, dirs = _G.SmartNavigation_AddJumpNavigationOverride, _G.SMART_NAV_INPUT_DIRECTION
+    if not (addOverride and dirs and dirs.LEFT and dirs.RIGHT) then return end
+    local function page(delta)
+        return function()
+            local maxOffset = math.max(0, #state.items - VISIBLE)
+            local nextOffset = state.offset + delta
+            if nextOffset < 0 or nextOffset > maxOffset then return nil end
+            state.offset = nextOffset
+            Render()
+            return true
+        end
+    end
+    pcall(addOverride, state.buttons[VISIBLE], dirs.RIGHT, page(1))
+    pcall(addOverride, state.buttons[1], dirs.LEFT, page(-1))
+end
+
 local function Build()
     if state.built or not AuctionHouseFrame then return end
     -- Secure buttons are created and hidden below; not in combat (see Render). Built when combat ends.
@@ -744,6 +768,7 @@ local function Build()
         state.buttons[i] = MakeButton(strip, i)
         state.buttons[i]:Hide()
     end
+    WirePadPaging()
 
     state.strip = strip
     state.built = true
