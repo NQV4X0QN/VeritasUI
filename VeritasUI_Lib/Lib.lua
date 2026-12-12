@@ -914,6 +914,24 @@ function VUI.CreateSideTabs(win, tabs, onSelect)
     return Select, list
 end
 
+-- With the Gamepad UI on (WoW Forever), an open window takes every controller button, so a window of ours open in
+-- combat means no attacks (owner, 2026-12-11, audit L4). The owner's rule there: our windows cannot be opened in
+-- combat, and one that is open when combat starts closes itself. Blizzard's controller code lets a window go only
+-- when Blizzard's own close says so (UIParentPanelManager.HideUIPanel / ForcePanelHide events, forever
+-- Blizzard_GamepadSharedUtility/FrameControlsManager.lua:192-215) and refuses addon code in combat (FrameHidden is
+-- SecureHelper-wrapped, :561; SecureHelper.lua:25-27), so the close must run through HideUIPanel BEFORE the combat
+-- restriction applies: ADDON_RESTRICTION_STATE_CHANGED with state Activating, "won't be enforced until event
+-- dispatch has completed" (RestrictedActionsConstantsDocumentation.lua:14, both trees). PLAYER_REGEN_DISABLED is
+-- the fallback where that event is missing. Mouse and keyboard play keep the old behaviour.
+local managedPanelNames = {}
+
+local function GamepadUIOn()
+    local iu = _G.InputUtil
+    if not (iu and iu.IsGamepadUIEnabled) then return false end
+    local ok, on = pcall(iu.IsGamepadUIEnabled)
+    return ok and on and true or false
+end
+
 function VUI.RegisterManagedPanel(frameName, opts)
     -- Frame doesn't need to exist yet — UIPanelWindows is a string-keyed
     -- lookup the manager consults at ShowUIPanel time. Registering at file
@@ -939,6 +957,7 @@ function VUI.RegisterManagedPanel(frameName, opts)
         yoffset   = opts.yoffset,
         extraWidth = opts.extraWidth,
     }
+    managedPanelNames[frameName] = true
     -- Escape-key support — mirror every Blizzard panel.
     for _, n in ipairs(UISpecialFrames) do
         if n == frameName then return end
@@ -948,10 +967,15 @@ end
 
 function VUI.OpenManagedPanel(frame)
     if not frame then return end
-    frame._vuiCloseAfterCombat = nil   -- opened again: a close waiting for combat to end no longer applies
     if InCombatLockdown() then
+        if GamepadUIOn() then
+            VUI.Print("VeritasUI", "This window can't be opened during combat.")
+            return
+        end
+        frame._vuiCloseAfterCombat = nil   -- opened again: a close waiting for combat to end no longer applies
         VUI.CombatQueue.Add(function() pcall(ShowUIPanel, frame) end)
     else
+        frame._vuiCloseAfterCombat = nil
         pcall(ShowUIPanel, frame)
     end
 end
@@ -962,20 +986,11 @@ end
 -- insecure frames, so in combat they are simply hidden. The manager tidies the freed slot itself:
 -- every ShowUIPanel starts with RepairUIPanelState, which releases slots whose frame is no longer
 -- shown (:156-183, called at :195). A protected frame is never hidden this way.
--- ⚠ EXCEPT with the Gamepad UI on (WoW Forever; audit 2026-12-11 L4, owner-measured: the controller arrow stayed
--- on the closed window and no button worked until /reload). Blizzard's controller code takes a window shown with
--- ShowUIPanel and lets it go only when Blizzard's own close says so (UIParentPanelManager.HideUIPanel /
--- ForcePanelHide events, forever Blizzard_GamepadSharedUtility/FrameControlsManager.lua:192-215), and refuses to
--- be told from addon code in combat (FrameHidden is SecureHelper-wrapped, :561; SecureHelper.lua:25-27). So in
--- combat the window stays open and is closed Blizzard's way once combat ends; Blizzard's toggle-UI-focus button
--- (FrameControlsManager.lua:629-706) gives the controller back to the game meanwhile, as for any open panel.
-local function GamepadUIOn()
-    local iu = _G.InputUtil
-    if not (iu and iu.IsGamepadUIEnabled) then return false end
-    local ok, on = pcall(iu.IsGamepadUIEnabled)
-    return ok and on and true or false
-end
-
+-- ⚠ EXCEPT with the Gamepad UI on (see GamepadUIOn above): hiding it under the controller left the arrow on the
+-- closed window and no button worked until /reload (owner, 2026-12-11). The combat-start close below normally
+-- means no window of ours is open in combat; if one still is (the early close was refused), it stays open and is
+-- closed Blizzard's way once combat ends. Blizzard's toggle-UI-focus button (FrameControlsManager.lua:629-706)
+-- gives the controller back meanwhile.
 function VUI.CloseManagedPanel(frame)
     if not frame then return end
     if InCombatLockdown() then
@@ -997,6 +1012,30 @@ function VUI.CloseManagedPanel(frame)
         pcall(HideUIPanel, frame)
     end
 end
+
+-- Combat starting with the Gamepad UI on: close every window of ours that is open (see GamepadUIOn above).
+local function CloseManagedPanelsForCombat()
+    if not GamepadUIOn() then return end
+    for name in pairs(managedPanelNames) do
+        local frame = _G[name]
+        if type(frame) == "table" and frame.IsShown and frame:IsShown() then VUI.CloseManagedPanel(frame) end
+    end
+end
+VUI._CloseManagedPanelsForCombat = CloseManagedPanelsForCombat
+
+local combatStartFrame = CreateFrame("Frame")
+local RESTRICTION = _G.Enum and _G.Enum.AddOnRestrictionType
+local RESTRICTION_STATE = _G.Enum and _G.Enum.AddOnRestrictionState
+if RESTRICTION and RESTRICTION_STATE and RESTRICTION.Combat and RESTRICTION_STATE.Activating then
+    pcall(combatStartFrame.RegisterEvent, combatStartFrame, "ADDON_RESTRICTION_STATE_CHANGED")
+end
+combatStartFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
+combatStartFrame:SetScript("OnEvent", function(_, event, kind, state)
+    if event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        if kind ~= RESTRICTION.Combat or state ~= RESTRICTION_STATE.Activating then return end
+    end
+    CloseManagedPanelsForCombat()
+end)
 
 -- Blizzard's open and close sounds on one of our windows (owner, 2026-11-06: Character Info, Professions and the
 -- Spellbook all sound, ours did not). Blizzard plays them from the window's own OnShow / OnHide (CharacterFrame.lua
