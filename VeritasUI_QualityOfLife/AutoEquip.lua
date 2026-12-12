@@ -219,20 +219,39 @@ local function DecideInner(bag, slot, info, W, probe)
     if not W then return nil, "no stat weights for your class" end
     local bagTip = { "GetBagItem", bag, slot }
     if WEAPONS[equipLoc] then
+        -- The weapon rules are Lib GearScore's, as Upgrade Arrows and the Auction House's Upgrades use them (audit
+        -- 2026-12-11 Q1; Lib L1/L2): a weapon is compared by KIND per hand (GS.HandKind: one-hand, two-hand,
+        -- main-hand only, off-hand only, shield, held; bow, gun, crossbow and thrown one "ranged" kind, wands their
+        -- own), against every worn hand of its kind, and goes where it gains the most; an empty ranged slot takes any
+        -- ranged weapon you can use. Before, it matched only the exact slot type and stopped at slot 16.
+        local kindOf = VUI.GearScore and VUI.GearScore.HandKind
+        if not kindOf then return nil, "weapon: GearScore missing" end
+        if kindOf(18, equipLoc, classID, subclassID) and not WornLink(18) then
+            return 18, "weapon: empty ranged slot"
+        end
+        local best, bestHow, bestGain, lastHow
         for _, s in ipairs(WEAPON_SLOTS) do
-            local worn = WornLink(s)
-            if worn and Info(worn) == equipLoc then
-                local _, wClass, wSub = Info(worn)
+            local kind = kindOf(s, equipLoc, classID, subclassID)
+            local worn = kind and WornLink(s)
+            local wLoc, wClass, wSub
+            if worn then wLoc, wClass, wSub = Info(worn) end
+            if worn and kindOf(s, wLoc, wClass, wSub) == kind then
                 -- A Fishing Pole is only ever worn on purpose (to fish), so it is never swapped out here:
                 -- Priority Rotation puts the weapons back on the next rotation press (its Reequip.lua).
                 if wClass == 2 and wSub == 20 then return nil, "weapon: you are fishing" end
                 if IsTool(wClass, wSub) then return s, "weapon: replaces a profession tool" end
                 local hand = HAND[s]
-                local better, how = ScoreDecides(ScoreOf(link, bagTip, hand, W),
-                    ScoreOf(worn, { "GetInventoryItem", "player", s }, hand, W))
-                return better and s or nil, "weapon: " .. how
+                local new = ScoreOf(link, bagTip, hand, W)
+                local old = ScoreOf(worn, { "GetInventoryItem", "player", s }, hand, W)
+                local better, how = ScoreDecides(new, old)
+                lastHow = how
+                if better and (not bestGain or new - old > bestGain) then
+                    best, bestHow, bestGain = s, how, new - old
+                end
             end
         end
+        if best then return best, "weapon: " .. bestHow end
+        if lastHow then return nil, "weapon: " .. lastHow end
         return nil, "weapon: no worn weapon of the same kind"
     end
     local slots = SLOTS[equipLoc]
