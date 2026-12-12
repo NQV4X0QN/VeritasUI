@@ -99,9 +99,12 @@ end
 -- owner's screenshot, WoW Forever 2026-11-05: "Mail" in red right of "Legs" on a Hunter below the level for mail).
 -- For each type, heaviest first, the first listed piece of it whose type line can be read decides; a type with no
 -- readable piece listed is passed over (nothing of it is for sale, so filtering by the next one loses nothing).
--- Kept per level (training a type comes with a level).
+-- Kept per level and per set of learned skills: armor and weapon skills are also bought at a trainer mid-level (audit
+-- 2026-12-11 A7), so learning one starts a new set (U.ForgetSkills, on SKILL_LINES_CHANGED below).
 local ARMOR_CHECKS = 25
 local bestArmorCache = {}
+local skillEpoch = 0
+local function SkillKey(level) return tostring(level) .. ":" .. skillEpoch end
 
 local function TypeLineRed(link, typeName)
     local tt = _G.C_TooltipInfo
@@ -126,7 +129,7 @@ end
 U.ArmorOf = ArmorOf
 
 function U.BestArmorType(listings, level)
-    local key = tostring(level)
+    local key = SkillKey(level)
     if bestArmorCache[key] then return bestArmorCache[key] end
     for t = 4, 2, -1 do
         local tries = 0
@@ -143,6 +146,8 @@ function U.BestArmorType(listings, level)
     return 1   -- not kept: unread tooltips may decide it next time
 end
 function U.ForgetArmor() bestArmorCache = {} end
+-- A skill learned: every armor-type and red-line answer is asked again (the red line reads "you can't use this").
+function U.ForgetSkills() skillEpoch = skillEpoch + 1; bestArmorCache = {} end
 
 -- Best first, by the percentage the Gain column shows (owner, 2026-11-27: "If something is a 5% gain, that should
 -- be easily read as better than an item that is a 4% gain"). Until then the list ran on the raw score gain, so the
@@ -263,11 +268,11 @@ function U.Compute()
         -- The red-line read kept per level, so a tooltip unloaded later cannot change the answer.
         local fct = facts[r.link]
         local bad
-        if fct and fct.redLevel == level then
+        if fct and fct.redLevel == SkillKey(level) then
             bad = fct.red
         else
             bad = CannotUse(r.link)
-            if fct and bad ~= nil then fct.red, fct.redLevel = bad, level end
+            if fct and bad ~= nil then fct.red, fct.redLevel = bad, SkillKey(level) end
         end
         if bad then info.unusable = info.unusable + 1 else kept[#kept + 1] = r end
     end
@@ -944,9 +949,21 @@ do
     local lv = CreateFrame("Frame")
     lv:RegisterEvent("PLAYER_LEVEL_UP")
     lv:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-    local due = false
+    -- A skill learned at a trainer (audit 2026-12-11 A7): the event Blizzard's skill and character pages refresh on
+    -- (Camelot/SkillsFrame.lua:132, :169; Camelot/PaperDollFrame.lua:327). It also fires on every weapon skill-up in a
+    -- fight, so only a change in how many skills you have counts (C_SkillInfo.GetNumSkillLines, SkillsFrame.lua:153).
+    lv:RegisterEvent("SKILL_LINES_CHANGED")
+    local due, skillLines = false, nil
     lv:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_LEVEL_UP" then U.ForgetArmor() end
+        if event == "SKILL_LINES_CHANGED" then
+            local si = _G.C_SkillInfo
+            local ok, n = false, nil
+            if si and si.GetNumSkillLines then ok, n = pcall(si.GetNumSkillLines) end
+            if ok and n == skillLines then return end
+            skillLines = ok and n or nil
+            U.ForgetSkills()
+        end
         if due or not (state.list and state.list:IsShown()) then return end
         due = true
         C_Timer.After(0.2, function()
