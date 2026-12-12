@@ -882,11 +882,6 @@ local function BuildPickList()
         GameTooltip:Hide()
         local onClose = self.onClose
         self.items, self.anchor, self.onClose = nil, nil, nil
-        if self._vuiFooter then
-            self._vuiFooter = nil
-            local gsu = _G.GamepadSharedUtility
-            if gsu and gsu.HideAndUnlockSuspendFooter then pcall(gsu.HideAndUnlockSuspendFooter) end
-        end
         if self._vuiGamepad then
             self._vuiGamepad = nil
             GamepadPopup("HandlePopupHide", self)
@@ -916,14 +911,10 @@ function VUI.OpenPickList(anchor, items, onClose)
     pickList:Fill()
     pickList:Show()
     if GamepadUIOn() and GamepadPopup("HandlePopupShown", pickList) then pickList._vuiGamepad = true end
-    -- Blizzard's own Select / Back prompt bar under it (owner 2026-12-11: Blizzard's menu has one), the one its
-    -- controller code puts under a frame it suspends (GamepadSharedUtility.ShowAndLockSuspendFooterOnFrame,
-    -- PromptedBindingFooter.lua:445-453; Blizzard's caller EquipmentFlyout.lua:169). Owner-tested 2026-12-11 (test
-    -- switch 35cd49e): shown, picks made, no error or blocked action. Removed with the list (Close).
-    local gsu = _G.GamepadSharedUtility
-    if pickList._vuiGamepad and gsu and gsu.ShowAndLockSuspendFooterOnFrame then
-        pickList._vuiFooter = pcall(gsu.ShowAndLockSuspendFooterOnFrame, pickList)
-    end
+    -- ⛔ NO Select / Back prompt bar (landmine 218). Blizzard's bar is ONE shared object (PromptedBindingFooter.lua:
+    -- 394-438, suspendFooter): showing it from our code writes its fields as ours, and the next time Blizzard's own
+    -- controller code shows it -- any Blizzard dropdown in Options -- the binding change is blocked and blamed on Lib
+    -- (owner 2026-12-11 23:4x, Gamepad settings dropdown, after a222bbb made it permanent). Reverted the same night.
     PlaySound(_G.MenuVariants.GetDropdownOpenSoundKit())
     return true
 end
