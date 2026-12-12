@@ -1289,12 +1289,13 @@ end
 VUI._settingsLabels = {}
 local reloadBtn
 local copyBtn
-local openBtn
 
 -- opts (v1.58.0, owner's request): { open = function } for a module whose
--- settings live in its own window (Priority Rotation, Advanced Options). Its page then shows an Open
--- button where Reload UI and Copy From... sit on the other pages; Copy From... copies every module, so it
--- stays reachable from those.
+-- settings live in its own window (Priority Rotation, Advanced Options). Its page shows no Reload UI or Copy
+-- From... (Copy From... copies every module, so it stays reachable from the other pages). The window opens from a
+-- Blizzard button row in the page's own list (CreateSettingsButtonInitializer, as Blizzard's Assisted Combat "View
+-- Spellbook" row, Blizzard_SettingsDefinitions_Frame/AdvancedOptions.lua:30-50) calling VUI._OpenFromSettings(opts).
+-- Until audit 2026-12-11 L5 an Open button sat in the page header, where a controller cannot reach (owner-measured).
 function VUI.RegisterSettingsLabel(label, opts)
     VUI._settingsLabels[label] = (type(opts) == "table" and type(opts.open) == "function") and opts or true
     if not VUI._reloadBtnHooked then VUI._InitReloadButton() end
@@ -1452,19 +1453,8 @@ function VUI._InitReloadButton()
             copyBtn:SetScript("OnClick", function(self) VUI.ShowCopyMenu(self) end)
         end
         copyBtn:Hide()
-
-        -- "Open" for a module whose settings are its own window, in Reload UI's place.
-        openBtn = CreateFrame("Button", nil, SettingsPanel, "UIPanelButtonTemplate")
-        openBtn:SetText("Open")
-        openBtn:SetWidth(100)
-        openBtn:SetPoint("RIGHT", reloadBtn, "RIGHT", 0, 0)
-        openBtn:SetScript("OnClick", function(self)
-            if type(self.opts) == "table" then VUI._OpenFromSettings(self.opts) end
-        end)
-        openBtn:Hide()
         VUI.AnnounceFrame("Lib.SettingsButton", reloadBtn)
         VUI.AnnounceFrame("Lib.SettingsButton", copyBtn)
-        VUI.AnnounceFrame("Lib.SettingsButton", openBtn)
     end
 
     -- Shown only while a VeritasUI category is the current one. Driven by Blizzard's own
@@ -1488,10 +1478,6 @@ function VUI._InitReloadButton()
         local opens = type(info) == "table"
         reloadBtn:SetShown(info ~= nil and not opens)
         if copyBtn then copyBtn:SetShown(info ~= nil and not opens) end
-        if openBtn then
-            openBtn.opts = opens and info or nil
-            openBtn:SetShown(opens)
-        end
     end
 
     SettingsPanel:HookScript("OnShow", function()
@@ -1508,7 +1494,6 @@ function VUI._InitReloadButton()
     SettingsPanel:HookScript("OnHide", function()
         if reloadBtn then reloadBtn:Hide() end
         if copyBtn then copyBtn:Hide() end
-        if openBtn then openBtn:Hide() end
     end)
 end
 

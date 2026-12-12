@@ -530,7 +530,19 @@ end
 -- ── Native Settings Panel ────────────────────────────────────────
 
 local function BuildNativeSettingsPanel()
-    local category = VUI.RegisterSettingsCategory(SETTINGS_LABEL)
+    local category, layout = VUI.RegisterSettingsCategory(SETTINGS_LABEL)
+    local opener = {
+        open = function()
+            if PR.MainWindow and not PR.MainWindow:IsShown() then PR.MainWindow:ShowTab("editor") end
+        end,
+    }
+    -- The window opens from a Blizzard button row in the list, as Advanced Options' rows and Blizzard's own Assisted
+    -- Combat "View Spellbook" row (audit 2026-12-11 L5: the old header Open button was out of a controller's reach).
+    if layout and layout.AddInitializer and CreateSettingsButtonInitializer then
+        layout:AddInitializer(CreateSettingsButtonInitializer("Rotation Editor", "Open",
+            function() VUI._OpenFromSettings(opener) end,
+            "Build and edit your rotation for each specialization.", false))
+    end
 
     local enableSetting = Settings.RegisterAddOnSetting(
         category,
@@ -558,12 +570,8 @@ local function BuildNativeSettingsPanel()
 
     Settings.RegisterAddOnCategory(category)
     PR.settingsCategoryID = category:GetID()
-    -- An Open button in the page header instead of Reload UI / Copy From... (owner, v1.58.0).
-    VUI.RegisterSettingsLabel(SETTINGS_LABEL, {
-        open = function()
-            if PR.MainWindow and not PR.MainWindow:IsShown() then PR.MainWindow:ShowTab("editor") end
-        end,
-    })
+    -- No Reload UI / Copy From... on this page (owner, v1.58.0); the window opens from the row above.
+    VUI.RegisterSettingsLabel(SETTINGS_LABEL, opener)
 end
 
 -- ── Startup ───────────────────────────────────────────────────────
