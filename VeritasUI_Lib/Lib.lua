@@ -1306,11 +1306,29 @@ end
 -- (ExitWithCommit, Blizzard_SettingsPanel.lua:259-267) -- the two Escape presses in one. If you have
 -- unapplied changes, Blizzard asks first (Close, :231-237) and Settings stays: nothing opens, and Open
 -- can be clicked again after answering. Otherwise the window opens on the next frame, once Settings is gone.
-local pendingOpen, settingsHooked
+local pendingOpen, settingsHooked, combatOpenPending
 local function OpenNow(opts) pcall(opts.open) end
 function VUI._OpenFromSettings(opts)
     local panel = _G.SettingsPanel
     if not (panel and panel.IsShown and panel:IsShown() and panel.Close) then OpenNow(opts); return end
+    -- In combat Blizzard refuses to close Settings for an AddOn (HideUIPanel -> CheckProtectedFunctionsAllowed,
+    -- UIParentPanelManager.lua:858-865 live / :854-861 forever) and prints "Interface action failed" -- audit
+    -- 2026-12-11 L6. So nothing is tried then: with the Gamepad UI on our windows stay shut in combat (landmine 214);
+    -- otherwise Open runs again the moment combat ends.
+    if InCombatLockdown() then
+        if GamepadUIOn() then
+            VUI.Print("VeritasUI", "This window can't be opened during combat.")
+        else
+            if combatOpenPending then return end   -- one open after combat, however often it is clicked
+            combatOpenPending = true
+            VUI.Print("VeritasUI", "This window opens when combat ends.")
+            VUI.CombatQueue.Add(function()
+                combatOpenPending = nil
+                VUI._OpenFromSettings(opts)
+            end)
+        end
+        return
+    end
     pendingOpen = opts
     if not settingsHooked then
         settingsHooked = true
