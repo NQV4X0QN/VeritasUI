@@ -261,16 +261,19 @@ GS.ARMOR_SLOTS, GS.WEAPON_LOCS = ARMOR_SLOTS, WEAPON_LOCS
 -- What a weapon is in each hand it can go in (audit 2026-12-11 L1/L2). Two items of the same kind in a hand are
 -- compared; nothing else is, so a two-hander never meets a one-hander (a weapon and off-hand pair is never broken
 -- up, Auto Equip's rule) and a shield never meets a weapon. A one-hander is the same kind as a main-hand-only weapon
--- in the main hand and as an off-hand-only weapon in the off hand; bows, guns and crossbows are one kind, as in
--- Blizzard's own upgrade check (forever Blizzard_NewPlayerExperience/Blizzard_TutorialServices.lua:282-291), wands
--- (weapon subclass 19) apart.
+-- in the main hand and as an off-hand-only weapon in the off hand; bows, guns, crossbows and thrown weapons are one
+-- kind (Blizzard's own upgrade check groups the first three, forever Blizzard_NewPlayerExperience/
+-- Blizzard_TutorialServices.lua:282-291; thrown fills the same slot for the same job), wands (weapon subclass 19)
+-- apart. An empty ranged slot is filled like an armor slot (audit 2026-12-11, owner's Warrior with nothing there):
+-- nothing worn in it belongs to a pair. An empty main or off hand is not, as a two-hander may have emptied it.
 local HAND_KINDS = {
     [16] = { INVTYPE_WEAPON = "1h", INVTYPE_WEAPONMAINHAND = "1h", INVTYPE_2HWEAPON = "2h" },
     [17] = { INVTYPE_WEAPON = "1h", INVTYPE_WEAPONOFFHAND = "1h", INVTYPE_SHIELD = "shield",
              INVTYPE_HOLDABLE = "holdable" },
-    [18] = { INVTYPE_RANGED = "ranged", INVTYPE_RANGEDRIGHT = "ranged", INVTYPE_THROWN = "thrown",
+    [18] = { INVTYPE_RANGED = "ranged", INVTYPE_RANGEDRIGHT = "ranged", INVTYPE_THROWN = "ranged",
              INVTYPE_RELIC = "relic" },
 }
+local RANGED_SLOT = 18
 local WAND_SUBCLASS = 19
 local function HandKind(slot, equipLoc, classID, subclassID)
     local kind = HAND_KINDS[slot][equipLoc]
@@ -321,6 +324,9 @@ function GS.AgainstWorn(link, weights, stats, statsOf)
         -- both hands, and the hand where it gains most (as the callers show it: percent of the worn score) wins
         -- (audit L1: only the main hand was ever compared).
         local best, bestGain, unscored, sawTool, sawUnreadable
+        if HandKind(RANGED_SLOT, equipLoc, cClass, cSub) and not WornLink(RANGED_SLOT) then
+            return RANGED_SLOT, Mine(HANDS[RANGED_SLOT]), nil      -- an empty ranged slot (see HAND_KINDS)
+        end
         for s = 16, 18 do
             local kind = HandKind(s, equipLoc, cClass, cSub)
             local worn = kind and WornLink(s)
