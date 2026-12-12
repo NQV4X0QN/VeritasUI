@@ -27,6 +27,7 @@
 
 local _, AH = ...
 local VUI = _G.VeritasUI
+local INVSLOT_RANGED_SLOT = 18   -- the ranged slot (Lib GearScore RANGED_SLOT)
 if not VUI then return end
 
 local CreateFrame, format, floor, ipairs, pairs, pcall, type = CreateFrame, string.format, math.floor, ipairs, pairs,
@@ -240,7 +241,10 @@ function U.Compute()
             info.unread = info.unread + 1
         elseif fct.req <= level then
             local slot, new, worn = GS.AgainstWorn(link, W, fct.stats, WornStats)
-            if slot and type(new) == "number" and new > 0 then
+            -- With nothing in the ranged slot, any ranged weapon you can use is an upgrade, even one that scores 0
+            -- (owner decision, audit 2026-12-11 A5; GearScore offers the empty slot only for a kind you can use).
+            local emptyRanged = slot == INVSLOT_RANGED_SLOT and worn == nil
+            if slot and type(new) == "number" and (new > 0 or emptyRanged) then
                 local gain = new - (worn or 0)
                 if not worn or new > worn * (1 + U.MARGIN) + 1e-6 then
                     local pct = (worn and worn > 0) and (new / worn - 1) or nil
