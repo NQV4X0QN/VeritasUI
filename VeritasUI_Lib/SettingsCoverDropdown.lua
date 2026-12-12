@@ -268,6 +268,25 @@ local function SetupRow(b, opt, picked)
     return BOX_X + (b.box:GetWidth() or 0) + TEXT_GAP + (b.text:GetStringWidth() or 0)
 end
 
+-- ── Controller (Gamepad UI, WoW Forever; audit 2026-12-11 L3, owner-measured: the D-pad could not reach our
+-- dropdowns). Blizzard's own pop-ups register with the controller code exactly like this: HandlePopupShown when
+-- shown, HandlePopupHide when hidden, only while the Gamepad UI is on (forever Blizzard_FrameXML/GuildInviteFrame.lua
+-- :37-39, :70-72; ReadyCheck.lua:75/:85). Both are SecureHelper-wrapped for addon callers and refused in combat
+-- (FrameControlsManager.lua:583, :589), so they are never called then; a list the controller opened is closed when
+-- combat starts, before the restriction applies (landmine 214's event), so the controller is never left on it.
+local function GamepadUIOn()
+    local iu = _G.InputUtil
+    if not (iu and iu.IsGamepadUIEnabled) then return false end
+    local ok, on = pcall(iu.IsGamepadUIEnabled)
+    return ok and on and true or false
+end
+
+local function GamepadPopup(method, frame)
+    local fcm = _G.GamepadMode and _G.GamepadMode.FrameControlsManager
+    if not (fcm and fcm[method]) or InCombatLockdown() then return false end
+    return pcall(fcm[method], fcm, frame)
+end
+
 local function BuildPopout()
     local f = CreateFrame("Frame", nil, UIParent)
     f:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -305,17 +324,26 @@ local function BuildPopout()
         self:Hide()
         self.entry, self.cover = nil, nil
         GameTooltip:Hide()
+        if self._vuiGamepad then
+            -- Give the controller back to Options (see GamepadPopup below).
+            self._vuiGamepad = nil
+            GamepadPopup("HandlePopupHide", self)
+        end
         if c then
             c.menu = nil
             PlaySound(_G.MenuVariants.GetDropdownCloseSoundKit())   -- as DropdownButtonMixin:OnMenuClosed
             Refresh(c)
         end
     end
+    -- The controller's back button closes the list (FrameControlsManager, SmartNavigation.lua:1661-1694).
+    f.SmartNavigationCloseHandler = function() f:Close(); return true end
 
     -- Closes on a click anywhere else, as Blizzard's menus do (Menu.lua:56-71); a click on the cover toggles.
+    -- Not while the controller drives the list: the real mouse never moves then, so "not over the list" is always
+    -- true and a controller pick would close the list first (audit 2026-12-11 L3).
     f:RegisterEvent("GLOBAL_MOUSE_DOWN")
     f:SetScript("OnEvent", function(self)
-        if not self:IsShown() then return end
+        if not self:IsShown() or self._vuiGamepad then return end
         if self:IsMouseOver() or (self.cover and self.cover:IsMouseOver()) then return end
         self:Close()
     end)
@@ -347,9 +375,25 @@ local function OpenPopout(c)
     if not InCombatLockdown() then pcall(popout.SetPropagateKeyboardInput, popout, true) end
     popout:Show()
     c.menu = popout
+    -- Controller: register the list so the D-pad moves through its rows and the back button closes it.
+    if GamepadUIOn() and GamepadPopup("HandlePopupShown", popout) then popout._vuiGamepad = true end
     PlaySound(_G.MenuVariants.GetDropdownOpenSoundKit())        -- as DropdownButtonMixin:OnMenuOpened
     Refresh(c)
 end
+
+-- Combat starting with a controller-driven list open: close it while the controller code still accepts the close.
+local combatStart = CreateFrame("Frame")
+local RESTRICTION = _G.Enum and _G.Enum.AddOnRestrictionType
+local RESTRICTION_STATE = _G.Enum and _G.Enum.AddOnRestrictionState
+if RESTRICTION and RESTRICTION_STATE and RESTRICTION.Combat and RESTRICTION_STATE.Activating then
+    pcall(combatStart.RegisterEvent, combatStart, "ADDON_RESTRICTION_STATE_CHANGED")
+end
+combatStart:RegisterEvent("PLAYER_REGEN_DISABLED")
+combatStart:SetScript("OnEvent", function(_, event, kind, state)
+    if event == "ADDON_RESTRICTION_STATE_CHANGED"
+        and (kind ~= RESTRICTION.Combat or state ~= RESTRICTION_STATE.Activating) then return end
+    if popout and popout:IsShown() and popout._vuiGamepad then popout:Close() end
+end)
 
 -- A left mouse-down on the cover is ours to handle, as Blizzard's dropdowns answer (DropdownButton.lua:
 -- 174-176), so a menu that happens to be open does not treat the click as "elsewhere".
@@ -461,11 +505,16 @@ end
 -- The covers live in a frame of ours laid over the list's scroll box that clips its children, so a row half
 -- scrolled out is cut at the list's edge as Blizzard's rows are (owner's screenshot, 2026-11-03: Hide Transforms
 -- drawn below the bottom edge). Anchoring to the scroll box writes nothing on it.
+-- The clipper is a child of SettingsPanel.Container, the frame Blizzard marks as the Options list's controller
+-- section (forever Blizzard_SettingsPanel.lua:1165): only frames inside it are in the D-pad's reach while a page's
+-- settings are browsed (Blizzard_GamepadSmartNavigation/Utility.lua:279-368; audit 2026-12-11 L3). Blizzard's
+-- Settings code never walks Container's children (it reads the list's ScrollBox frames, :1103-1135), and a frame
+-- created under it makes the controller code re-collect its buttons (SmartNavigation.lua:255-265, :1799-1806).
 local seen = {}
 local clipper
 local function Clipper(panel, scrollBox)
     if not clipper then
-        clipper = CreateFrame("Frame", nil, panel)
+        clipper = CreateFrame("Frame", nil, panel.Container or panel)
         clipper:SetClipsChildren(true)
     end
     if scrollBox and clipper.box ~= scrollBox then
