@@ -124,7 +124,10 @@ local function ShowButtonTooltip(button)
     else
         GameTooltip:AddLine(COL.ORANGE .. "Open your bags|r to load this item.", white:GetRGB())
     end
-    GameTooltip:AddLine(COL.ORANGE .. "Shift-Left-click|r to hide from this strip.", white:GetRGB())
+    -- A controller has no Shift (owner 2026-12-11: LT/RT switch windows), so the hint is not offered there.
+    if not (VUI.GamepadUIOn and VUI.GamepadUIOn()) then
+        GameTooltip:AddLine(COL.ORANGE .. "Shift-Left-click|r to hide from this strip.", white:GetRGB())
+    end
     GameTooltip:Show()
 end
 

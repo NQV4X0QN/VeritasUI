@@ -466,6 +466,9 @@ end
 
 AH.ScanProgress = AH.ScanProgress or {}
 AH.ScanProgress._TooltipLines = TooltipLines   -- headless suite seam
+-- For the Scan button under a controller (ScanButton.lua Build; audit 2026-12-11 A4).
+AH.ScanProgress.TipOnEnter = TipOnEnter
+AH.ScanProgress.TipOnLeave = TipOnLeave
 
 local function Build()
     if state.built or not AuctionHouseFrame then return end

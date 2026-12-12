@@ -218,6 +218,16 @@ local function Build()
     btn:SetScript("OnClick", OnClick)
     -- No tooltip, deliberately (removed v1.14.17, owner request): Blizzard's own AH
     -- buttons carry none, and the label already says what a click does.
+    -- EXCEPT with the Gamepad UI on (audit 2026-12-11 A4, owner's suggestion): the scan's progress tooltip lives
+    -- on the bar, which the controller cannot select, so selecting Scan shows that same tooltip (the controller
+    -- runs the enter script on selection, SmartNavigation.lua:747-751; a disabled button stays selectable). It
+    -- shows only while a scan runs: ScanProgress's tooltip has no lines at rest. Mouse play is unchanged.
+    local sp = AH.ScanProgress
+    if VUI.GamepadUIOn and VUI.GamepadUIOn() and sp and sp.TipOnEnter and sp.TipOnLeave then
+        btn:SetScript("OnEnter", sp.TipOnEnter)
+        btn:SetScript("OnLeave", sp.TipOnLeave)
+        btn:SetScript("OnHide", sp.TipOnLeave)
+    end
 
     state.btn = btn
     state.built = true
