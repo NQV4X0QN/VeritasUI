@@ -139,6 +139,7 @@ function U.BestArmorType(listings, level)
             if sub == t and type(name) == "string" then
                 tries = tries + 1
                 local red = TypeLineRed(g.l, name)
+                U.lastArmorRead = { t = t, link = g.l, red = red, tries = tries }   -- /ah upgrades
                 if red == false then bestArmorCache[key] = t; return t end
                 if red == true or tries >= ARMOR_CHECKS then break end
             end
@@ -249,10 +250,14 @@ function U.Compute()
                 if not worn or new > worn * (1 + U.MARGIN) + 1e-6 then
                     local pct = (worn and worn > 0) and (new / worn - 1) or nil
                     local sub = best and ArmorOf(link)
-                    if (f.maxPrice > 0 and price > f.maxPrice)
-                        or (f.minGain > 0 and pct and pct < f.minGain - 1e-9)
-                        or (sub and sub < best) then
+                    local byPrice = f.maxPrice > 0 and price > f.maxPrice
+                    local byGain = f.minGain > 0 and pct and pct < f.minGain - 1e-9
+                    local byArmor = sub and sub < best
+                    if byPrice or byGain or byArmor then
                         info.filtered = info.filtered + 1
+                        -- Which filter, for /ah upgrades (the first that applies).
+                        local why = byPrice and "byPrice" or (byGain and "byGain" or "byArmor")
+                        info[why] = (info[why] or 0) + 1
                     else
                         rows[#rows + 1] = {
                             link = link, name = link:match("|h%[(.-)%]|h") or link, price = price, slot = slot,
@@ -999,4 +1004,25 @@ do
             if state.list and state.list:IsShown() and not loader.pending then U.Refresh(true) end
         end)
     end)
+end
+
+-- /ah upgrades (audit 2026-12-11, owner: the list emptied after a /reload): what the list is made of right now.
+-- Read-only: works the list out as opening it would, and prints the counts.
+function U.Probe()
+    local P = function(t) VUI.Print(AH.TAG, t) end
+    local f = U.Filter()
+    local listings = AH.db and AH.db.gearListings
+    local n = 0
+    if type(listings) == "table" then for _ in pairs(listings) do n = n + 1 end end
+    P(format("Upgrades: %d listings saved, scanned %s; filters: max price %s, min gain %s, best armor %s",
+        n, AH.db and AH.db.gearListingsAt
+            and format("%d min ago", floor((time() - AH.db.gearListingsAt) / 60)) or "never",
+        tostring(f.maxPrice), tostring(f.minGain), tostring(f.bestArmor)))
+    local rows, info = U.Compute()
+    if not rows then P("  not worked out: " .. tostring(info)); return end
+    P(format("  rows %d; hidden by price %d, gain %d, armor %d; unusable %d; unread %d; checked %d",
+        #rows, info.byPrice or 0, info.byGain or 0, info.byArmor or 0, info.unusable, info.unread, info.checked))
+    local a = U.lastArmorRead
+    P(format("  best armor type %s (1 cloth .. 4 plate); last type line read: type %s, red %s, on %s",
+        tostring(info.bestArmor), tostring(a and a.t), tostring(a and a.red), tostring(a and a.link)))
 end

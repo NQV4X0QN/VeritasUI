@@ -544,7 +544,7 @@ end
 --
 --  Surface: help / scan / engine / floor / bardemo / bartune / baratlas / compare /
 --  browseprobe / live / ttprobe / stripdiag /
---  diag / check / find / wipe / blocked / settings / debug.
+--  diag / check / find / wipe / blocked / settings / debug / upgrades.
 --  This list, the `cmd ==` branches below, and PrintHelp are meant to stay
 --  one-for-one — the list had drifted, silently gaining four commands it never
 --  learned about, so check all three together when adding or removing one.
@@ -578,6 +578,7 @@ local function PrintHelp()
     VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah ttprobe|r      — "
         .. "what the tooltip actually priced (no args = last render)")
     VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah stripdiag|r    — hover a sell-strip icon that won't load, then run")
+    VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah upgrades|r     — what the Upgrades list is made of (WoW Forever)")
     VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah diag|r         — diagnostic / state dump")
     VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah check|r        — show stored price for a shift-clicked item")
     VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah find|r         — "
@@ -1123,6 +1124,10 @@ SlashCmdList["VERITASUI_AH"] = function(msg)
         if not ok then
             VUI.Print(AH.TAG, reason or "Sweep could not start.")
         end
+
+    elseif cmd == "upgrades" then
+        -- What the Upgrades list is made of right now (counts only). See AH.Upgrades.Probe.
+        if AH.Upgrades and AH.Upgrades.Probe then AH.Upgrades.Probe() end
 
     elseif cmd == "stripdiag" then
         -- Hover a dead sell-strip icon first. See AH.SellStrip.Diag.
