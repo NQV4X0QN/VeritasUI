@@ -744,13 +744,68 @@ function VUI.SettingsSubOption(init, parentVariable, isOn)
     if parentVariable and init.AddEvaluateStateCVar then init:AddEvaluateStateCVar(parentVariable) end
 end
 
--- ── A pick list for a controller (audit 2026-12-11 A15, owner-measured taint log): Blizzard's Menu opened from our
--- code carries our taint into the controller's code when it closes (Menu.lua:2551 -> FrameControlsManager -> a
--- blocked SetPreferredGamepadInteractTarget, the "blocked because of an AddOn" warning). This is the same list as the
--- Options pop-out above -- its rows, its look, registered with the controller the same way -- for any dropdown of
--- ours. items: { title = "..." } | { spacer = true } | { label, checkbox = bool, picked = fn(), pick = fn() }.
--- A radio pick closes the list, a checkbox pick keeps it open, as Blizzard's menus do. Used only with the Gamepad
--- UI on; the mouse keeps Blizzard's menu.
+-- ── A pick list for a controller (audit 2026-12-11 A15). Blizzard's Menu cannot be opened from a dropdown of ours
+-- with the controller: its opening reads what our code stored on our button (DropdownButtonMixin:GenerateMenu reads
+-- self.menuGenerator, Blizzard_Menu/DropdownButton.lua:255-263, outside its securecall), the rest of the opening runs
+-- as ours, and the controller's binding change it makes is blocked (SetPreferredGamepadInteractTarget, ADDON_ACTION_
+-- FORBIDDEN, owner-measured 2026-12-11 22:12 and 23:08). So this draws Blizzard's controller menu itself, from its
+-- own parts and numbers (owner 2026-12-11: ours must look like Blizzard's):
+--   frame   MenuStyle1Mixin:Generate/GetInset/GetChildExtentPadding (Blizzard_Menu/Mainline/MenuTemplates.lua:51-91):
+--           common-dropdown-bg at 92.5%, 10/3 outside the frame, inset 8/8/8/15, 20 extra width
+--   focus   FocusFramesInterfaceTemplate + layoutType MenuProxyTemplate (Blizzard_Menu/Camelot/Menu.xml:3-26):
+--           the gold glow, gamepad-menuproxy-focus-prototype (Blizzard_SharedXMLBase/FocusEffects.lua:13), shown by
+--           the controller code while the list has its focus (FrameControlsManager.lua:107 StartFocus)
+--   rows    MenuVariants.CreateRadio / CreateCheckbox (Blizzard_Menu/Mainline/MenuVariants.lua:9-40): tickradial +
+--           radialtick-yellow, ticksquare + checkmark-yellow, text GameFontHighlight 20 high; highlight as
+--           DarkMenuElementTemplate (common-dropdown-customize-mouseover)
+--   title   MenuTemplates.CreateTitle (MenuTemplates.lua:294-300) in Blizzard's yellow; spacer 10 (:559-565)
+-- items: { title = "..." } | { spacer = true } | { label, checkbox = bool, picked = fn(), pick = fn() }. A radio pick
+-- closes the list, a checkbox pick keeps it open, as Blizzard's menus do. Used only with the Gamepad UI on.
+local MENU_INSET_L, MENU_INSET_T, MENU_INSET_R, MENU_INSET_B = 8, 8, 8, 15
+local MENU_PAD_W, MENU_ROW_H, MENU_SPACER = 20, 20, 10
+
+local function NewPickRow(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetHeight(MENU_ROW_H)
+    b.hl = b:CreateTexture(nil, "BACKGROUND")
+    b.hl:SetAtlas("common-dropdown-customize-mouseover")
+    b.hl:SetAllPoints()
+    b.hl:SetAlpha(0)
+    b.box = b:CreateTexture(nil, "ARTWORK")
+    b.tick = b:CreateTexture(nil, "ARTWORK", nil, 1)
+    b.label = b:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    b.label:SetHeight(MENU_ROW_H)
+    b:SetScript("OnEnter", function(self) self.hover = true; self.hl:SetAlpha(0.15) end)
+    b:SetScript("OnLeave", function(self) self.hover = nil; self.hl:SetAlpha(0) end)
+    return b
+end
+
+-- Returns the width the row needs, as the menu measures it.
+local function SetupPickRow(b, it)
+    local picked = it.picked() and true or false
+    b.item = it
+    b.box:ClearAllPoints(); b.tick:ClearAllPoints(); b.label:ClearAllPoints()
+    if it.checkbox then
+        b.box:SetAtlas("common-dropdown-ticksquare", true)
+        b.tick:SetAtlas("common-dropdown-icon-checkmark-yellow", true)
+        b.box:SetPoint("LEFT")
+        b.tick:SetPoint("CENTER", b.box, "CENTER", 2, 1)
+        b.label:SetPoint("LEFT", b.box, "RIGHT", 7, 1)
+    else
+        b.box:SetAtlas("common-dropdown-tickradial", true)
+        b.tick:SetAtlas("common-dropdown-icon-radialtick-yellow", true)
+        b.box:SetPoint("LEFT", -3, 0)
+        b.tick:SetPoint("TOPLEFT", b.box, "TOPLEFT")
+        b.label:SetPoint("LEFT", b.box, "RIGHT", 1, 0)
+    end
+    b.tick:SetShown(picked)
+    b.label:SetText(it.label or "")
+    b.label:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+    b:Show()
+    local boxW = b.box:GetWidth() or 0
+    return (it.checkbox and (boxW + 7) or (boxW - 3 + 1)) + (b.label:GetStringWidth() or 0)
+end
+
 local function PickListClick(b)
     local it = b.item
     if not it then return end
@@ -765,57 +820,61 @@ local function PickListClick(b)
 end
 
 local function BuildPickList()
-    local f = CreateFrame("Frame", nil, UIParent)
+    local okF, f = pcall(CreateFrame, "Frame", nil, UIParent, "FocusFramesInterfaceTemplate")
+    if not (okF and f) then f = CreateFrame("Frame", nil, UIParent) end
+    f.layoutType = "MenuProxyTemplate"
+    -- The glow read its layout when the template made it, before the line above; read it again (FocusEffects.lua:38).
+    if f.FrameGlow and f.FrameGlow.OnLoad then pcall(f.FrameGlow.OnLoad, f.FrameGlow) end
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:SetToplevel(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
     f:Hide()
     local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAtlas("common-dropdown-c-bg")
-    bg:SetPoint("TOPLEFT", -17, 12)
-    bg:SetPoint("BOTTOMRIGHT", 17, -22)
-    f.rows, f.titles = {}, {}
+    bg:SetAtlas("common-dropdown-bg")
+    bg:SetPoint("TOPLEFT", -10, 3)
+    bg:SetPoint("BOTTOMRIGHT", 10, -3)
+    bg:SetAlpha(0.925)
+    f.bg, f.rows, f.titles = bg, {}, {}
 
     function f:Fill()
         local items = self.items or {}
-        local need, y, nRow, nTitle = 0, INSET_T, 0, 0
+        local need, y, nRow, nTitle = 0, MENU_INSET_T, 0, 0
         local placed = {}
         for _, it in ipairs(items) do
             if it.spacer then
-                y = y + ROW_H / 2
+                y = y + MENU_SPACER
             elseif it.title then
                 nTitle = nTitle + 1
-                local fs = self.titles[nTitle] or self:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+                local fs = self.titles[nTitle] or self:CreateFontString(nil, "ARTWORK", "GameFontNormal")
                 self.titles[nTitle] = fs
                 fs:ClearAllPoints()
-                fs:SetPoint("TOPLEFT", INSET_L + BOX_X, -y - 4)
+                fs:SetHeight(MENU_ROW_H)
+                fs:SetPoint("TOPLEFT", MENU_INSET_L, -y)
                 fs:SetText(it.title)
                 fs:Show()
-                need = math.max(need, BOX_X + (fs:GetStringWidth() or 0))
-                y = y + ROW_H
+                need = math.max(need, fs:GetStringWidth() or 0)
+                y = y + MENU_ROW_H
             else
                 nRow = nRow + 1
                 local b = self.rows[nRow]
                 if not b then
-                    b = NewRow(self)
+                    b = NewPickRow(self)
                     b:SetScript("OnClick", PickListClick)
                     self.rows[nRow] = b
                 end
-                b.item = it
                 b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", INSET_L, -y)
-                local opt = { label = it.label, controlType = it.checkbox and CHECKBOX or 0 }
-                need = math.max(need, SetupRow(b, opt, it.picked() and true or false))
+                b:SetPoint("TOPLEFT", MENU_INSET_L, -y)
+                need = math.max(need, SetupPickRow(b, it))
                 placed[#placed + 1] = b
-                y = y + ROW_H
+                y = y + MENU_ROW_H
             end
         end
         for i = nRow + 1, #self.rows do self.rows[i]:Hide(); self.rows[i].item = nil end
         for i = nTitle + 1, #self.titles do self.titles[i]:Hide() end
-        local interior = math.max(math.ceil(need), (self.anchor and self.anchor:GetWidth() or 0) - INSET_L - INSET_R)
+        local interior = math.ceil(need) + MENU_PAD_W
         for _, b in ipairs(placed) do b:SetWidth(interior) end
-        self:SetSize(interior + INSET_L + INSET_R, y + INSET_B)
+        self:SetSize(interior + MENU_INSET_L + MENU_INSET_R, y + MENU_INSET_B)
     end
 
     function f:Close()
