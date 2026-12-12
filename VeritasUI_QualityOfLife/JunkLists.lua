@@ -249,13 +249,14 @@ local function BuildWindow()
     -- taint-investigation-bankType.md steps 2-4). OpenAllBags(nil) and CloseBag / CloseBackpack touch no upvalue
     -- (ContainerFrame.lua :313-390, :2141-2170 forever). UNMEASURED: that opening the bag windows from our code
     -- leaves bag clicks working -- the test build is checked with /vui taint before release.
-    -- EXPERIMENT (audit 2026-12-11 Q4, landmine 219): not with the Gamepad UI on. Under the controller the bags'
+    -- ⛔ Not with the Gamepad UI on (audit 2026-12-11 Q4, landmine 219). Under the controller the bags'
     -- Update refreshes their button prompts (ContainerFrame.lua:2891-2900 -> PromptedBindingFooter.lua:318-357), which
     -- re-binds keys and re-runs the binding stack's listeners (InputBindingManager.lua:38-46, :133-191) -- in our
     -- code when our OnShow opened the bags -- and one listener calls the Blizzard-only
-    -- SetPreferredGamepadInteractTarget (MainActionBarFrame.lua:369-373, :672-673). Owner 2026-12-12: the "blocked
-    -- from an action only available to the Blizzard UI" popup on opening Junk Lists from Options. HYPOTHESIS until the
-    -- test build shows it gone: open the bags with the controller yourself.
+    -- SetPreferredGamepadInteractTarget (MainActionBarFrame.lua:369-373, :672-673): the "blocked from an action only
+    -- available to the Blizzard UI" popup, then focus switching and chat refused. MEASURED (owner, /vui padtrace,
+    -- 2026-12-12 10:03): without this call no popup, no refusal, the controller's focus never AddOn-written; you open
+    -- the bags with the controller yourself.
     win:HookScript("OnShow", function()
         if VUI.GamepadUIOn and VUI.GamepadUIOn() then return end
         local okA, any = pcall(IsAnyBagOpen)
