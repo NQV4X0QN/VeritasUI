@@ -805,9 +805,11 @@ end
 --       requires a string-addressable frame):
 --           CreateFrame("Frame", "MyAddon_Panel", UIParent,
 --                       "PortraitFrameTemplate")
---    2) Do NOT call SetPoint, SetMovable, SetFrameStrata, or
---       SetToplevel on the frame — the manager owns positioning
---       and any manual anchor will fight it.
+--    2) Do NOT call SetPoint, SetMovable or SetFrameStrata on the
+--       frame — the manager owns positioning and any manual anchor
+--       will fight it. DO call SetToplevel(true): Blizzard's panels
+--       are toplevel in their XML (CharacterFrame.xml), which keeps
+--       them above the instance side bar (landmine, v1.5.1).
 --    3) Register once at load:
 --           VUI.RegisterManagedPanel("MyAddon_Panel", {
 --               area = "left", pushable = 1, whileDead = 1 })
