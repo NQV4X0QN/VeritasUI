@@ -442,13 +442,30 @@ local function SortedRows()
     return t
 end
 U.SortedRows = function() return SortedRows() end
+U._rowFrames = function() return state.rowFrames end   -- headless suite seam
 U._headers = function() return state.headers end
 
+-- The rows live in a native ScrollFrame, one Button per row (Build). See the CONTROLLER note there.
 local function ShowRows(keepScroll)
-    local dp = CreateDataProvider()
-    for i, r in ipairs(SortedRows()) do r.index = i; dp:Insert(r) end
-    local retain = keepScroll and _G.ScrollBoxConstants and _G.ScrollBoxConstants.RetainScrollPosition
-    state.scroll:SetDataProvider(dp, retain)
+    local content, frames = state.content, state.rowFrames
+    local sorted = SortedRows()
+    local w = state.scroll:GetWidth()
+    content:SetWidth((w and w > 0) and w or 1)
+    content:SetHeight(math.max(1, #sorted * ROW_H))
+    for i, r in ipairs(sorted) do
+        r.index = i
+        local row = frames[i]
+        if not row then
+            row = CreateFrame("Button", nil, content)
+            row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(i - 1) * ROW_H)
+            row:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -(i - 1) * ROW_H)
+            frames[i] = row
+        end
+        state.fillRow(row, r)
+        row:Show()
+    end
+    for i = #sorted + 1, #frames do frames[i].data = nil; frames[i]:Hide() end
+    if not keepScroll then state.scroll:SetVerticalScroll(0) end
     local key = state.sort or "gain"
     local up = (ASCENDING[key] and true or false) ~= (state.reverse and true or false)
     for _, h in ipairs(state.headers) do
@@ -830,18 +847,29 @@ local function Build()
     sub:SetPoint("BOTTOMLEFT", list, "BOTTOMLEFT", 8, 6)
     state.sub = sub
 
-    local scroll = CreateFrame("Frame", nil, list, "WowScrollBoxList")
+    -- ⚠ CONTROLLER (audit 2026-12-11 A2, owner-measured with /vui padtrace): a native ScrollFrame, NOT a ScrollBox.
+    -- When the D-pad moves into a scrolled list, Blizzard's controller code scrolls it itself (HandleScroll,
+    -- SmartNavigation.lua:1087-1171). For a ScrollBox that means running the ScrollBox's Lua methods on state our code
+    -- wrote, which made the controller's path insecure, and its next step refused ("Interface action failed because of
+    -- an AddOn", SelectButton's EnsureIsSecure, :652 from Navigate :1575; two refusals recorded 2026-12-11 22:21).
+    -- A ScrollFrame is scrolled with the client's own methods (:1100-1109). Same Blizzard scroll bar, joined the way
+    -- Blizzard joins it to a ScrollFrame (ScrollUtil.InitScrollFrameWithScrollBar, ScrollUtil.lua:215-271, which also
+    -- gives the mouse wheel). At most U.MAX_ROWS rows, made as needed and reused (ShowRows).
+    local scroll = CreateFrame("ScrollFrame", nil, list)
     scroll:SetPoint("TOPLEFT", itemList.ScrollBox, "TOPLEFT", 0, 0)
     scroll:SetPoint("RIGHT", itemList.ScrollBox, "RIGHT", 0, 0)
     scroll:SetPoint("BOTTOM", list, "BOTTOM", 0, 22)   -- room for the line above, under the rows
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(1, 1)
+    scroll:SetScrollChild(content)
+    scroll:SetScript("OnSizeChanged", function(_, w) if w and w > 0 then content:SetWidth(w) end end)
     local bar = CreateFrame("EventFrame", nil, list, "MinimalScrollBar")
     bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 9, 0)
     bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 9, 4)
-    local view = CreateScrollBoxListLinearView()
-    view:SetElementExtent(ROW_H)
-    view:SetElementInitializer("Button", InitRow)
-    ScrollUtil.InitScrollBoxListWithScrollBar(scroll, bar, view)
-    state.scroll = scroll
+    ScrollUtil.InitScrollFrameWithScrollBar(scroll, bar)
+    if scroll.SetPanExtent then scroll:SetPanExtent(ROW_H) end   -- one row per wheel notch, as the ScrollBox did
+    state.scroll, state.content, state.rowFrames, state.fillRow = scroll, content, {}, InitRow
+    U._InitRow = InitRow   -- headless suite seam
 
     -- As Blizzard's "No items found" (ResultsText, Blizzard_AuctionHouseItemList.xml:92-104).
     local empty = list:CreateFontString(nil, "OVERLAY", "GameFontNormal")
