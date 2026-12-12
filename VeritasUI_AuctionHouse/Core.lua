@@ -544,7 +544,7 @@ end
 --
 --  Surface: help / scan / engine / floor / bardemo / bartune / baratlas / compare /
 --  browseprobe / live / ttprobe / stripdiag /
---  diag / check / find / wipe / blocked / settings / debug / upgrades / padfilter.
+--  diag / check / find / wipe / blocked / settings / debug / upgrades.
 --  This list, the `cmd ==` branches below, and PrintHelp are meant to stay
 --  one-for-one — the list had drifted, silently gaining four commands it never
 --  learned about, so check all three together when adding or removing one.
@@ -579,7 +579,6 @@ local function PrintHelp()
         .. "what the tooltip actually priced (no args = last render)")
     VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah stripdiag|r    — hover a sell-strip icon that won't load, then run")
     VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah upgrades|r     — what the Upgrades list is made of (WoW Forever)")
-    VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah padfilter|r    — controller Filter: Blizzard's menu or ours (test)")
     VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah diag|r         — diagnostic / state dump")
     VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah check|r        — show stored price for a shift-clicked item")
     VUI.Print(AH.TAG, "  " .. COL.YELLOW .. "/ah find|r         — "
@@ -1125,13 +1124,6 @@ SlashCmdList["VERITASUI_AH"] = function(msg)
         if not ok then
             VUI.Print(AH.TAG, reason or "Sweep could not start.")
         end
-
-    elseif cmd == "padfilter" then
-        -- Test: the controller's Filter opens Blizzard's menu instead of the suite's list (this session).
-        local blizz = AH.Upgrades and AH.Upgrades.TogglePadFilter and AH.Upgrades.TogglePadFilter()
-        if blizz == nil then VUI.Print(AH.TAG, "Open the Auction House first, out of combat.")
-        else VUI.Print(AH.TAG, "Controller Filter now opens " .. (blizz and "Blizzard's menu" or "the suite's list")
-            .. " (until /reload).") end
 
     elseif cmd == "upgrades" then
         -- What the Upgrades list is made of right now (counts only). See AH.Upgrades.Probe.

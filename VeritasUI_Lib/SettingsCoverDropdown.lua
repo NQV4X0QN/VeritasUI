@@ -916,12 +916,12 @@ function VUI.OpenPickList(anchor, items, onClose)
     pickList:Fill()
     pickList:Show()
     if GamepadUIOn() and GamepadPopup("HandlePopupShown", pickList) then pickList._vuiGamepad = true end
-    -- /vui padfooter (test, owner 2026-12-11: where are Select and Close?): Blizzard's own Select / Back prompt bar,
-    -- the one its controller code puts under a frame it suspends (GamepadSharedUtility.ShowAndLockSuspendFooterOnFrame,
-    -- PromptedBindingFooter.lua:445-453; EquipmentFlyout.lua:169 is Blizzard's caller). Off unless typed: showing it
-    -- changes the controller's bindings, the step that was blocked for Blizzard's menu.
+    -- Blizzard's own Select / Back prompt bar under it (owner 2026-12-11: Blizzard's menu has one), the one its
+    -- controller code puts under a frame it suspends (GamepadSharedUtility.ShowAndLockSuspendFooterOnFrame,
+    -- PromptedBindingFooter.lua:445-453; Blizzard's caller EquipmentFlyout.lua:169). Owner-tested 2026-12-11 (test
+    -- switch 35cd49e): shown, picks made, no error or blocked action. Removed with the list (Close).
     local gsu = _G.GamepadSharedUtility
-    if VUI.padFooterTest and pickList._vuiGamepad and gsu and gsu.ShowAndLockSuspendFooterOnFrame then
+    if pickList._vuiGamepad and gsu and gsu.ShowAndLockSuspendFooterOnFrame then
         pickList._vuiFooter = pcall(gsu.ShowAndLockSuspendFooterOnFrame, pickList)
     end
     PlaySound(_G.MenuVariants.GetDropdownOpenSoundKit())

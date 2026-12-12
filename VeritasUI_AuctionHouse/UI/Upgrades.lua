@@ -822,16 +822,9 @@ local function Build()
         -- until /reload). With the Gamepad UI on, A opens the same choices in the suite's own list, registered with
         -- the controller as Blizzard's pop-ups are (VUI.OpenPickList). The controller asks the button first
         -- (OnSmartNavClick, SmartNavigation.lua:1646-1652), so Blizzard's menu never opens for it. Mouse unchanged.
+        -- Owner-tested 2026-12-11 with a test switch (a80c740): Blizzard's menu here still raised the blocked popup.
         local function PadClick() VUI.OpenPickList(dd, FilterItems()); return true end
         if VUI.GamepadUIOn and VUI.GamepadUIOn() and VUI.OpenPickList then dd.OnSmartNavClick = PadClick end
-        -- /ah padfilter (test, owner 2026-12-11: our list does not look like Blizzard's): switches the controller back
-        -- to Blizzard's own menu for this session, to see whether it still taints now that the rows no longer do (A2).
-        function U.TogglePadFilter()
-            if InCombatLockdown() then return nil end
-            local suite = rawget(dd, "OnSmartNavClick") ~= nil
-            dd.OnSmartNavClick = (not suite) and PadClick or nil
-            return suite
-        end
         clear:SetShown(not U.FilterIsDefault())
         dd:Hide()
         state.filterBtn = dd
