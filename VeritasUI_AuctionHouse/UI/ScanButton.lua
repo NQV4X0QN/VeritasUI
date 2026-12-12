@@ -227,6 +227,10 @@ local function Build()
         btn:SetScript("OnEnter", sp.TipOnEnter)
         btn:SetScript("OnLeave", sp.TipOnLeave)
         btn:SetScript("OnHide", sp.TipOnLeave)
+        -- Blizzard's selection callbacks as well (SmartNavigation.lua:680, :710), called whatever the button's
+        -- state; whether selecting a DISABLED button runs its enter script (FocusEnter, :749) is not in the source.
+        btn.OnSmartNavSelect = sp.TipOnEnter
+        btn.OnSmartNavDeselect = sp.TipOnLeave
     end
 
     state.btn = btn

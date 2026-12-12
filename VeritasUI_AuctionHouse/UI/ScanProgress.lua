@@ -450,16 +450,21 @@ local function TipOnUpdate(self, elapsed)
     self.tipElapsed = (self.tipElapsed or 0) + elapsed
     if self.tipElapsed < TIP_REFRESH then return end
     self.tipElapsed = 0
-    if GameTooltip:IsOwned(self) then ShowTip(self) end
+    -- Also when focused but not yet shown: a controller selects Scan, then presses it, and the focus stays put, so
+    -- the scan's text appears only after the enter script ran with nothing to say (owner, 2026-12-11: no tooltip
+    -- on Scan). Never takes over a tooltip that something else is showing.
+    if GameTooltip:IsOwned(self) or (self.tipFocused and not GameTooltip:IsShown()) then ShowTip(self) end
 end
 
 local function TipOnEnter(self)
     self.tipElapsed = 0
+    self.tipFocused = true
     ShowTip(self)
     self:SetScript("OnUpdate", TipOnUpdate)
 end
 
 local function TipOnLeave(self)
+    self.tipFocused = nil
     self:SetScript("OnUpdate", nil)
     if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
 end
