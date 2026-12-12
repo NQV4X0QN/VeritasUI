@@ -2232,6 +2232,30 @@ function VUI.ProbeHoverChain()
     C_Timer.After(HOVER_PROBE_DELAY, DumpHoverChain)
 end
 
+-- /vui padtrace (diagnostic, audit 2026-12-11 A2): "Interface action failed because of an AddOn" with a controller is
+-- Blizzard's refusal message, and the taint log does not record it (it is not a blocked protected call). This records
+-- where it came from: a post-hook on DisplayInterfaceActionBlockedMessage, which the controller code calls for it
+-- (Blizzard_GamepadSmartNavigation/SmartNavigation.lua:83-84, SecureHelper.lua:17-20), saving the call stack into
+-- VeritasUI_LibDB.padTrace (last 10) for reading after logout. Off until typed; one-way for the session (a /reload
+-- ends it). Changes nothing Blizzard does: the hook runs after the message.
+local padTraceOn = false
+function VUI.PadTrace()
+    if padTraceOn then VUI.Print("VeritasUI", "Pad trace is already on; /reload turns it off."); return end
+    if type(_G.DisplayInterfaceActionBlockedMessage) ~= "function" then
+        VUI.Print("VeritasUI", "Pad trace: this client has no DisplayInterfaceActionBlockedMessage."); return
+    end
+    padTraceOn = true
+    if type(_G.VeritasUI_LibDB) ~= "table" then _G.VeritasUI_LibDB = {} end
+    _G.VeritasUI_LibDB.padTrace = {}
+    hooksecurefunc("DisplayInterfaceActionBlockedMessage", function()
+        local t = _G.VeritasUI_LibDB.padTrace
+        if type(t) ~= "table" or #t >= 10 then return end
+        t[#t + 1] = { at = date("%H:%M:%S"), stack = _G.debugstack(2, 30, 0) }
+        VUI.Print("VeritasUI", format("Pad trace: refusal #%d recorded.", #t))
+    end)
+    VUI.Print("VeritasUI", "Pad trace on: each \"Interface action failed\" is recorded until /reload.")
+end
+
 -- /vui stats (diagnostic, 2026-12-11): the stats the game reports for the item in the tooltip, and how Gear Score
 -- scores them for this character -- which stats count and which do not. Delayed like /vui hover, so the owner can
 -- hover the item after typing the command.
@@ -2298,6 +2322,8 @@ SlashCmdList["VERITASUI"] = function(msg)
         VUI.ProbeHoverChain()
     elseif cmd == "pad" and VUI.ProbeGamepadNav then
         VUI.ProbeGamepadNav()
+    elseif cmd == "padtrace" then
+        VUI.PadTrace()
     elseif cmd == "probe search" and VUI.ProbeSearchTaint then
         VUI.ProbeSearchTaint()
     elseif cmd == "copy" or cmd:match("^copy%s") then
