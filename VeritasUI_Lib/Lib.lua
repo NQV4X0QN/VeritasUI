@@ -1789,6 +1789,7 @@ taintFrame:SetScript("OnEvent", function(_, event, arg1, arg2)
         -- login nudge announce other addons' problems and let their noise fill the 25-entry cap.
         if type(arg1) ~= "string" or not arg1:find("^VeritasUI") then return end
         RecordTaintEvent(event, arg1, arg2)
+        if VUI.PadStamp then VUI.PadStamp(event .. " " .. arg1 .. " " .. tostring(arg2)) end
     elseif event == "ADDON_LOADED" then
         if arg1 ~= "VeritasUI_Lib" then return end
         if type(_G.VeritasUI_LibDB) ~= "table" then _G.VeritasUI_LibDB = {} end
@@ -2371,15 +2372,12 @@ end
 
 -- Pad watch (diagnostic, audit 2026-12-11 Q4, landmine 219), armed by /vui padtrace: WHEN the controller's state
 -- first reads as written by an AddOn, not only that it did. Every frame it reads, without writing anything of
--- Blizzard's: the controller code's focus fields, the globals its focus path reads, every GamepadMode field, and
--- whether the click script on each controller key's binding button was made by an AddOn (InputFunctionBinding.lua:
--- 27-55 creates that script in whatever code is binding at the time). A change is logged with the time; our own
--- window opens and closes stamp the log before and after (VUI.PadStamp), so a change inside one of our calls shows
--- between its two stamps. Polling only: no hook and no callback of ours goes into Blizzard's tables. Saved as
--- VeritasUI_LibDB.padWatch (last 60), written on /reload.
-local PAD_KEYS = { "GAMEPAD_TRIGGER_LEFT", "GAMEPAD_TRIGGER_RIGHT", "GAMEPAD_SHOULDER_LEFT", "GAMEPAD_SHOULDER_RIGHT",
-    "GAMEPAD_FACE_BOTTOM", "GAMEPAD_FACE_RIGHT", "GAMEPAD_FACE_LEFT", "GAMEPAD_FACE_TOP", "GAMEPAD_DPAD_TOP",
-    "GAMEPAD_DPAD_BOTTOM", "GAMEPAD_DPAD_LEFT", "GAMEPAD_DPAD_RIGHT", "GAMEPAD_MENU_LEFT", "GAMEPAD_MENU_RIGHT" }
+-- Blizzard's: the controller code's focus fields, the globals its focus path reads and every GamepadMode field. A
+-- change is logged with the time; our own window opens and closes, the bag calls and every blocked action of ours
+-- stamp the log (VUI.PadStamp), so a change inside one of our calls shows between its two stamps. (The key
+-- binding buttons' click scripts were dropped from it: issecurevalue read every one as AddOn-made at arming, before
+-- any code of ours ran, so it could not tell anything apart -- owner's log 2026-12-12 09:56.) Polling only: no hook
+-- and no callback of ours goes into Blizzard's tables. Saved as VeritasUI_LibDB.padWatch (last 60), on /reload.
 local PAD_GLOBALS = { "SmartNavigation", "GamepadMode", "InputUtil", "GetScaledCenter", "InGlue",
     "RaidTargetingFreeSelection" }
 local PAD_FCM_KEYS = { "focusedFrame", "isUIFocused", "fallThroughCatcherActive", "shownFrames", "topSuspendedFrame",
@@ -2390,7 +2388,7 @@ local padWatchLog
 
 local function PadSnapshot()
     local bad = {}
-    local isv, isval = _G.issecurevariable, _G.issecurevalue
+    local isv = _G.issecurevariable
     local function Var(tbl, k, label)
         if not isv then return end
         local ok, secure, who = pcall(isv, tbl, k)
@@ -2404,19 +2402,6 @@ local function PadSnapshot()
     for _, g in ipairs(PAD_GLOBALS) do Var(_G, g, g) end
     if type(gm) == "table" then
         for k in pairs(gm) do if type(k) == "string" then Var(gm, k, "GamepadMode." .. k) end end
-    end
-    if isval then
-        for _, kg in ipairs(PAD_KEYS) do
-            local key = _G[kg]
-            local b = type(key) == "string" and _G["InputFunctionBindingButton_" .. key]
-            if type(b) == "table" and b.GetScript then
-                local okS, fn = pcall(b.GetScript, b, "OnClick")
-                if okS and fn then
-                    local okV, secure = pcall(isval, fn)
-                    if okV and secure == false then bad[#bad + 1] = "OnClick." .. key end
-                end
-            end
-        end
     end
     table.sort(bad)
     local shown = {}
