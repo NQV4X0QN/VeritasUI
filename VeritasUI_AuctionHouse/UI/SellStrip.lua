@@ -443,8 +443,9 @@ end
 --  (SecureTemplates.lua:119-131), so an unset key would make shift+left POST.
 ----------------------------------------------------------------
 local function WireSecureClicks(button, data, isPosted)
-    -- Attributes on a secure frame cannot be rewritten in combat. The auction house
-    -- is unreachable in combat, so this is belt-and-braces rather than a live path.
+    -- Attributes on a secure frame cannot be rewritten in combat. The auction house CAN be open in combat (an
+    -- Auction House mount, being attacked at an auctioneer -- audit 2026-12-11 A6), which is why Render, Build
+    -- and UpdateVisibility defer to combat's end; this guard is the last line behind them.
     if InCombatLockdown() then return end
 
     local bagButton = data and ContainerFrameUtil_GetItemButtonAndContainer
@@ -625,6 +626,11 @@ end
 --  Render the current page (offset -> VISIBLE buttons); paging is mouse-wheel only
 ----------------------------------------------------------------
 function Render()
+    -- The strip's buttons are SecureActionButtons, which the game refuses to show, hide or re-wire from addon
+    -- code in combat (protected: SecureActionButtonTemplate -> SecureFrameTemplate, Blizzard_FrameXML/
+    -- SecureTemplatesBase.xml:4, both games) -- "Interface action failed" on a bag change with the auction house
+    -- open in combat (audit 2026-12-11 A6). The strip keeps what it shows and catches up when combat ends.
+    if InCombatLockdown() then state.renderAfterCombat = true; return end
     local n = #state.items
     local maxOffset = max(0, n - VISIBLE)
     if state.offset > maxOffset then state.offset = maxOffset end
@@ -669,6 +675,8 @@ end
 ----------------------------------------------------------------
 local function Build()
     if state.built or not AuctionHouseFrame then return end
+    -- Secure buttons are created and hidden below; not in combat (see Render). Built when combat ends.
+    if InCombatLockdown() then state.buildAfterCombat = true; return end
 
     local strip = CreateFrame("Frame", "VUIAHSellStrip", AuctionHouseFrame)
     strip:SetSize(STRIP_W, STRIP_H)
@@ -901,6 +909,8 @@ AH.SellStrip._State            = function() return state end
 ----------------------------------------------------------------
 function UpdateVisibility()
     if not state.built then return end
+    -- The strip is the parent of secure buttons, so showing or hiding it is protected in combat too (see Render).
+    if InCombatLockdown() then state.visibilityAfterCombat = true; return end
     if IsSellMode() then
         state.card:Show()
         state.strip:Show()
@@ -958,7 +968,15 @@ local loader = CreateFrame("Frame")
 loader:RegisterEvent("ADDON_LOADED")
 loader:RegisterEvent("BAG_UPDATE_DELAYED")
 loader:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+loader:RegisterEvent("PLAYER_REGEN_ENABLED")
 loader:SetScript("OnEvent", function(_, event, arg1)
+    if event == "PLAYER_REGEN_ENABLED" then
+        -- Catch up on whatever combat held back (Build, UpdateVisibility, Render; audit 2026-12-11 A6).
+        if state.buildAfterCombat then state.buildAfterCombat = nil; Build() end
+        if state.visibilityAfterCombat then state.visibilityAfterCombat = nil; UpdateVisibility() end
+        if state.renderAfterCombat then state.renderAfterCombat = nil; if state.built then Refresh() end end
+        return
+    end
     if event == "ADDON_LOADED" then
         if arg1 == "Blizzard_AuctionHouseUI" then Build() end
     elseif event == "BAG_UPDATE_DELAYED" then
