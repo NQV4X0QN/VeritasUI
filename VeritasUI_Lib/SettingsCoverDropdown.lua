@@ -512,6 +512,18 @@ end
 -- created under it makes the controller code re-collect its buttons (SmartNavigation.lua:255-265, :1799-1806).
 local seen = {}
 local clipper
+-- The point the controller measures a cover from: where every Blizzard Options control is measured from, 30 right of
+-- its row's left edge (SettingsListElementMixin:SetSmartNavCursorAnchor, Blizzard_SettingControls.lua:472-475,
+-- both trees). Without it the controller measured the cover from its centre, far right of the checkboxes above and
+-- below, beyond its 45-degree reach (SmartNavigation.lua:9, :1279-1306), and the D-pad skipped every dropdown
+-- (owner's /vui pad, 2026-12-11: covers in the focused section and valid). Written on our own cover only; refused
+-- in combat (SecureHelper), so set out of combat and again whenever the cover moves to another row.
+local function NavAnchor(c, row)
+    if not GamepadUIOn() or InCombatLockdown() then return false end
+    local set, mk = _G.SmartNavigation_SetCustomCursorAnchorPointForFrame, _G.CreateAnchor
+    if not (set and mk) then return false end
+    return (pcall(set, c, mk("RIGHT", row, "LEFT", 30)))
+end
 local function Clipper(panel, scrollBox)
     if not clipper then
         clipper = CreateFrame("Frame", nil, panel.Container or panel)
@@ -567,6 +579,7 @@ local function Track()
                 end
                 SyncText(c)
                 if not c:IsShown() then c:Show() end
+                if c.navRow ~= row and NavAnchor(c, row) then c.navRow = row end
             end
         end
     end
