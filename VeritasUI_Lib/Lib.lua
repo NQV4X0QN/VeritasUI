@@ -2246,6 +2246,40 @@ function VUI.ProbeHoverChain()
     C_Timer.After(HOVER_PROBE_DELAY, DumpHoverChain)
 end
 
+-- /vui stats (diagnostic, 2026-12-11): the stats the game reports for the item in the tooltip, and how Gear Score
+-- scores them for this character -- which stats count and which do not. Delayed like /vui hover, so the owner can
+-- hover the item after typing the command.
+local function DumpItemStats()
+    local okI, _, link = pcall(GameTooltip.GetItem, GameTooltip)
+    if not (okI and link) then
+        VUI.Print("VeritasUI", "No item in the tooltip when sampled.")
+        return
+    end
+    VUI.Print("VeritasUI", "Item stats for " .. link .. ":")
+    local okS, stats = pcall(C_Item.GetItemStats, link)
+    if not (okS and type(stats) == "table") or next(stats) == nil then
+        print("   (the game reports no stats -- details may not be loaded; hover it again and retry)")
+    else
+        for k, v in pairs(stats) do print(("   %s = %s"):format(tostring(k), tostring(v))) end
+    end
+    local GS = VUI.GearScore
+    local W = GS and GS.Current and GS.Current()
+    if not W then print("   Gear Score: no weights for this character"); return end
+    print(("   Gear Score playstyle: %s"):format(tostring(W.profile and W.profile.name)))
+    local okA, slot, new, worn = pcall(GS.AgainstWorn, link, W)
+    if not okA then print("   AgainstWorn error: " .. tostring(slot)); return end
+    print(("   AgainstWorn: slot %s, new %s, worn %s"):format(tostring(slot), tostring(new), tostring(worn)))
+    local _, unscored = GS.Score(okS and stats or {}, nil, W)
+    if type(unscored) == "table" then
+        for k, v in pairs(unscored) do print(("   not scored for you: %s = %s"):format(tostring(k), tostring(v))) end
+    end
+end
+
+function VUI.ProbeItemStats()
+    VUI.Print("VeritasUI", ("Hover the item and hold still — sampling in %ds."):format(HOVER_PROBE_DELAY))
+    C_Timer.After(HOVER_PROBE_DELAY, DumpItemStats)
+end
+
 ----------------------------------------------------------------
 --  /veritasui slash command
 ----------------------------------------------------------------
@@ -2272,6 +2306,8 @@ SlashCmdList["VERITASUI"] = function(msg)
             db.taintLogDropped = nil
         end
         VUI.Print("VeritasUI", "Blocked-action log cleared.")
+    elseif cmd == "stats" then
+        VUI.ProbeItemStats()
     elseif cmd == "hover" then
         VUI.ProbeHoverChain()
     elseif cmd == "probe search" and VUI.ProbeSearchTaint then
@@ -2313,6 +2349,7 @@ SlashCmdList["VERITASUI"] = function(msg)
         VUI.Print("VeritasUI", VUI.COL.YELLOW .. "/vui taint|r — show recorded blocked-action events.")
         VUI.Print("VeritasUI", VUI.COL.YELLOW .. "/vui taint clear|r — reset that log.")
         VUI.Print("VeritasUI", VUI.COL.YELLOW .. "/vui hover|r — dump the parent chain under the cursor (5s delay).")
+        VUI.Print("VeritasUI", VUI.COL.YELLOW .. "/vui stats|r — show an item's stats and how they score (5s delay).")
         VUI.Print("VeritasUI", VUI.COL.YELLOW .. "/vui copy|r — copy another character's settings onto this one.")
         VUI.Print("VeritasUI", VUI.COL.YELLOW .. "/vui undocopy|r — undo the last copy on this character.")
         VUI.Print("VeritasUI", VUI.COL.YELLOW .. "/vui debug|r — toggle debug output for every module.")
