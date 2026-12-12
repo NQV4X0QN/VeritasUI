@@ -18,7 +18,7 @@
 local VUI = _G.VeritasUI
 if not VUI then return end
 
-local pcall, ipairs, pairs = pcall, ipairs, pairs
+local pcall, pairs = pcall, pairs
 local ADDON = "VeritasUI_QualityOfLife"
 local WIN_NAME = "VeritasUI_JunkListsWindow"
 local W, H = 338, 424                 -- the trainer window's size (Trainer.lua), a plain list window
@@ -83,7 +83,11 @@ local function RowTooltip(row)
     if not row.itemID then return end
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     pcall(GameTooltip.SetItemByID, GameTooltip, row.itemID)
-    GameTooltip:AddLine("Right-click to remove", LIGHTBLUE_FONT_COLOR:GetRGB())
+    -- A controller's A press arrives as a left click (SmartNavigation PerformClick) and it has no right button, so
+    -- with the Gamepad UI on, Select removes (audit 2026-12-11 Q4).
+    local pad = VUI.GamepadUIOn and VUI.GamepadUIOn()
+    GameTooltip:AddLine(pad and ((_G.ACTION_LABEL_SELECT or "Select") .. " to remove") or "Right-click to remove",
+        LIGHTBLUE_FONT_COLOR:GetRGB())
     GameTooltip:Show()
 end
 
@@ -111,7 +115,8 @@ local function BuildRow(row)
     row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     row:SetScript("OnClick", function(self, btn)
         if TakeCursorItem() then return end
-        if btn == "RightButton" and self.itemID then
+        local pad = VUI.GamepadUIOn and VUI.GamepadUIOn()
+        if (btn == "RightButton" or (pad and btn == "LeftButton")) and self.itemID then
             List(cur)[self.itemID] = nil
             GameTooltip:Hide()
             Refresh()
@@ -156,9 +161,7 @@ function Refresh()
         if na == nb then return a < b end
         return na < nb
     end)
-    local provider = CreateDataProvider()
-    for _, id in ipairs(ids) do provider:Insert(id) end
-    win.ScrollBox:SetDataProvider(provider, ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
+    win.rowList:SetData(ids, true)
     win.empty:SetText(LISTS[cur].empty)
     win.empty:SetShown(#ids == 0)
 end
@@ -198,17 +201,16 @@ local function BuildWindow()
     -- No tooltip on the list area (owner, 2026-11-12): it followed the mouse over the whole list, and the empty
     -- list's own text already says what to do.
 
-    local box = CreateFrame("Frame", nil, drop, "WowScrollBoxList")
+    -- Lib's controller-safe list, not a ScrollBox of ours (landmine 216, audit 2026-12-11 Q4: the controller refuses
+    -- to move into a ScrollBox our code built). Same padding as the ScrollBox view had (2 top, 2 bottom).
+    local bar = CreateFrame("EventFrame", nil, drop, "MinimalScrollBar")
+    local rowList = VUI.CreateScrollList(drop, bar, { extent = ROW_H, init = InitRow, pad = { top = 2, bottom = 2 } })
+    local box = rowList.scroll
     box:SetPoint("TOPLEFT", drop, "TOPLEFT", 0, -2)
     box:SetPoint("BOTTOMRIGHT", drop, "BOTTOMRIGHT", -18, 2)
-    win.ScrollBox = box
-    local bar = CreateFrame("EventFrame", nil, drop, "MinimalScrollBar")
+    win.ScrollBox, win.rowList = box, rowList
     bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 5, -2)
     bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 5, 2)
-    local view = CreateScrollBoxListLinearView(2, 2, 0, 0, 0)
-    view:SetElementExtent(ROW_H)
-    view:SetElementInitializer("Button", InitRow)
-    ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
 
     local empty = drop:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     empty:SetPoint("CENTER", box, "CENTER")

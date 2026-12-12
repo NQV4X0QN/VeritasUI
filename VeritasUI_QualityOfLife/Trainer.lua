@@ -713,9 +713,7 @@ local function RefreshWindow()
             win.status.rankText:SetFormattedText(TRADESKILL_RANK or "%d/%d", prof.rank, prof.maxRank)
         end
     end
-    local provider = CreateDataProvider()
-    for _, e in ipairs(shown or {}) do provider:Insert(e) end
-    win.ScrollBox:SetDataProvider(provider, ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
+    win.rowList:SetData(shown or {}, true)
     if prof and not cache then
         win.empty:SetText(format("Talk to your %s trainer once to see its list here.", prof.name))
     else
@@ -810,10 +808,15 @@ local function BuildWindow()
         win.selectTab, win.tabs = select, tabs
     end
 
-    local box = CreateFrame("Frame", nil, win, "WowScrollBoxList")
+    -- Lib's controller-safe list, not a ScrollBox of ours (landmine 216, audit 2026-12-11 Q3: the controller refuses
+    -- to move into a ScrollBox our code built). Same padding as the ScrollBox view had (1 top, 1 bottom, 1 right).
+    local bar = CreateFrame("EventFrame", nil, win, "MinimalScrollBar")
+    local rowList = VUI.CreateScrollList(win, bar, { extent = ROW_H, init = InitRow,
+        pad = { top = 1, bottom = 1, left = 0, right = 1 } })
+    local box = rowList.scroll
     box:SetSize(LIST_W, LIST_H)
     box:SetPoint("TOPLEFT", win.Inset or win, "TOPLEFT", 5, -5)
-    win.ScrollBox = box
+    win.ScrollBox, win.rowList = box, rowList
     -- The profession trainer's rank row and the second Inset under it (Blizzard_TrainerUI.xml:265-270, :283-288
     -- forever: skillStepButton 316 x 40 at the Inset's TOPLEFT 6,-5; bottomInset InsetFrameTemplate, BOTTOMRIGHT
     -- -6,26, TOPLEFT 3 under the Inset, at the window's own level). Shown by RefreshWindow on a profession tab.
@@ -829,7 +832,6 @@ local function BuildWindow()
     stepRow:SetPoint("TOPLEFT", win.Inset or win, "TOPLEFT", 6, -5)
     stepRow:Hide()
     win.stepRow = stepRow
-    local bar = CreateFrame("EventFrame", nil, win, "MinimalScrollBar")
     bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 5, -2)
     bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 5, -2)
 
@@ -839,10 +841,6 @@ local function BuildWindow()
     bg:SetPoint("TOPLEFT", box, "TOPLEFT", -3, 4)
     bg:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 3, -4)
 
-    local view = CreateScrollBoxListLinearView(1, 1, 0, 1, 0)
-    view:SetElementExtent(ROW_H)
-    view:SetElementInitializer("Button", InitRow)
-    ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
 
     local empty = win:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     empty:SetPoint("CENTER", box, "CENTER")

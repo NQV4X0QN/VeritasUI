@@ -959,6 +959,57 @@ skillFrame:SetScript("OnEvent", function()
 end)
 function VUI.OnSkillLearned(fn) skillLearned[#skillLearned + 1] = fn end
 
+-- ── A scrolled list the controller can enter (landmine 216, audit 2026-12-11 AH A2, owner-measured: a ScrollBox our
+-- code builds makes Blizzard's controller code refuse -- "Interface action failed because of an AddOn" -- because it
+-- scrolls a ScrollBox by running the ScrollBox's Lua on state we wrote, SmartNavigation.lua:1087-1171). A native
+-- ScrollFrame is scrolled with the client's own methods (:1100-1109). Same Blizzard scroll bar, joined as Blizzard
+-- joins one to a ScrollFrame (ScrollUtil.InitScrollFrameWithScrollBar, ScrollUtil.lua:215-271, which also gives the
+-- mouse wheel). One Button per row, made as needed and reused.
+--   opts: extent (row height), init(row, data) (fills a row; it builds its own regions on first use),
+--         onNewRow(row, index) (optional, once per new row), pad = { top, bottom, left, right } (optional),
+--         wheelRows (rows per wheel notch, default 1)
+--   returns list: list.scroll (the ScrollFrame: anchor and size it), list.content, list.rows,
+--         list:SetData(items, keepScroll)
+function VUI.CreateScrollList(parent, bar, opts)
+    local pad = opts.pad or {}
+    local top, bottom, left, right = pad.top or 0, pad.bottom or 0, pad.left or 0, pad.right or 0
+    local extent = opts.extent
+    local scroll = _G.CreateFrame("ScrollFrame", nil, parent)
+    local content = _G.CreateFrame("Frame", nil, scroll)
+    content:SetSize(1, 1)
+    scroll:SetScrollChild(content)
+    scroll:SetScript("OnSizeChanged", function(_, w) if w and w > 0 then content:SetWidth(w) end end)
+    if bar and _G.ScrollUtil and _G.ScrollUtil.InitScrollFrameWithScrollBar then
+        _G.ScrollUtil.InitScrollFrameWithScrollBar(scroll, bar)
+        if scroll.SetPanExtent then scroll:SetPanExtent(extent * (opts.wheelRows or 1)) end
+    end
+    local list = { scroll = scroll, content = content, rows = {} }
+    function list:SetData(items, keepScroll)
+        local rows = self.rows
+        items = items or {}
+        local w = scroll:GetWidth()
+        content:SetWidth((w and w > 0) and w or 1)
+        content:SetHeight(math.max(1, top + #items * extent + bottom))
+        for i, data in ipairs(items) do
+            local row = rows[i]
+            if not row then
+                row = _G.CreateFrame("Button", nil, content)
+                local y = -(top + (i - 1) * extent)
+                row:SetPoint("TOPLEFT", content, "TOPLEFT", left, y)
+                row:SetPoint("TOPRIGHT", content, "TOPRIGHT", -right, y)
+                row:SetHeight(extent)
+                rows[i] = row
+                if opts.onNewRow then opts.onNewRow(row, i) end
+            end
+            opts.init(row, data)
+            row:Show()
+        end
+        for i = #items + 1, #rows do rows[i].data = nil; rows[i]:Hide() end
+        if not keepScroll then scroll:SetVerticalScroll(0) end
+    end
+    return list
+end
+
 function VUI.TooltipStillLoading(data)
     if type(data) ~= "table" or type(data.lines) ~= "table" then return false end
     local secret = _G.issecretvalue

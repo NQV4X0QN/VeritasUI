@@ -439,35 +439,11 @@ U.SortedRows = function() return SortedRows() end
 U._rowFrames = function() return state.rowFrames end   -- headless suite seam
 U._headers = function() return state.headers end
 
--- The rows live in a native ScrollFrame, one Button per row (Build). See the CONTROLLER note there.
+-- The rows live in Lib's controller-safe list (VUI.CreateScrollList; see the CONTROLLER note in Build).
 local function ShowRows(keepScroll)
-    local content, frames = state.content, state.rowFrames
     local sorted = SortedRows()
-    local w = state.scroll:GetWidth()
-    content:SetWidth((w and w > 0) and w or 1)
-    content:SetHeight(math.max(1, #sorted * ROW_H))
-    for i, r in ipairs(sorted) do
-        r.index = i
-        local row = frames[i]
-        if not row then
-            row = CreateFrame("Button", nil, content)
-            row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(i - 1) * ROW_H)
-            row:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -(i - 1) * ROW_H)
-            frames[i] = row
-            -- Controller (owner 2026-12-11: from the rows, Filter and Upgrades were nearly unreachable): right on a
-            -- row goes to Filter, Blizzard's jump override (Utility.lua:414-420; nothing of ours sits right of a
-            -- row). Out of combat only, as Blizzard requires; a hidden Filter is skipped and the D-pad moves as before
-            -- (SmartNavigation.lua:1519-1527).
-            local jump, dirs = _G.SmartNavigation_AddJumpNavigationOverride, _G.SMART_NAV_INPUT_DIRECTION
-            if jump and dirs and dirs.RIGHT and state.filterBtn and not InCombatLockdown() then
-                pcall(jump, row, dirs.RIGHT, state.filterBtn)
-            end
-        end
-        state.fillRow(row, r)
-        row:Show()
-    end
-    for i = #sorted + 1, #frames do frames[i].data = nil; frames[i]:Hide() end
-    if not keepScroll then state.scroll:SetVerticalScroll(0) end
+    for i, r in ipairs(sorted) do r.index = i end
+    state.rowList:SetData(sorted, keepScroll)
     local key = state.sort or "gain"
     local up = (ASCENDING[key] and true or false) ~= (state.reverse and true or false)
     for _, h in ipairs(state.headers) do
@@ -869,28 +845,29 @@ local function Build()
     sub:SetPoint("BOTTOMLEFT", list, "BOTTOMLEFT", 8, 6)
     state.sub = sub
 
-    -- ⚠ CONTROLLER (audit 2026-12-11 A2, owner-measured with /vui padtrace): a native ScrollFrame, NOT a ScrollBox.
-    -- When the D-pad moves into a scrolled list, Blizzard's controller code scrolls it itself (HandleScroll,
-    -- SmartNavigation.lua:1087-1171). For a ScrollBox that means running the ScrollBox's Lua methods on state our code
-    -- wrote, which made the controller's path insecure, and its next step refused ("Interface action failed because of
-    -- an AddOn", SelectButton's EnsureIsSecure, :652 from Navigate :1575; two refusals recorded 2026-12-11 22:21).
-    -- A ScrollFrame is scrolled with the client's own methods (:1100-1109). Same Blizzard scroll bar, joined the way
-    -- Blizzard joins it to a ScrollFrame (ScrollUtil.InitScrollFrameWithScrollBar, ScrollUtil.lua:215-271, which also
-    -- gives the mouse wheel). At most U.MAX_ROWS rows, made as needed and reused (ShowRows).
-    local scroll = CreateFrame("ScrollFrame", nil, list)
+    -- ⚠ CONTROLLER (audit 2026-12-11 A2, owner-measured with /vui padtrace): a native ScrollFrame, NOT a ScrollBox
+    -- (landmine 216): Lib VUI.CreateScrollList. A ScrollBox of ours made the controller's next step refuse
+    -- ("Interface action failed because of an AddOn", SelectButton :652 from Navigate :1575, after HandleScroll).
+    -- At most U.MAX_ROWS rows.
+    local bar = CreateFrame("EventFrame", nil, list, "MinimalScrollBar")
+    local rowList = VUI.CreateScrollList(list, bar, { extent = ROW_H, init = InitRow,
+        -- Controller (owner 2026-12-11: from the rows, Filter and Upgrades were nearly unreachable): right on a row
+        -- goes to Filter, Blizzard's jump override (Utility.lua:414-420; nothing of ours sits right of a row). Out of
+        -- combat only, as Blizzard requires; a hidden Filter is skipped and the D-pad moves as before
+        -- (SmartNavigation.lua:1519-1527).
+        onNewRow = function(row)
+            local jump, dirs = _G.SmartNavigation_AddJumpNavigationOverride, _G.SMART_NAV_INPUT_DIRECTION
+            if jump and dirs and dirs.RIGHT and state.filterBtn and not InCombatLockdown() then
+                pcall(jump, row, dirs.RIGHT, state.filterBtn)
+            end
+        end })
+    local scroll = rowList.scroll
     scroll:SetPoint("TOPLEFT", itemList.ScrollBox, "TOPLEFT", 0, 0)
     scroll:SetPoint("RIGHT", itemList.ScrollBox, "RIGHT", 0, 0)
     scroll:SetPoint("BOTTOM", list, "BOTTOM", 0, 22)   -- room for the line above, under the rows
-    local content = CreateFrame("Frame", nil, scroll)
-    content:SetSize(1, 1)
-    scroll:SetScrollChild(content)
-    scroll:SetScript("OnSizeChanged", function(_, w) if w and w > 0 then content:SetWidth(w) end end)
-    local bar = CreateFrame("EventFrame", nil, list, "MinimalScrollBar")
     bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 9, 0)
     bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 9, 4)
-    ScrollUtil.InitScrollFrameWithScrollBar(scroll, bar)
-    if scroll.SetPanExtent then scroll:SetPanExtent(ROW_H) end   -- one row per wheel notch, as the ScrollBox did
-    state.scroll, state.content, state.rowFrames, state.fillRow = scroll, content, {}, InitRow
+    state.scroll, state.rowList, state.rowFrames = scroll, rowList, rowList.rows
     U._InitRow = InitRow   -- headless suite seam
 
     -- As Blizzard's "No items found" (ResultsText, Blizzard_AuctionHouseItemList.xml:92-104).
