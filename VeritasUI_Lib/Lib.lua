@@ -2324,6 +2324,11 @@ SlashCmdList["VERITASUI"] = function(msg)
         VUI.ProbeGamepadNav()
     elseif cmd == "padtrace" then
         VUI.PadTrace()
+    elseif cmd == "padfooter" then
+        -- Test (this session): the controller's pick lists also show Blizzard's Select / Back prompt bar.
+        VUI.padFooterTest = not VUI.padFooterTest
+        VUI.Print("VeritasUI", "Pick-list prompt bar test " .. (VUI.padFooterTest and "on" or "off")
+            .. " (until /reload).")
     elseif cmd == "probe search" and VUI.ProbeSearchTaint then
         VUI.ProbeSearchTaint()
     elseif cmd == "copy" or cmd:match("^copy%s") then
