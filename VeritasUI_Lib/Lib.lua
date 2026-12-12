@@ -2348,7 +2348,7 @@ function VUI.PadTrace()
         local function Scan(tbl, label)
             if type(tbl) ~= "table" or not _G.issecurevariable then return end
             for k in pairs(tbl) do
-                if (type(k) == "string" or type(k) == "number") and #tainted < 24 then
+                if (type(k) == "string" or type(k) == "number") and #tainted < 80 then
                     local ok, secure, who = pcall(_G.issecurevariable, tbl, k)
                     if ok and secure == false then tainted[#tainted + 1] = label .. "." .. k .. "=" .. tostring(who) end
                 end
@@ -2362,6 +2362,55 @@ function VUI.PadTrace()
             local ff = fcm.focusedFrame
             local okN, nm = pcall(function() return ff and ff.GetDebugName and ff:GetDebugName() end)
             tainted[#tainted + 1] = "focused=" .. tostring(okN and nm or ff)
+        end
+        -- Audit 2026-12-11 A18: which list the controller was scrolling, and which of its fields (and the Auction
+        -- House's list objects) an AddOn wrote. Reads only.
+        local function Name(f)
+            local okD, nm = pcall(function() return f and f.GetDebugName and f:GetDebugName() end)
+            return tostring(okD and nm or f)
+        end
+        local sn = _G.SmartNavigation
+        if type(sn) == "table" then
+            tainted[#tainted + 1] = "button=" .. Name(sn.currentButton)
+            local info = sn.activeInfo
+            Scan(info, "SN.activeInfo")
+            local groups = type(info) == "table" and info.buttonGroups
+            local main = type(groups) == "table" and groups.mainGroup
+            local focused = type(groups) == "table" and groups.focusedGroup
+            for gi, g in ipairs({ main or false, focused or false }) do
+                if type(g) == "table" and type(g.scrollFrames) == "table" then
+                    for i, sf in ipairs(g.scrollFrames) do
+                        local fr = type(sf) == "table" and sf.scrollFrame
+                        local label = "SF" .. gi .. "." .. i .. ":" .. Name(fr)
+                        tainted[#tainted + 1] = label
+                        Scan(sf, label .. "{info}")
+                        Scan(fr, label)
+                        local okV, view = pcall(function() return fr and fr.GetView and fr:GetView() end)
+                        if okV and type(view) == "table" then Scan(view, label .. ".view") end
+                    end
+                end
+            end
+        end
+        local ahf = _G.AuctionHouseFrame
+        if type(ahf) == "table" then
+            local lists = {
+                { ahf.BrowseResultsFrame and ahf.BrowseResultsFrame.ItemList, "AH.Browse.ItemList" },
+                { ahf.ItemBuyFrame and ahf.ItemBuyFrame.ItemList, "AH.ItemBuy.ItemList" },
+                { ahf.CategoriesList, "AH.CategoriesList" },
+                { ahf.SearchBar, "AH.SearchBar" },
+                { ahf.SearchBar and ahf.SearchBar.SearchBox, "AH.SearchBox" },
+            }
+            for _, e in ipairs(lists) do
+                local obj, label = e[1], e[2]
+                if type(obj) == "table" then
+                    Scan(obj, label)
+                    if type(obj.ScrollBox) == "table" then
+                        Scan(obj.ScrollBox, label .. ".ScrollBox")
+                        local okV, view = pcall(function() return obj.ScrollBox:GetView() end)
+                        if okV and type(view) == "table" then Scan(view, label .. ".view") end
+                    end
+                end
+            end
         end
         t[#t + 1] = { at = date("%H:%M:%S"), stack = _G.debugstack(2, 30, 0), tainted = tainted }
         VUI.Print("VeritasUI", format("Pad trace: refusal #%d recorded.", #t))
