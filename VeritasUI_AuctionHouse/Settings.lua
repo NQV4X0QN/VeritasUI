@@ -47,7 +47,7 @@ local function BuildNativeSettingsPanel()
             "Adds how many were listed at the last scan.")
 
         AddCheckbox("ttShowAge", true, "Show Price Age",
-            "Shows how many days old the price is, when it isn't from today.")
+            "Shows how many days old the price is, once it is a day old or more.")
 
         -- Not in WoW Forever: no crafting orders there (owner, 2026-11-06).
         if not VUI.IS_FOREVER then

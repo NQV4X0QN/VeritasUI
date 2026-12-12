@@ -418,7 +418,10 @@ local function TooltipLines()
                      or "Gear auctions still loading.",
                  "Usually under 30 seconds." }
     end
-    local rows = AH.Replicate and AH.Replicate.RowsTotal and AH.Replicate.RowsTotal() or 0
+    -- The full scan's count only while the full scan is the one running: a summary scan (Browse) reads no auction
+    -- rows, and RowsTotal keeps the last full scan's number until the next one starts (audit 2026-12-11 A9).
+    local R = AH.Replicate
+    local rows = (R and R.IsScanning and R.IsScanning() and R.RowsTotal and R.RowsTotal()) or 0
     return { "Reading Auctions",
              rows > 0 and format("%d%% of %s auctions read.", floor(p * 100), Thousands(rows))
                  or format("%d%% read.", floor(p * 100)),

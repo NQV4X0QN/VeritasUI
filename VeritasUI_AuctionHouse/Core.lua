@@ -1205,7 +1205,9 @@ SlashCmdList["VERITASUI_AH"] = function(msg)
             VUI.Print(AH.TAG, format("Bar slice margin: " .. COL.YELLOW .. "%s|r (default 9, max 9, 0 = off).",
                 (cur == nil) and "9 (default)" or tostring(cur)))
             VUI.Print(AH.TAG, format("Bar label: " .. COL.YELLOW .. "%s|r   font delta: " .. COL.YELLOW .. "%+d|r",
-                (AH.db.settings.barLabelPos == "above") and "above" or "in",
+                -- The bar's own reading (ScanProgress.lua LabelPos): unset is off (audit 2026-12-11 A13).
+                (AH.db.settings.barLabelPos == "above" or AH.db.settings.barLabelPos == "in")
+                    and AH.db.settings.barLabelPos or "off",
                 tonumber(AH.db.settings.barFontDelta) or -1))
             VUI.Print(AH.TAG, "  /ah bartune <0-9> | fill on|off | label off|in|above | height <6-24> | font <-3..0>")
             VUI.Print(AH.TAG, "  then /reload and /ah bardemo to look at it")

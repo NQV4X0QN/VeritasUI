@@ -471,8 +471,12 @@ local function ProcessAllRows()
     -- Gear listings for the Upgrades list (UI/Upgrades.lua, 2026-11-26): the cheapest auction of each piece of
     -- gear, by item and NAME -- a random suffix ("of the Bear") is in the name and carries different stats, which
     -- the price key (itemID:item level) folds together. Gear keys are the "i:<id>:<ilvl>" ones (MakeKey).
+    -- WoW Forever only: the Upgrades list is built only there (UI/Upgrades.lua Build), so Retail keeps no gear list
+    -- in its saved file (audit 2026-12-11 A11).
     local gear = {}
+    local keepGear = VUI.IS_FOREVER and true or false
     local function NoteGear(key, link, unit)
+        if not keepGear then return end
         local id = key:match("^i:(%d+):%d+$")
         if not id then return end
         local gk = id .. "|" .. (link:match("|h%[(.-)%]|h") or "")
@@ -848,8 +852,14 @@ local function ProcessAllRows()
             retryResolved, deferredTotal, retryPasses, #deferred))
     end
 
-    -- Kept for the Upgrades list; replaced whole by each completed scan.
-    if AH.db then AH.db.gearListings, AH.db.gearListingsAt = gear, time() end
+    -- Kept for the Upgrades list; replaced whole by each completed scan. Retail drops any list saved before A11.
+    if AH.db then
+        if keepGear then
+            AH.db.gearListings, AH.db.gearListingsAt = gear, time()
+        else
+            AH.db.gearListings, AH.db.gearListingsAt = nil, nil
+        end
+    end
 
     return kept, num
 end

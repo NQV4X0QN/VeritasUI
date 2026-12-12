@@ -222,6 +222,26 @@ local BLIZZARD_BROWSE_EVENTS = {
 
 local uiSuppressed     = false
 local hadFavoritesView = false
+local Fail   -- defined under Pagination; the search watch below calls it
+
+-- A search the player runs on the Buy tab while the summary scan runs (audit 2026-12-11 A8) goes out as the same kind
+-- of query as the scan's own (SearchBar -> AuctionHouseFrame:SendBrowseQuery -> SendBrowseQueryInternal ->
+-- C_AuctionHouse.SendBrowseQuery, Blizzard_AuctionHouseSearchBar.lua:206, Blizzard_AuctionHouseFrame.lua:783-823), and
+-- its answer replaces the scan's results: the scan would read the search as its own page, see a "complete" set and end
+-- with a handful of prices and the 15-minute wait. So a Blizzard search during the scan ends the scan as failed (no
+-- wait; Scan is ready again) and hands the browse results back to Blizzard's list, which shows the search. The scan's
+-- own queries call C_AuctionHouse directly and never pass through this method. Hooked once, after the frame exists,
+-- like the sell strip's hooks on the same frame (UI/SellStrip.lua).
+local searchWatched = false
+local function WatchPlayerSearch()
+    if searchWatched then return end
+    local frame = _G.AuctionHouseFrame
+    if not (frame and frame.SendBrowseQueryInternal and hooksecurefunc) then return end
+    searchWatched = true
+    hooksecurefunc(frame, "SendBrowseQueryInternal", function()
+        if scanning then Fail("a Buy tab search replaced the summary scan's results") end
+    end)
+end
 
 local function SuppressBlizzardBrowseUI()
     local frame  = _G.AuctionHouseFrame
@@ -430,7 +450,7 @@ local function Finish()
     dryRun = false
 end
 
-local function Fail(reason)
+function Fail(reason)
     scanning, progress = false, 0
     agg, dryRun = nil, false
     ClearQueue()
@@ -522,6 +542,7 @@ function AH.Browse.Start(opts)
     noKeyExamples = nil
     startedAt = GetTime()
 
+    WatchPlayerSearch()
     SuppressBlizzardBrowseUI()
 
     AH.Events.Fire("AH_SCAN_START", (opts and opts.fallback) == true)
@@ -566,10 +587,9 @@ ef:SetScript("OnEvent", function(_, event, ...)
     if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
         local ok, results = pcall(C_AuctionHouse.GetBrowseResults)
         if not ok or type(results) ~= "table" then return end
-        -- ⚠ The size test is the batch-boundary discriminator, not an optimisation.
-        -- This event also fires for the item-specific searches Blizzard's own UI runs
-        -- while the AH is open; those return small sets and must not be folded into a
-        -- full-scan aggregate as if they were the first page.
+        -- ⚠ The size test drops an over-size result set; it does NOT tell the scan's pages from a
+        -- search: the player's own Buy-tab search arrives on this same event and is usually small
+        -- (audit 2026-12-11 A8). That case is caught where the search is sent (WatchPlayerSearch).
         if #results <= BATCH_SIZE then
             AddPrices(results)
             NextStep()
