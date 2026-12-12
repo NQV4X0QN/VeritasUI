@@ -161,6 +161,7 @@ local ROW_H = 20
 local INSET_L, INSET_T, INSET_R, INSET_B = 3, 6, 3, 7
 local BOX_X, TEXT_GAP, RADIO_TEXT_X, RADIO_PAD = 4, 7, 14, 45
 local popout
+local pickList   -- VUI.OpenPickList's list (end of file); closed at combat start with the pop-out
 
 local function RadioColour(b)
     local col
@@ -393,6 +394,7 @@ combatStart:SetScript("OnEvent", function(_, event, kind, state)
     if event == "ADDON_RESTRICTION_STATE_CHANGED"
         and (kind ~= RESTRICTION.Combat or state ~= RESTRICTION_STATE.Activating) then return end
     if popout and popout:IsShown() and popout._vuiGamepad then popout:Close() end
+    if pickList and pickList:IsShown() then pickList:Close() end
 end)
 
 -- A left mouse-down on the cover is ours to handle, as Blizzard's dropdowns answer (DropdownButton.lua:
@@ -741,3 +743,116 @@ function VUI.SettingsSubOption(init, parentVariable, isOn)
     if isOn and init.AddModifyPredicate then init:AddModifyPredicate(isOn) end
     if parentVariable and init.AddEvaluateStateCVar then init:AddEvaluateStateCVar(parentVariable) end
 end
+
+-- ── A pick list for a controller (audit 2026-12-11 A15, owner-measured taint log): Blizzard's Menu opened from our
+-- code carries our taint into the controller's code when it closes (Menu.lua:2551 -> FrameControlsManager -> a
+-- blocked SetPreferredGamepadInteractTarget, the "blocked because of an AddOn" warning). This is the same list as the
+-- Options pop-out above -- its rows, its look, registered with the controller the same way -- for any dropdown of
+-- ours. items: { title = "..." } | { spacer = true } | { label, checkbox = bool, picked = fn(), pick = fn() }.
+-- A radio pick closes the list, a checkbox pick keeps it open, as Blizzard's menus do. Used only with the Gamepad
+-- UI on; the mouse keeps Blizzard's menu.
+local function PickListClick(b)
+    local it = b.item
+    if not it then return end
+    it.pick()
+    if it.checkbox then
+        PlaySound(it.picked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+        pickList:Fill()
+    else
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+        pickList:Close()
+    end
+end
+
+local function BuildPickList()
+    local f = CreateFrame("Frame", nil, UIParent)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetToplevel(true)
+    f:EnableMouse(true)
+    f:SetClampedToScreen(true)
+    f:Hide()
+    local bg = f:CreateTexture(nil, "BACKGROUND")
+    bg:SetAtlas("common-dropdown-c-bg")
+    bg:SetPoint("TOPLEFT", -17, 12)
+    bg:SetPoint("BOTTOMRIGHT", 17, -22)
+    f.rows, f.titles = {}, {}
+
+    function f:Fill()
+        local items = self.items or {}
+        local need, y, nRow, nTitle = 0, INSET_T, 0, 0
+        local placed = {}
+        for _, it in ipairs(items) do
+            if it.spacer then
+                y = y + ROW_H / 2
+            elseif it.title then
+                nTitle = nTitle + 1
+                local fs = self.titles[nTitle] or self:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+                self.titles[nTitle] = fs
+                fs:ClearAllPoints()
+                fs:SetPoint("TOPLEFT", INSET_L + BOX_X, -y - 4)
+                fs:SetText(it.title)
+                fs:Show()
+                need = math.max(need, BOX_X + (fs:GetStringWidth() or 0))
+                y = y + ROW_H
+            else
+                nRow = nRow + 1
+                local b = self.rows[nRow]
+                if not b then
+                    b = NewRow(self)
+                    b:SetScript("OnClick", PickListClick)
+                    self.rows[nRow] = b
+                end
+                b.item = it
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", INSET_L, -y)
+                local opt = { label = it.label, controlType = it.checkbox and CHECKBOX or 0 }
+                need = math.max(need, SetupRow(b, opt, it.picked() and true or false))
+                placed[#placed + 1] = b
+                y = y + ROW_H
+            end
+        end
+        for i = nRow + 1, #self.rows do self.rows[i]:Hide(); self.rows[i].item = nil end
+        for i = nTitle + 1, #self.titles do self.titles[i]:Hide() end
+        local interior = math.max(math.ceil(need), (self.anchor and self.anchor:GetWidth() or 0) - INSET_L - INSET_R)
+        for _, b in ipairs(placed) do b:SetWidth(interior) end
+        self:SetSize(interior + INSET_L + INSET_R, y + INSET_B)
+    end
+
+    function f:Close()
+        self:Hide()
+        GameTooltip:Hide()
+        local onClose = self.onClose
+        self.items, self.anchor, self.onClose = nil, nil, nil
+        if self._vuiGamepad then
+            self._vuiGamepad = nil
+            GamepadPopup("HandlePopupHide", self)
+        end
+        PlaySound(_G.MenuVariants.GetDropdownCloseSoundKit())
+        if onClose then onClose() end
+    end
+    f.SmartNavigationCloseHandler = function() f:Close(); return true end
+    f:SetScript("OnUpdate", function(self)
+        local a = self.anchor
+        if not (a and a:IsVisible()) then self:Close() end
+    end)
+    return f
+end
+
+function VUI.OpenPickList(anchor, items, onClose)
+    if InCombatLockdown() then return false end   -- the controller code refuses pop-ups in combat (see above)
+    pickList = pickList or BuildPickList()
+    if pickList:IsShown() then
+        local same = pickList.anchor == anchor
+        pickList:Close()
+        if same then return true end
+    end
+    pickList.items, pickList.anchor, pickList.onClose = items, anchor, onClose
+    pickList:ClearAllPoints()
+    pickList:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
+    pickList:Fill()
+    pickList:Show()
+    if GamepadUIOn() and GamepadPopup("HandlePopupShown", pickList) then pickList._vuiGamepad = true end
+    PlaySound(_G.MenuVariants.GetDropdownOpenSoundKit())
+    return true
+end
+function VUI.ClosePickList() if pickList and pickList:IsShown() then pickList:Close() end end

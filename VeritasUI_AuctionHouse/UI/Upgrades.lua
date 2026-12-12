@@ -460,6 +460,14 @@ local function ShowRows(keepScroll)
             row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -(i - 1) * ROW_H)
             row:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -(i - 1) * ROW_H)
             frames[i] = row
+            -- Controller (owner 2026-12-11: from the rows, Filter and Upgrades were nearly unreachable): right on a
+            -- row goes to Filter, Blizzard's jump override (Utility.lua:414-420; nothing of ours sits right of a
+            -- row). Out of combat only, as Blizzard requires; a hidden Filter is skipped and the D-pad moves as before
+            -- (SmartNavigation.lua:1519-1527).
+            local jump, dirs = _G.SmartNavigation_AddJumpNavigationOverride, _G.SMART_NAV_INPUT_DIRECTION
+            if jump and dirs and dirs.RIGHT and state.filterBtn and not InCombatLockdown() then
+                pcall(jump, row, dirs.RIGHT, state.filterBtn)
+            end
         end
         state.fillRow(row, r)
         row:Show()
@@ -780,23 +788,43 @@ local function Build()
             Changed()
         end)
         local function PriceText(c) return c == 0 and "Any" or Money(c) end
-        dd:SetupMenu(function(_, root)
-            root:CreateTitle("Maximum Price")
+        -- The menu's contents, once, for both ways of showing it (below).
+        local function FilterItems()
+            local items = { { title = "Maximum Price" } }
             for _, c in ipairs(U.PRICE_STEPS) do
-                root:CreateRadio(PriceText(c), function() return U.Filter().maxPrice == c end,
-                    function() U.Filter().maxPrice = c; Changed() end)
+                items[#items + 1] = { label = PriceText(c), picked = function() return U.Filter().maxPrice == c end,
+                    pick = function() U.Filter().maxPrice = c; Changed() end }
             end
-            root:QueueSpacer()
-            root:CreateTitle("Minimum Gain")
+            items[#items + 1] = { spacer = true }
+            items[#items + 1] = { title = "Minimum Gain" }
             for _, g in ipairs(U.GAIN_STEPS) do
-                root:CreateRadio(g == 0 and "Any" or format("%d%%", floor(g * 100 + 0.5)),
-                    function() return U.Filter().minGain == g end,
-                    function() U.Filter().minGain = g; Changed() end)
+                items[#items + 1] = { label = g == 0 and "Any" or format("%d%%", floor(g * 100 + 0.5)),
+                    picked = function() return U.Filter().minGain == g end,
+                    pick = function() U.Filter().minGain = g; Changed() end }
             end
-            root:QueueSpacer()
-            root:CreateCheckbox("Best Armor Type Only", function() return U.Filter().bestArmor end,
-                function() local f = U.Filter(); f.bestArmor = not f.bestArmor; Changed() end)
+            items[#items + 1] = { spacer = true }
+            items[#items + 1] = { label = "Best Armor Type Only", checkbox = true,
+                picked = function() return U.Filter().bestArmor end,
+                pick = function() local f = U.Filter(); f.bestArmor = not f.bestArmor; Changed() end }
+            return items
+        end
+        U._FilterItems = FilterItems   -- headless suite seam
+        dd:SetupMenu(function(_, root)
+            for _, it in ipairs(FilterItems()) do
+                if it.title then root:CreateTitle(it.title)
+                elseif it.spacer then root:QueueSpacer()
+                elseif it.checkbox then root:CreateCheckbox(it.label, it.picked, it.pick)
+                else root:CreateRadio(it.label, it.picked, it.pick) end
+            end
         end)
+        -- Controller (audit 2026-12-11 A15): Blizzard's Menu opened from our code tainted the controller's code when
+        -- it closed (taint log: Menu.lua:2551 -> SetPreferredGamepadInteractTarget blocked, the warning that stays
+        -- until /reload). With the Gamepad UI on, A opens the same choices in the suite's own list, registered with
+        -- the controller as Blizzard's pop-ups are (VUI.OpenPickList). The controller asks the button first
+        -- (OnSmartNavClick, SmartNavigation.lua:1646-1652), so Blizzard's menu never opens for it. Mouse unchanged.
+        if VUI.GamepadUIOn and VUI.GamepadUIOn() and VUI.OpenPickList then
+            dd.OnSmartNavClick = function() VUI.OpenPickList(dd, FilterItems()); return true end
+        end
         clear:SetShown(not U.FilterIsDefault())
         dd:Hide()
         state.filterBtn = dd
@@ -1086,4 +1114,26 @@ function U.Probe()
     for i = 1, math.min(6, #list) do parts[#parts + 1] = format("%s x%d", list[i][1], list[i][2]) end
     P(format("  kept as unusable %d; their red line now: %s%s", total, table.concat(parts, "; "),
         pending > 0 and format("; still being filled in %d", pending) or ""))
+    -- Owner 2026-12-11: a Gun listed for a character who can't use guns (the game's tooltip shows "Gun" in red).
+    -- What the tooltip data the list reads says for the first listed ranged weapons: each line and its colours.
+    local function C(c)
+        local sec = _G.issecretvalue
+        if type(c) ~= "table" or type(c.r) ~= "number" or (sec and sec(c.r)) then return "-" end
+        return format("%.2f,%.2f,%.2f", c.r, c.g or 0, c.b or 0)
+    end
+    local shown = 0
+    for _, r in ipairs(rows) do
+        if r.slot == INVSLOT_RANGED_SLOT and shown < 2 then
+            shown = shown + 1
+            local fct = facts[r.link]
+            P(format("  ranged row %s: kept red=%s at %s", r.link, tostring(fct and fct.red),
+                tostring(fct and fct.redLevel)))
+            local ok, data = pcall(_G.C_TooltipInfo.GetHyperlink, r.link)
+            for i, line in ipairs(ok and type(data) == "table" and data.lines or {}) do
+                if i > 6 then break end
+                P(format("    %d: %s [%s] | %s [%s]", i, tostring(line.leftText), C(line.leftColor),
+                    tostring(line.rightText), C(line.rightColor)))
+            end
+        end
+    end
 end
