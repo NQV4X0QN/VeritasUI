@@ -236,7 +236,8 @@ end
 ----------------------------------------------------------------
 --  Against what you wear (the Auction House upgrades list, 2026-11-26)
 --  The same placement rules as Auto Equip (QualityOfLife AutoEquip.lua): armor and jewelry by slot, two rings
---  against the lower-scoring one, weapons only against a worn weapon of the same kind, trinkets/shirt/tabard/bags
+--  against the lower-scoring one, weapons only against a worn weapon of the same kind in a hand it can go in
+--  (HAND_KINDS below; with two one-handers worn, the hand where it gains most), trinkets/shirt/tabard/bags
 --  left out, never a lighter armor type than the one worn. Whether the character can USE the item (level, armor
 --  or weapon skill) is the caller's to check.
 --  GS.AgainstWorn(link, weights, stats) -> slot, newScore, wornScore (wornScore nil = empty slot), or nil + reason.
@@ -256,6 +257,27 @@ local WEAPON_LOCS = {
 }
 local HANDS = { [16] = "mh", [17] = "oh", [18] = "ranged" }
 GS.ARMOR_SLOTS, GS.WEAPON_LOCS = ARMOR_SLOTS, WEAPON_LOCS
+
+-- What a weapon is in each hand it can go in (audit 2026-12-11 L1/L2). Two items of the same kind in a hand are
+-- compared; nothing else is, so a two-hander never meets a one-hander (a weapon and off-hand pair is never broken
+-- up, Auto Equip's rule) and a shield never meets a weapon. A one-hander is the same kind as a main-hand-only weapon
+-- in the main hand and as an off-hand-only weapon in the off hand; bows, guns and crossbows are one kind, as in
+-- Blizzard's own upgrade check (forever Blizzard_NewPlayerExperience/Blizzard_TutorialServices.lua:282-291), wands
+-- (weapon subclass 19) apart.
+local HAND_KINDS = {
+    [16] = { INVTYPE_WEAPON = "1h", INVTYPE_WEAPONMAINHAND = "1h", INVTYPE_2HWEAPON = "2h" },
+    [17] = { INVTYPE_WEAPON = "1h", INVTYPE_WEAPONOFFHAND = "1h", INVTYPE_SHIELD = "shield",
+             INVTYPE_HOLDABLE = "holdable" },
+    [18] = { INVTYPE_RANGED = "ranged", INVTYPE_RANGEDRIGHT = "ranged", INVTYPE_THROWN = "thrown",
+             INVTYPE_RELIC = "relic" },
+}
+local WAND_SUBCLASS = 19
+local function HandKind(slot, equipLoc, classID, subclassID)
+    local kind = HAND_KINDS[slot][equipLoc]
+    if kind == "ranged" and classID == 2 and subclassID == WAND_SUBCLASS then return "wand" end
+    return kind
+end
+GS.HandKind = HandKind
 
 local function Instant(link)
     local ok, _, _, _, equipLoc, _, classID, subclassID = pcall(C_Item.GetItemInfoInstant, link)
@@ -293,18 +315,39 @@ function GS.AgainstWorn(link, weights, stats, statsOf)
         end
         return GS.ScoreLink(l, hand, weights)
     end
-    local equipLoc = Instant(link)
+    local equipLoc, cClass, cSub = Instant(link)
     if WEAPON_LOCS[equipLoc] then
+        -- Every hand the weapon can go in that holds the same kind (HAND_KINDS); with two one-handers worn that is
+        -- both hands, and the hand where it gains most (as the callers show it: percent of the worn score) wins
+        -- (audit L1: only the main hand was ever compared).
+        local best, bestGain, unscored, sawTool, sawUnreadable
         for s = 16, 18 do
-            local worn = WornLink(s)
-            if worn and Instant(worn) == equipLoc then
-                local _, wClass, wSub = Instant(worn)
-                if wClass == 2 and (wSub == 14 or wSub == 20) then return nil, "a tool in that hand" end
-                local wornScore = Worn(worn, HANDS[s])
-                if wornScore == nil then return nil, "worn gear unreadable" end
-                return s, Mine(HANDS[s]), wornScore
+            local kind = HandKind(s, equipLoc, cClass, cSub)
+            local worn = kind and WornLink(s)
+            if worn then
+                local wLoc, wClass, wSub = Instant(worn)
+                if HandKind(s, wLoc, wClass, wSub) == kind then
+                    if wClass == 2 and (wSub == 14 or wSub == 20) then
+                        sawTool = true
+                    else
+                        local wornScore = Worn(worn, HANDS[s])
+                        local mine = Mine(HANDS[s])
+                        if wornScore == nil then
+                            sawUnreadable = true
+                        elseif mine == nil then
+                            unscored = unscored or { s, nil, wornScore }   -- the new item unreadable, as before
+                        else
+                            local gain = wornScore > 0 and (mine / wornScore - 1) or (mine - wornScore)
+                            if not best or gain > bestGain then best, bestGain = { s, mine, wornScore }, gain end
+                        end
+                    end
+                end
             end
         end
+        best = best or unscored
+        if best then return best[1], best[2], best[3] end
+        if sawUnreadable then return nil, "worn gear unreadable" end
+        if sawTool then return nil, "a tool in that hand" end
         return nil, "no worn weapon of the same kind"
     end
     local slots = ARMOR_SLOTS[equipLoc]
