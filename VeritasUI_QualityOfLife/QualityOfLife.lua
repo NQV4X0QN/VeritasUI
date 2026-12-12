@@ -4984,11 +4984,12 @@ local function InitializeOptions()
                 if db.autoEquip and VUI.QoL_AutoEquipRun then VUI.QoL_AutoEquipRun() end
                 if VUI.QoL_UpgradeMarksRefresh then VUI.QoL_UpgradeMarksRefresh() end
             end)
+            -- Not greyed by Auto Equip (audit 2026-12-11 Q6): Upgrade Arrows, Gain in Tooltips and the Auction
+            -- House's Upgrades all score by it too, and they are on while Auto Equip is off (its default).
             VUI.AddCoverDropdown(layout, { category = category, setting = profSetting, name = "Playstyle",
-                sub = true,
-                tooltip = "How you play this character. Auto Equip scores each piece by what its stats are worth "
-                    .. "to this playstyle at your level. Each character keeps its own.",
-                isEnabled = function() return db.autoEquip end,
+                tooltip = "How you play this character. Auto Equip, Upgrade Arrows, Gain in Tooltips and the Auction "
+                    .. "House's Upgrades score each piece by what its stats are worth to this playstyle at your level. "
+                    .. "Each character keeps its own.",
                 getOptions = function()
                     local c = Settings.CreateControlTextContainer()
                     for i, p in ipairs(gearProfiles) do c:Add(i == 1 and "" or p.id, p.name) end
@@ -5035,7 +5036,8 @@ local function InitializeOptions()
         category,
         ADDON_NAME .. "_repairFunding",
         "repairFunding",
-        -- ⚠ The ONLY per-character Settings control in this module. Every other setting here
+        -- ⚠ One of the two per-character Settings controls in this module (Playstyle, gearProfile, is the other;
+        -- audit 2026-12-11 Q15). Every other setting here
         -- goes through AddCheckbox, which correctly targets the ACCOUNT table -- so unlike
         -- Interface there is no mixed loop, just this one registration that must not use `db`.
         cdb,
@@ -5112,9 +5114,9 @@ local function InitializeOptions()
     -- WoW Forever: the bar clicks of Journeys Shortcuts work there (owner uses them), but there is no Journeys
     -- window, so the same option is offered as Bar Shortcuts (audit 2026-11-09 Q5, owner). Retail's row is below.
     if VUI.IS_FOREVER then
+        -- No honor bar shortcut in WoW Forever: it has no PvP window to open (audit 2026-12-11 Q10, Journeys.lua).
         AddCheckbox("journeysShortcuts", "Bar Shortcuts",
-            "Click the experience bar to open Character Info, the reputation bar to open that faction's page, "
-            .. "or the honor bar to open the PvP window.")
+            "Click the experience bar to open Character Info, or the reputation bar to open that faction's page.")
     end
 
     -- WoW Forever only: Retail characters learn their class spells without a trainer. Under Progress (it is

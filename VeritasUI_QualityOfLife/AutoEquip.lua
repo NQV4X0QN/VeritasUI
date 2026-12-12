@@ -212,6 +212,9 @@ local function DecideInner(bag, slot, info, W, probe)
     if not readable then return nil, "tooltip not readable yet" end
     if red and #red > 0 then return nil, "can't use: " .. table.concat(red, "; ") end
     local okB, bindType = pcall(function() return select(14, C_Item.GetItemInfo(link)) end)
+    -- Unknown bind type on an unbound piece: not loaded yet, so it could be bind-on-equip -- wait for the next bag
+    -- update rather than equip it (audit 2026-12-11 Q13; Automation.lua Auto Open does the same).
+    if not info.isBound and (not okB or bindType == nil) then return nil, "item data not loaded yet" end
     if okB and bindType == 2 and not info.isBound then
         if not probe then return nil, "binds when equipped" end
         probeStop = probeStop and (probeStop .. ", binds when equipped") or "binds when equipped"

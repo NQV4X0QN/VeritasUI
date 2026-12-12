@@ -939,11 +939,18 @@ local function Follow()
     -- :521-529). Then it follows the row directly again.
     local pulsing = button.Glow and button.Glow:IsShown()
     local rowAlpha = ind:GetEffectiveAlpha()
+    -- Back to full while a release fade may still be running: SetAlpha alone does not stop VUI.SmoothFade, the fade
+    -- would finish at its old target (landmine 211, audit 2026-12-11 Q15); the zero-length fade to 1 cancels it.
+    local function Full()
+        if button:GetAlpha() ~= 1 then button:SetAlpha(1) end
+        if VUI.SmoothFade then VUI.SmoothFade(button, 0, 1) end
+    end
     if pulsing then
         release = nil
-        if button:GetAlpha() ~= 1 then button:SetAlpha(1) end
+        Full()
     elseif release then
         if button:IsMouseOver() then
+            if release.fading then Full() end
             release.leftAt, release.fading = nil, nil
             if button:GetAlpha() ~= 1 then button:SetAlpha(1) end
         else

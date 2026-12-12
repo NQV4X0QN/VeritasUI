@@ -176,10 +176,15 @@ local failed = {}       -- [itemID] = true: tried, nothing happened; not again t
 local function Openable(bag, slot, itemID)
     if openable[itemID] ~= nil then return openable[itemID] end
     local tip = C_TooltipInfo and C_TooltipInfo.GetBagItem and C_TooltipInfo.GetBagItem(bag, slot)
+    local locked = false
     for _, line in ipairs(tip and tip.lines or {}) do
         if line.leftText == ITEM_OPENABLE then openable[itemID] = true; return true end
+        if _G.LOCKED and line.leftText == _G.LOCKED then locked = true end
     end
     if C_Item.IsItemDataCachedByID and not C_Item.IsItemDataCachedByID(itemID) then return false end
+    -- Not remembered as "not openable" (audit 2026-12-11 Q12): a locked lockbox opens once it is picked (same item),
+    -- and a tooltip still loading has not said yet (VUI.TooltipStillLoading).
+    if locked or (VUI.TooltipStillLoading and VUI.TooltipStillLoading(tip)) then return false end
     openable[itemID] = false
     return false
 end

@@ -601,9 +601,11 @@ local function AttachStatusBarOverlays()
     local info    = _G.StatusTrackingBarInfo
     if not (manager and manager.barContainers and info and info.BarsEnum) then return false end
 
-    local actions = {
-        [info.BarsEnum.Honor] = ToggleHonorUI,
-    }
+    -- The honor bar only where the PvP window exists: WoW Forever shows the bar but never loads Blizzard_PVPUI
+    -- (Blizzard_PVPUI.toc ExcludeLoadGameType camelot; TogglePVPUI is defined only in its Mainline bootstrap), so a
+    -- click there did nothing (audit 2026-12-11 Q10).
+    local actions = {}
+    if type(_G.TogglePVPUI) == "function" then actions[info.BarsEnum.Honor] = ToggleHonorUI end
 
     local found = false
     for _, container in ipairs(manager.barContainers) do
