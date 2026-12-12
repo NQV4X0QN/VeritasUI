@@ -2335,7 +2335,28 @@ function VUI.PadTrace()
     hooksecurefunc("DisplayInterfaceActionBlockedMessage", function()
         local t = _G.VeritasUI_LibDB.padTrace
         if type(t) ~= "table" or #t >= 10 then return end
-        t[#t + 1] = { at = date("%H:%M:%S"), stack = _G.debugstack(2, 30, 0) }
+        -- Which of the controller code's own fields hold a value written by an AddOn (issecurevariable: false + the
+        -- AddOn's name): the refusal means its path was already insecure, and the field it read says from where.
+        local tainted = {}
+        local function Scan(tbl, label)
+            if type(tbl) ~= "table" or not _G.issecurevariable then return end
+            for k in pairs(tbl) do
+                if (type(k) == "string" or type(k) == "number") and #tainted < 24 then
+                    local ok, secure, who = pcall(_G.issecurevariable, tbl, k)
+                    if ok and secure == false then tainted[#tainted + 1] = label .. "." .. k .. "=" .. tostring(who) end
+                end
+            end
+        end
+        local fcm = _G.GamepadMode and _G.GamepadMode.FrameControlsManager
+        Scan(_G.SmartNavigation, "SmartNavigation")
+        Scan(fcm, "FrameControlsManager")
+        if type(fcm) == "table" then
+            Scan(fcm.shownFrames, "FCM.shownFrames")
+            local ff = fcm.focusedFrame
+            local okN, nm = pcall(function() return ff and ff.GetDebugName and ff:GetDebugName() end)
+            tainted[#tainted + 1] = "focused=" .. tostring(okN and nm or ff)
+        end
+        t[#t + 1] = { at = date("%H:%M:%S"), stack = _G.debugstack(2, 30, 0), tainted = tainted }
         VUI.Print("VeritasUI", format("Pad trace: refusal #%d recorded.", #t))
     end)
     VUI.Print("VeritasUI", "Pad trace on: each \"Interface action failed\" is recorded until /reload.")
