@@ -4540,7 +4540,8 @@ end
 local SetupCharacterSheet
 ;(function()
     local SLOT_ALERT_INDEX = { [1] = 1, [3] = 2, [5] = 3, [6] = 4, [7] = 5, [8] = 6, [9] = 7,
-                               [10] = 8, [16] = 9, [17] = 10 }   -- slot ID -> INVENTORY_ALERT_STATUS_SLOTS
+                               [10] = 8, [16] = 9, [17] = 10, [18] = 11 }   -- slot ID -> INVENTORY_ALERT_STATUS_SLOTS
+    -- 18 -> 11 "Ranged" (Blizzard_DurabilityFrame/DurabilityFrame.lua:12, both trees; WoW Forever's ranged slot, Q9)
     local ENCHANT_LINE = Enum and Enum.TooltipDataLineType and Enum.TooltipDataLineType.ItemEnchantmentPermanent or 15
     -- Slots that take an enchant this season. NOT in Blizzard's UI source (it is game data): the
     -- owner's list from Wowhead's Havoc enchants guide, 2026-10-30 -- weapon, helm, shoulders,
@@ -4765,7 +4766,7 @@ local SetupCharacterSheet
     -- The slot buttons by their global names (PaperDollFrame.xml:820-914).
     local CHARACTER_SLOTS = { "Head", "Neck", "Shoulder", "Back", "Chest", "Shirt", "Tabard", "Wrist",
                               "Hands", "Waist", "Legs", "Feet", "Finger0", "Finger1", "Trinket0", "Trinket1",
-                              "MainHand", "SecondaryHand" }
+                              "MainHand", "SecondaryHand", "Ranged" }   -- Ranged: WoW Forever only (Q9)
 
     local function RepaintAllSlots()
         for _, name in ipairs(CHARACTER_SLOTS) do

@@ -182,7 +182,8 @@ local function AddDiminishing(stat)
 end
 
 local SLOTS = { "Head", "Neck", "Shoulder", "Back", "Chest", "Wrist", "Hands", "Waist", "Legs", "Feet",
-    "Finger0", "Finger1", "Trinket0", "Trinket1", "MainHand", "SecondaryHand" }
+    "Finger0", "Finger1", "Trinket0", "Trinket1", "MainHand", "SecondaryHand",
+    "Ranged" }   -- WoW Forever's ranged slot (Camelot/PaperDollFrame.xml:863-872); no such button in Retail (Q9)
 local lit = {}
 local litFor   -- the stat frame whose tooltip lit them
 
