@@ -1087,9 +1087,17 @@ function U.Probe()
         if type(c) ~= "table" or type(c.r) ~= "number" or (sec and sec(c.r)) then return "-" end
         return format("%.2f,%.2f,%.2f", c.r, c.g or 0, c.b or 0)
     end
-    local shown = 0
+    -- Guns first (owner 2026-12-12: a gun listed again for a bow user), then other ranged rows; at most 3.
+    local ranged = {}
     for _, r in ipairs(rows) do
-        if r.slot == INVSLOT_RANGED_SLOT and shown < 2 then
+        if r.slot == INVSLOT_RANGED_SLOT then
+            local okI, _, _, _, _, _, _, sub = pcall(C_Item.GetItemInfoInstant, r.link)
+            table.insert(ranged, (okI and sub == 3) and 1 or #ranged + 1, r)
+        end
+    end
+    local shown = 0
+    for _, r in ipairs(ranged) do
+        if shown < 3 then
             shown = shown + 1
             local fct = facts[r.link]
             P(format("  ranged row %s: kept red=%s at %s", r.link, tostring(fct and fct.red),
