@@ -671,6 +671,17 @@ function Render()
             end
         end
         GameTooltip:Hide()
+        return
+    end
+    -- A controller shows the tooltip by moving focus (SmartNavigation calls OnEnter), not the cursor, so
+    -- IsMouseOver is false above. Refresh the strip button that owns the tooltip instead: loading a stack with
+    -- the controller then hides its tooltip off Create Auction exactly as the mouse load does (owner, 2026-12-11).
+    for i = 1, VISIBLE do
+        local b = state.buttons[i]
+        if GameTooltip:IsOwned(b) then
+            if b:IsShown() then ShowButtonTooltip(b) else GameTooltip:Hide() end
+            return
+        end
     end
 end
 
