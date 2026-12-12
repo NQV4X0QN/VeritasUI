@@ -348,6 +348,18 @@ function U.Buy(link)
     local id = type(link) == "string" and tonumber(link:match("|Hitem:(%d+)"))
     if not (bar and name and id) then return false end
     U.Hide()
+    -- ⛔ WITH THE GAMEPAD UI ON, ONLY THE NAME GOES INTO BLIZZARD'S SEARCH BOX (audit 2026-12-11 A18, owner-measured
+    -- 2026-12-12): you press Search and pick the row yourself. Blizzard's buy list builds its ScrollBox once, on its
+    -- first show (AuctionHouseItemListMixin:Init, isInitialized, Blizzard_AuctionHouseItemList.lua:136-207); opened
+    -- first by our SelectBrowseResult above it was built in our code, and the controller then refused to scroll it
+    -- (SmartNavigation HandleScroll -> SelectButton :652) for the rest of the session -- even when opened Blizzard's
+    -- way later. Opened Blizzard's way first it scrolled fine. The category clear and StartSearch write Blizzard's
+    -- list state too (CategoriesList.lua:148-165, SearchBar.lua:202-207), so they are left to Blizzard as well.
+    -- SetSearchText is the edit box's own SetText (SearchBar.lua:194-196).
+    if VUI.GamepadUIOn and VUI.GamepadUIOn() then
+        ClearPending()
+        return (pcall(bar.SetSearchText, bar, name))
+    end
     -- A category picked on the left (Weapons > One-Handed) narrows Blizzard's search to it, so boots would come
     -- back "No items found". Cleared first, the way Blizzard's own Favorites search does
     -- (Blizzard_AuctionHouseSearchBar.lua:210, SetSelectedCategory(nil)).
@@ -645,6 +657,11 @@ local function InitRow(row, r)
             if not self.data then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             pcall(GameTooltip.SetHyperlink, GameTooltip, self.data.link)
+            -- With the controller, Select only fills Blizzard's search box (U.Buy, A18); say so, as Junk Lists does.
+            if VUI.GamepadUIOn and VUI.GamepadUIOn() then
+                GameTooltip:AddLine((_G.ACTION_LABEL_SELECT or "Select") .. " to put it in the search box",
+                    LIGHTBLUE_FONT_COLOR:GetRGB())
+            end
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
