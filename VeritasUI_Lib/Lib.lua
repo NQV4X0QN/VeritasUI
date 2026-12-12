@@ -2295,6 +2295,8 @@ SlashCmdList["VERITASUI"] = function(msg)
         VUI.ProbeItemStats()
     elseif cmd == "hover" then
         VUI.ProbeHoverChain()
+    elseif cmd == "pad" and VUI.ProbeGamepadNav then
+        VUI.ProbeGamepadNav()
     elseif cmd == "probe search" and VUI.ProbeSearchTaint then
         VUI.ProbeSearchTaint()
     elseif cmd == "copy" or cmd:match("^copy%s") then

@@ -582,6 +582,61 @@ local function StartTracking()
     driver:SetScript("OnUpdate", Track)
 end
 
+-- ── PROBE: /vui pad (audit 2026-12-11 L3, diagnostic) ─────────────────────────
+-- What the controller code holds for the Options page on screen, 15 s after the command (time to open Options on the
+-- page): which section is focused, how many buttons it knows, and for every cover on screen whether it is among them
+-- and whether the controller would call it a valid target. Read-only: reads SmartNavigation's tables, writes nothing.
+local function Contains(list, x)
+    for _, v in ipairs(list or {}) do if v == x then return true end end
+    return false
+end
+local function DumpPadNav()
+    local sn = _G.SmartNavigation
+    print(("VeritasUI pad probe: Gamepad UI %s, SmartNavigation %s"):format(tostring(GamepadUIOn()),
+        sn and "present" or "absent"))
+    if not sn then return end
+    local info = sn.activeInfo
+    local frame = info and info.frame
+    local okN, fname = pcall(function() return frame and frame:GetName() end)
+    print(("  active panel %s, focused section %s"):format(tostring(okN and fname or frame),
+        tostring(info and info.focusedKey)))
+    local groups = info and info.buttonGroups
+    if not groups then print("  no button groups"); return end
+    local active = groups.focusedGroup or groups.mainGroup
+    local nScroll = 0
+    for _, si in ipairs(active and active.scrollFrames or {}) do nScroll = nScroll + #(si.buttons or {}) end
+    print(("  active section: %d buttons, %d scroll-list buttons; main group %d buttons; Container group %s"):format(
+        #(active and active.buttons or {}), nScroll, #(groups.mainGroup and groups.mainGroup.buttons or {}),
+        groups.subGroups and groups.subGroups.Container
+            and tostring(#(groups.subGroups.Container.buttons or {})) or "none"))
+    local cur = sn.currentButton
+    local okCN, curName = pcall(function() return cur and (cur:GetName() or cur:GetObjectType()) end)
+    print(("  current button %s"):format(tostring(okCN and curName or cur)))
+    local n = 0
+    for _, c in pairs(covers) do
+        if c:IsShown() then
+            n = n + 1
+            local inActive = Contains(active and active.buttons, c)
+            local inMain = Contains(groups.mainGroup and groups.mainGroup.buttons, c)
+            local cont = groups.subGroups and groups.subGroups.Container
+            local inCont = cont and Contains(cont.buttons, c)
+            local okV, valid = pcall(sn.IsButtonValid, sn, c)
+            local okP, parent = pcall(function() return c:GetParent() and c:GetParent():GetParent() end)
+            print(("  cover %q: in active %s, main %s, Container %s, valid %s, visible %s,"
+                .. " clipper's parent is Container %s"):format(
+                tostring(c.entry and c.entry.name), tostring(inActive), tostring(inMain), tostring(inCont),
+                tostring(okV and valid), tostring(c:IsVisible()),
+                tostring(okP and parent == (_G.SettingsPanel and _G.SettingsPanel.Container))))
+            if n >= 6 then break end
+        end
+    end
+    if n == 0 then print("  no cover on screen (open Options on a page with a dropdown before the 15 s are up)") end
+end
+function VUI.ProbeGamepadNav()
+    VUI.Print("VeritasUI", "Open Options on the Interface page now — sampling in 15s.")
+    C_Timer.After(15, DumpPadNav)
+end
+
 -- ── PROBE: /vui probe search ────────────────────────────────────────────────
 -- Lists every Options list row whose fields Options search reads (FindInitializersMatchingSearchText and its
 -- caller, Blizzard_SettingsPanel.lua:575-695) and are not secure, by issecurevariable, with who tainted them.
