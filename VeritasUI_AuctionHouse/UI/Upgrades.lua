@@ -60,17 +60,29 @@ local function IsRed(c)
         and c.r > 0.9 and c.g < 0.3 and c.b < 0.3
 end
 
--- A red line on the item's tooltip: a requirement you don't meet. nil when the tooltip can't be read.
+-- A red line on the item's tooltip: a requirement you don't meet. nil when the tooltip can't be read, including a
+-- tooltip the game is still filling in: it then reads "Retrieving item information" IN RED, which is not a
+-- requirement (audit 2026-12-11 A14: after a /reload the list lost most rows). The second value is the red line's text,
+-- for /ah upgrades.
+local PENDING = { [_G.RETRIEVING_ITEM_INFO or "Retrieving item information"] = true,
+                  [_G.RETRIEVING_DATA or "Retrieving data"] = true }
 local function CannotUse(link)
     local tt = _G.C_TooltipInfo
     if not (tt and tt.GetHyperlink) then return nil end
     local ok, data = pcall(tt.GetHyperlink, link)
     if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+    local secret = _G.issecretvalue
     for _, line in ipairs(data.lines) do
-        if IsRed(line.leftColor) or IsRed(line.rightColor) then return true end
+        local t = line.leftText
+        if type(t) == "string" and not (secret and secret(t)) and PENDING[t] then return nil, "pending" end
+    end
+    for _, line in ipairs(data.lines) do
+        if IsRed(line.leftColor) then return true, line.leftText end
+        if IsRed(line.rightColor) then return true, line.rightText end
     end
     return false
 end
+U.CannotUse = CannotUse
 
 ----------------------------------------------------------------
 --  Filters (owner, 2026-11-26): maximum price, minimum gain, best armor type only. Kept account-wide in
@@ -1025,4 +1037,25 @@ function U.Probe()
     local a = U.lastArmorRead
     P(format("  best armor type %s (1 cloth .. 4 plate); last type line read: type %s, red %s, on %s",
         tostring(info.bestArmor), tostring(a and a.t), tostring(a and a.red), tostring(a and a.link)))
+    -- Why the unusable ones are unusable: the red line, read again now, most common first.
+    local tally, pending, total = {}, 0, 0
+    for link, fct in pairs(facts) do
+        if fct.red == true then
+            total = total + 1
+            local bad, text = CannotUse(link)
+            if bad == nil and text == "pending" then pending = pending + 1
+            else
+                local k = (bad and type(text) == "string" and not (_G.issecretvalue and _G.issecretvalue(text)))
+                    and text or (bad == false and "(no red line now)" or "(unreadable)")
+                tally[k] = (tally[k] or 0) + 1
+            end
+        end
+    end
+    local list = {}
+    for k, v in pairs(tally) do list[#list + 1] = { k, v } end
+    table.sort(list, function(x, y) return x[2] > y[2] end)
+    local parts = {}
+    for i = 1, math.min(6, #list) do parts[#parts + 1] = format("%s x%d", list[i][1], list[i][2]) end
+    P(format("  kept as unusable %d; their red line now: %s%s", total, table.concat(parts, "; "),
+        pending > 0 and format("; still being filled in %d", pending) or ""))
 end
