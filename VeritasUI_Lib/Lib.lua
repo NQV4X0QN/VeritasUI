@@ -948,6 +948,7 @@ end
 
 function VUI.OpenManagedPanel(frame)
     if not frame then return end
+    frame._vuiCloseAfterCombat = nil   -- opened again: a close waiting for combat to end no longer applies
     if InCombatLockdown() then
         VUI.CombatQueue.Add(function() pcall(ShowUIPanel, frame) end)
     else
@@ -961,9 +962,36 @@ end
 -- insecure frames, so in combat they are simply hidden. The manager tidies the freed slot itself:
 -- every ShowUIPanel starts with RepairUIPanelState, which releases slots whose frame is no longer
 -- shown (:156-183, called at :195). A protected frame is never hidden this way.
+-- ⚠ EXCEPT with the Gamepad UI on (WoW Forever; audit 2026-12-11 L4, owner-measured: the controller arrow stayed
+-- on the closed window and no button worked until /reload). Blizzard's controller code takes a window shown with
+-- ShowUIPanel and lets it go only when Blizzard's own close says so (UIParentPanelManager.HideUIPanel /
+-- ForcePanelHide events, forever Blizzard_GamepadSharedUtility/FrameControlsManager.lua:192-215), and refuses to
+-- be told from addon code in combat (FrameHidden is SecureHelper-wrapped, :561; SecureHelper.lua:25-27). So in
+-- combat the window stays open and is closed Blizzard's way once combat ends; Blizzard's toggle-UI-focus button
+-- (FrameControlsManager.lua:629-706) gives the controller back to the game meanwhile, as for any open panel.
+local function GamepadUIOn()
+    local iu = _G.InputUtil
+    if not (iu and iu.IsGamepadUIEnabled) then return false end
+    local ok, on = pcall(iu.IsGamepadUIEnabled)
+    return ok and on and true or false
+end
+
 function VUI.CloseManagedPanel(frame)
     if not frame then return end
     if InCombatLockdown() then
+        if GamepadUIOn() then
+            if not frame._vuiCloseAfterCombat then
+                frame._vuiCloseAfterCombat = true
+                VUI.Print("VeritasUI", "This window closes when combat ends.")
+                VUI.CombatQueue.Add(function()
+                    if frame._vuiCloseAfterCombat then
+                        frame._vuiCloseAfterCombat = nil
+                        pcall(HideUIPanel, frame)
+                    end
+                end)
+            end
+            return
+        end
         if not (frame.IsProtected and frame:IsProtected()) then frame:Hide() end
     else
         pcall(HideUIPanel, frame)
