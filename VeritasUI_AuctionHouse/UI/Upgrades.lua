@@ -645,6 +645,28 @@ end
 -- Blizzard's code keeps running them as before (SetAlpha changes nothing it reads), and they come back at Hide.
 local STAND_IN = { "HeaderContainer", "ScrollBox", "ScrollBar", "ResultsText", "LoadingSpinner" }
 
+-- A faded frame is still there for the controller: it skips only frames marked ignored, never transparent ones
+-- (SmartNavigation.lua:1207-1215 IsButtonValid, Utility.lua:46-57), and Blizzard's faded rows sit exactly under ours,
+-- so the D-pad went to the invisible rows (owner 2026-12-11: our rows unreachable; audit A2/A3). So Blizzard's pieces
+-- are also marked ignored while ours is open, with Blizzard's own call, and cleared at Hide. Allowed out of combat
+-- only (Utility.lua:14-16); Blizzard's AH list sets no ignore marks of its own to lose.
+local padPending = {}   -- [frame] = ignore, held back by combat
+local function PadIgnore(f, ignore)
+    local mark, clear = _G.SmartNavigation_MarkFrameIgnored, _G.SmartNavigation_ClearIgnoreStatus
+    if not (mark and clear) then return end
+    if InCombatLockdown() then padPending[f] = ignore; return end
+    padPending[f] = nil
+    if ignore then pcall(mark, f) else pcall(clear, f) end
+end
+do
+    -- A list closed in combat must still hand Blizzard's rows back to the controller.
+    local regen = CreateFrame("Frame")
+    regen:RegisterEvent("PLAYER_REGEN_ENABLED")
+    regen:SetScript("OnEvent", function()
+        for f, ignore in pairs(padPending) do PadIgnore(f, ignore) end
+    end)
+end
+
 local function FadeBlizzard(itemList, fade)
     for _, key in ipairs(STAND_IN) do
         local f = itemList and itemList[key]
@@ -652,9 +674,11 @@ local function FadeBlizzard(itemList, fade)
             if fade then
                 if state.alpha[key] == nil then state.alpha[key] = f.GetAlpha and f:GetAlpha() or 1 end
                 f:SetAlpha(0)
+                PadIgnore(f, true)
             elseif state.alpha[key] ~= nil then
                 f:SetAlpha(state.alpha[key])
                 state.alpha[key] = nil
+                PadIgnore(f, false)
             end
         end
     end
