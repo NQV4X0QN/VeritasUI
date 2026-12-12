@@ -253,14 +253,18 @@ local function BuildWindow()
         local okA, any = pcall(IsAnyBagOpen)
         if okA and not any and OpenAllBags then
             win.openedBags = true
+            if VUI.PadStamp then VUI.PadStamp("bags open>") end
             pcall(OpenAllBags)
+            if VUI.PadStamp then VUI.PadStamp("bags open<") end
         end
     end)
     win:HookScript("OnHide", function()
         if not win.openedBags then return end
         win.openedBags = nil
+        if VUI.PadStamp then VUI.PadStamp("bags close>") end
         for i = (NUM_TOTAL_BAG_FRAMES or 5), 1, -1 do if CloseBag then pcall(CloseBag, i) end end
         if CloseBackpack then pcall(CloseBackpack) end
+        if VUI.PadStamp then VUI.PadStamp("bags close<") end
     end)
     if VUI.AddWindowSounds and SOUNDKIT then
         VUI.AddWindowSounds(win, SOUNDKIT.IG_CHARACTER_INFO_OPEN, SOUNDKIT.IG_CHARACTER_INFO_CLOSE)

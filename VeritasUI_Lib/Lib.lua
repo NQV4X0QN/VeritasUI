@@ -1064,7 +1064,9 @@ function VUI.OpenManagedPanel(frame)
         VUI.CombatQueue.Add(function() pcall(ShowUIPanel, frame) end)
     else
         frame._vuiCloseAfterCombat = nil
+        VUI.PadStamp("open> " .. tostring(frame.GetName and frame:GetName()))
         pcall(ShowUIPanel, frame)
+        VUI.PadStamp("open<")
     end
 end
 
@@ -1097,7 +1099,9 @@ function VUI.CloseManagedPanel(frame)
         end
         if not (frame.IsProtected and frame:IsProtected()) then frame:Hide() end
     else
+        VUI.PadStamp("close> " .. tostring(frame.GetName and frame:GetName()))
         pcall(HideUIPanel, frame)
+        VUI.PadStamp("close<")
     end
 end
 
@@ -1427,7 +1431,9 @@ function VUI._OpenFromSettings(opts)
             if o then C_Timer.After(0, function() OpenNow(o) end) end
         end)
     end
+    VUI.PadStamp("settings close>")
     pcall(panel.Close, panel, true)
+    VUI.PadStamp("settings close<")
     if panel:IsShown() then pendingOpen = nil end   -- Blizzard asked about unapplied changes
 end
 
@@ -2359,7 +2365,102 @@ function VUI.PadTrace()
         t[#t + 1] = { at = date("%H:%M:%S"), stack = _G.debugstack(2, 30, 0), tainted = tainted }
         VUI.Print("VeritasUI", format("Pad trace: refusal #%d recorded.", #t))
     end)
+    VUI.PadWatchStart()
     VUI.Print("VeritasUI", "Pad trace on: each \"Interface action failed\" is recorded until /reload.")
+end
+
+-- Pad watch (diagnostic, audit 2026-12-11 Q4, landmine 219), armed by /vui padtrace: WHEN the controller's state
+-- first reads as written by an AddOn, not only that it did. Every frame it reads, without writing anything of
+-- Blizzard's: the controller code's focus fields, the globals its focus path reads, every GamepadMode field, and
+-- whether the click script on each controller key's binding button was made by an AddOn (InputFunctionBinding.lua:
+-- 27-55 creates that script in whatever code is binding at the time). A change is logged with the time; our own
+-- window opens and closes stamp the log before and after (VUI.PadStamp), so a change inside one of our calls shows
+-- between its two stamps. Polling only: no hook and no callback of ours goes into Blizzard's tables. Saved as
+-- VeritasUI_LibDB.padWatch (last 60), written on /reload.
+local PAD_KEYS = { "GAMEPAD_TRIGGER_LEFT", "GAMEPAD_TRIGGER_RIGHT", "GAMEPAD_SHOULDER_LEFT", "GAMEPAD_SHOULDER_RIGHT",
+    "GAMEPAD_FACE_BOTTOM", "GAMEPAD_FACE_RIGHT", "GAMEPAD_FACE_LEFT", "GAMEPAD_FACE_TOP", "GAMEPAD_DPAD_TOP",
+    "GAMEPAD_DPAD_BOTTOM", "GAMEPAD_DPAD_LEFT", "GAMEPAD_DPAD_RIGHT", "GAMEPAD_MENU_LEFT", "GAMEPAD_MENU_RIGHT" }
+local PAD_GLOBALS = { "SmartNavigation", "GamepadMode", "InputUtil", "GetScaledCenter", "InGlue",
+    "RaidTargetingFreeSelection" }
+local PAD_FCM_KEYS = { "focusedFrame", "isUIFocused", "fallThroughCatcherActive", "shownFrames", "topSuspendedFrame",
+    "gamepadBindings" }
+local PAD_SHOWN = { "VeritasUI_JunkListsWindow", "ContainerFrameCombinedBags", "SettingsPanel", "SmartNavigation",
+    "GamepadHudMode" }
+local padWatchLog
+
+local function PadSnapshot()
+    local bad = {}
+    local isv, isval = _G.issecurevariable, _G.issecurevalue
+    local function Var(tbl, k, label)
+        if not isv then return end
+        local ok, secure, who = pcall(isv, tbl, k)
+        if ok and secure == false then bad[#bad + 1] = label .. "=" .. tostring(who) end
+    end
+    local gm = _G.GamepadMode
+    local fcm = type(gm) == "table" and gm.FrameControlsManager
+    if type(fcm) == "table" then
+        for _, k in ipairs(PAD_FCM_KEYS) do Var(fcm, k, "FCM." .. k) end
+    end
+    for _, g in ipairs(PAD_GLOBALS) do Var(_G, g, g) end
+    if type(gm) == "table" then
+        for k in pairs(gm) do if type(k) == "string" then Var(gm, k, "GamepadMode." .. k) end end
+    end
+    if isval then
+        for _, kg in ipairs(PAD_KEYS) do
+            local key = _G[kg]
+            local b = type(key) == "string" and _G["InputFunctionBindingButton_" .. key]
+            if type(b) == "table" and b.GetScript then
+                local okS, fn = pcall(b.GetScript, b, "OnClick")
+                if okS and fn then
+                    local okV, secure = pcall(isval, fn)
+                    if okV and secure == false then bad[#bad + 1] = "OnClick." .. key end
+                end
+            end
+        end
+    end
+    table.sort(bad)
+    local shown = {}
+    for _, n in ipairs(PAD_SHOWN) do
+        local f = _G[n]
+        if type(f) == "table" and f.IsShown then
+            local okI, s = pcall(f.IsShown, f)
+            if okI and s then shown[#shown + 1] = n end
+        end
+    end
+    local focus = "nil"
+    if type(fcm) == "table" and fcm.focusedFrame then
+        local ff = fcm.focusedFrame
+        local okN, nm = pcall(function() return ff.GetDebugName and ff:GetDebugName() end)
+        focus = tostring(okN and nm or ff)
+    end
+    return table.concat(bad, ", "), focus, table.concat(shown, " ")
+end
+
+local lastPadState
+local function PadLog(event)
+    if not padWatchLog then return end
+    local bad, focus, shown = PadSnapshot()
+    local state = bad .. "|" .. focus .. "|" .. shown
+    if not event and state == lastPadState then return end
+    lastPadState = state
+    if #padWatchLog >= 60 then return end
+    padWatchLog[#padWatchLog + 1] = { at = date("%H:%M:%S"), t = format("%.2f", GetTime()), event = event or "change",
+        tainted = bad, focused = focus, shown = shown }
+end
+
+-- Our own code marks the log at its window opens and closes; a no-op unless /vui padtrace armed the watch.
+function VUI.PadStamp(label)
+    if padWatchLog then PadLog(label) end
+end
+
+function VUI.PadWatchStart()
+    if padWatchLog then return end
+    if type(_G.VeritasUI_LibDB) ~= "table" then _G.VeritasUI_LibDB = {} end
+    padWatchLog = {}
+    _G.VeritasUI_LibDB.padWatch = padWatchLog
+    PadLog("armed")
+    local f = CreateFrame("Frame")
+    f:SetScript("OnUpdate", function() PadLog() end)
 end
 
 -- /vui stats (diagnostic, 2026-12-11): the stats the game reports for the item in the tooltip, and how Gear Score
