@@ -64,18 +64,12 @@ end
 -- tooltip the game is still filling in: it then reads "Retrieving item information" IN RED, which is not a
 -- requirement (audit 2026-12-11 A14: after a /reload the list lost most rows). The second value is the red line's text,
 -- for /ah upgrades.
-local PENDING = { [_G.RETRIEVING_ITEM_INFO or "Retrieving item information"] = true,
-                  [_G.RETRIEVING_DATA or "Retrieving data"] = true }
 local function CannotUse(link)
     local tt = _G.C_TooltipInfo
     if not (tt and tt.GetHyperlink) then return nil end
     local ok, data = pcall(tt.GetHyperlink, link)
     if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
-    local secret = _G.issecretvalue
-    for _, line in ipairs(data.lines) do
-        local t = line.leftText
-        if type(t) == "string" and not (secret and secret(t)) and PENDING[t] then return nil, "pending" end
-    end
+    if VUI.TooltipStillLoading and VUI.TooltipStillLoading(data) then return nil, "pending" end
     for _, line in ipairs(data.lines) do
         if IsRed(line.leftColor) then return true, line.leftText end
         if IsRed(line.rightColor) then return true, line.rightText end
@@ -1051,27 +1045,22 @@ do
     lv:RegisterEvent("PLAYER_LEVEL_UP")
     lv:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
     -- A skill learned at a trainer (audit 2026-12-11 A7): the event Blizzard's skill and character pages refresh on
-    -- (Camelot/SkillsFrame.lua:132, :169; Camelot/PaperDollFrame.lua:327). It also fires on every weapon skill-up in a
-    -- fight, so only a change in how many skills you have counts (C_SkillInfo.GetNumSkillLines, SkillsFrame.lua:153).
-    lv:RegisterEvent("SKILL_LINES_CHANGED")
-    local due, skillLines = false, nil
-    lv:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_LEVEL_UP" then U.ForgetArmor() end
-        if event == "SKILL_LINES_CHANGED" then
-            local si = _G.C_SkillInfo
-            local ok, n = false, nil
-            if si and si.GetNumSkillLines then ok, n = pcall(si.GetNumSkillLines) end
-            if ok and n == skillLines then return end
-            skillLines = ok and n or nil
-            U.ForgetSkills()
-        end
+    -- (Camelot/SkillsFrame.lua:132, :169; Camelot/PaperDollFrame.lua:327), counted only when a skill is added
+    -- (VUI.OnSkillLearned, Lib).
+    local due = false
+    local function Queue()
         if due or not (state.list and state.list:IsShown()) then return end
         due = true
         C_Timer.After(0.2, function()
             due = false
             if state.list and state.list:IsShown() and not loader.pending then U.Refresh(true) end
         end)
+    end
+    lv:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_LEVEL_UP" then U.ForgetArmor() end
+        Queue()
     end)
+    if VUI.OnSkillLearned then VUI.OnSkillLearned(function() U.ForgetSkills(); Queue() end) end
 end
 
 -- /ah upgrades (audit 2026-12-11, owner: the list emptied after a /reload): what the list is made of right now.

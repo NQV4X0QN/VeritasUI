@@ -81,6 +81,8 @@ local function RedLines(bag, slot)
     if not (tt and tt.GetBagItem) then return nil, false end
     local ok, data = pcall(tt.GetBagItem, bag, slot)
     if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return nil, false end
+    -- Still loading: its red "Retrieving item information" is no requirement (audit 2026-12-11 Q7; Lib).
+    if VUI.TooltipStillLoading and VUI.TooltipStillLoading(data) then return nil, false end
     local red = {}
     for _, line in ipairs(data.lines) do
         if IsRed(line.leftColor) then red[#red + 1] = tostring(line.leftText) end
@@ -375,6 +377,8 @@ f:SetScript("OnEvent", function(_, event)
         Run()
     end
 end)
+-- A skill learned at a trainer can make carried gear wearable (audit 2026-12-11 Q8; Lib VUI.OnSkillLearned).
+if VUI.OnSkillLearned then VUI.OnSkillLearned(function() C_Timer.After(1, Run) end) end
 
 -- ── Fishing puts on your fishing pole (WoW Forever, owner 2026-11-12; always on, not tied to Auto Equip) ──
 -- Pressing Fishing without a pole: the game refuses the cast and fires UNIT_SPELLCAST_FAILED for the player with

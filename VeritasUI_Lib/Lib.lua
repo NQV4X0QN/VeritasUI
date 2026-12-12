@@ -935,6 +935,40 @@ local function GamepadUIOn()
 end
 VUI.GamepadUIOn = GamepadUIOn
 
+-- Tooltip data the game is still filling in (C_TooltipInfo): it reads "Retrieving item information" IN RED
+-- (RETRIEVING_ITEM_INFO; Blizzard writes it red, forever ContainerFrame.lua:2087), not a requirement the player
+-- fails. Every "can't use" check that reads red lines asks this first (audit 2026-12-11 AH A14/A17, owner-confirmed:
+-- after a /reload the Upgrades list lost most rows and listed guns to a bow user; QoL Q7).
+local TOOLTIP_PENDING = { [_G.RETRIEVING_ITEM_INFO or "Retrieving item information"] = true,
+                          [_G.RETRIEVING_DATA or "Retrieving data"] = true }
+-- A skill learned (an armor or weapon skill bought at a trainer, mid-level in WoW Forever): fn() runs once per change.
+-- SKILL_LINES_CHANGED is the event Blizzard's Skills and Character pages refresh on (forever Camelot/SkillsFrame.lua:
+-- 132, :169; Camelot/PaperDollFrame.lua:327), but it also fires on every weapon skill-up in a fight, so only a change
+-- in HOW MANY skills you have counts (C_SkillInfo.GetNumSkillLines, SkillsFrame.lua:153). Without that API (Retail),
+-- every notice counts. Audit 2026-12-11 AH A7 (owner-confirmed pattern), QoL Q8.
+local skillLearned, skillLines = {}, nil
+local skillFrame = CreateFrame("Frame")
+skillFrame:RegisterEvent("SKILL_LINES_CHANGED")
+skillFrame:SetScript("OnEvent", function()
+    local si = _G.C_SkillInfo
+    local ok, n = false, nil
+    if si and si.GetNumSkillLines then ok, n = pcall(si.GetNumSkillLines) end
+    if ok and n == skillLines then return end
+    skillLines = ok and n or nil
+    for _, fn in ipairs(skillLearned) do pcall(fn) end
+end)
+function VUI.OnSkillLearned(fn) skillLearned[#skillLearned + 1] = fn end
+
+function VUI.TooltipStillLoading(data)
+    if type(data) ~= "table" or type(data.lines) ~= "table" then return false end
+    local secret = _G.issecretvalue
+    for _, line in ipairs(data.lines) do
+        local t = line.leftText
+        if type(t) == "string" and not (secret and secret(t)) and TOOLTIP_PENDING[t] then return true end
+    end
+    return false
+end
+
 function VUI.RegisterManagedPanel(frameName, opts)
     -- Frame doesn't need to exist yet — UIPanelWindows is a string-keyed
     -- lookup the manager consults at ShowUIPanel time. Registering at file

@@ -3,7 +3,8 @@
 -- weights that exist for Forever alone (VeritasUI_Lib GearScore.lua), as Auto Equip and the Auction House's Upgrades.
 -- Kept out of QualityOfLife.lua, whose main chunk is at Lua's 200-locals limit.
 --
--- One rule for all three places, the Auction House Upgrades list's (VeritasUI_AuctionHouse UI/Upgrades.lua U.Compute):
+-- One rule for all three places, the Auction House Upgrades list's (VeritasUI_AuctionHouse UI/Upgrades.lua U.Compute;
+-- the empty ranged slot included, audit 2026-12-11 Q2):
 -- GS.AgainstWorn picks the slot and the two scores -- armor and jewelry by slot, two rings against the lower one,
 -- weapons only against a worn weapon of the same kind, never a lighter armor type; trinkets, shirts, tabards, bags and
 -- profession tools left out. An upgrade beats what you wear by at least 1% (U.MARGIN, Auto Equip's SCORE_MARGIN), or
@@ -26,6 +27,7 @@
 --     Not on gear you are wearing.
 
 local VUI = _G.VeritasUI
+local RANGED_SLOT = 18   -- INVSLOT_RANGED (Lib GearScore RANGED_SLOT)
 if not VUI then return end
 
 local pcall, ipairs, pairs, type, format, floor = pcall, ipairs, pairs, type, string.format, math.floor
@@ -69,9 +71,11 @@ end
 local function IsRed(c)
     return type(c) == "table" and type(c.r) == "number" and not Secret(c.r) and c.r > 0.9 and c.g < 0.3 and c.b < 0.3
 end
--- true: a requirement is unmet; false: none; nil: the tooltip could not be read.
+-- true: a requirement is unmet; false: none; nil: the tooltip could not be read, or is still loading
+-- (VUI.TooltipStillLoading: its red "Retrieving item information" is no requirement; audit 2026-12-11 Q7).
 local function HasRedLine(data)
     if type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+    if VUI.TooltipStillLoading and VUI.TooltipStillLoading(data) then return nil end
     for _, line in ipairs(data.lines) do
         if IsRed(line.leftColor) or IsRed(line.rightColor) then return true end
     end
@@ -102,7 +106,9 @@ local function Compare(link)
     if not ok or not slot or type(new) ~= "number" then return nil end
     local r = { slot = slot, new = new, worn = wornScore }
     if wornScore == nil then
-        r.upgrade = new > 0
+        -- With nothing in the ranged slot, any ranged weapon you can use is an upgrade, even one scoring 0 (owner
+        -- decision; AH Upgrades the same, audit 2026-12-11 A5/Q2). GearScore offers that slot only for a ranged kind.
+        r.upgrade = new > 0 or slot == RANGED_SLOT
         if not r.upgrade then return nil end
     else
         r.pct = wornScore > 0 and (new / wornScore - 1) or nil
@@ -333,6 +339,14 @@ f:SetScript("OnEvent", function(_, event)
         HookTooltips()
         f:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
         f:RegisterEvent("PLAYER_LEVEL_UP")
+        -- A skill learned at a trainer changes what you can use (audit 2026-12-11 Q8; Lib VUI.OnSkillLearned).
+        if VUI.OnSkillLearned then VUI.OnSkillLearned(function() RefreshAll() end) end
+        return
+    end
+    if event == "PLAYER_LEVEL_UP" then
+        -- UnitLevel moves after the event (Auto Equip waits 2 s for the same reason, AutoEquip.lua), and the weights
+        -- are worked out from it: refresh once the level has moved (audit 2026-12-11 Q8).
+        C_Timer.After(2, RefreshAll)
         return
     end
     RefreshAll()
