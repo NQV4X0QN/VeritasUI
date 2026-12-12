@@ -933,6 +933,7 @@ local function GamepadUIOn()
     local ok, on = pcall(iu.IsGamepadUIEnabled)
     return ok and on and true or false
 end
+VUI.GamepadUIOn = GamepadUIOn
 
 function VUI.RegisterManagedPanel(frameName, opts)
     -- Frame doesn't need to exist yet — UIPanelWindows is a string-keyed

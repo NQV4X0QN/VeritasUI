@@ -157,6 +157,7 @@ read_globals = {
     "IsInRaid", "GetNumGroupMembers", "MuteSoundFile", "UnmuteSoundFile", "ChatFrameConstants",
     "GetSpellCritChance", "GetRangedCritChance", "GetCritChance", "BreakUpLargeNumbers", "GetCombatRating",
     "NORMAL_FONT_COLOR", "HIGHLIGHT_FONT_COLOR", "YELLOW_FONT_COLOR", "RED_FONT_COLOR", "GREEN_FONT_COLOR",
+    "ACTION_LABEL_SELECT",
     "GRAY_FONT_COLOR", "DISABLED_FONT_COLOR", "ORANGE_FONT_COLOR", "LIGHTBLUE_FONT_COLOR", "BRIGHTBLUE_FONT_COLOR",
     "LIGHTGRAY_FONT_COLOR",
     "GetRealmName", "UnitFullName", "GetPhysicalScreenSize",

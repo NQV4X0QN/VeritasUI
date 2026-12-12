@@ -116,7 +116,10 @@ local function ShowButtonTooltip(button)
     -- Only promise the load when it can happen: it forwards to the item's button in Blizzard's
     -- bag window, which exists only while that bag is open (see WireSecureClicks).
     local COL, white = VUI.COL, HIGHLIGHT_FONT_COLOR
-    if button.canLoad then
+    if button.padLoad then
+        GameTooltip:AddLine(COL.GREEN .. (ACTION_LABEL_SELECT or "Select") .. "|r to load into the Sell form.",
+            white:GetRGB())
+    elseif button.canLoad then
         GameTooltip:AddLine(COL.GREEN .. "Right-click|r to load into the Sell form.", white:GetRGB())
     else
         GameTooltip:AddLine(COL.ORANGE .. "Open your bags|r to load this item.", white:GetRGB())
@@ -464,6 +467,19 @@ local function WireSecureClicks(button, data, isPosted)
     button:SetAttribute("type1", postButton and "click" or nil)
     button:SetAttribute("clickbutton1", postButton)
     button:SetAttribute("shift-type1", "")
+
+    -- Controller (Gamepad UI, Forever): A is the only press it sends us, and it arrives as a left click
+    -- (SmartNavigation.lua:1639-1652 PerformClick, no button), so right-click's load was out of reach
+    -- (audit 2026-12-11 A1). A left press on a stack that isn't loaded is turned into the right-click by the
+    -- secure template's own remap (SecureTemplates.lua:700-707: a unit we can assist -> helpbutton), which then
+    -- forwards to the bag button exactly as a mouse right-click does. "player" is only the remap's key; the
+    -- click action ignores it. Shift keeps its hide (shift-helpbutton1 = ATTRIBUTE_NOOP, so no remap).
+    -- The loaded stack keeps A = Create Auction, as left-click does with the mouse. Mouse play is unchanged.
+    local remap = bagButton and not isPosted and VUI.GamepadUIOn and VUI.GamepadUIOn() or false
+    button:SetAttribute("unit1", remap and "player" or nil)
+    button:SetAttribute("helpbutton1", remap and "RightButton" or nil)
+    button:SetAttribute("shift-helpbutton1", remap and "" or nil)
+    button.padLoad = remap
 end
 
 local function SetButton(button, data)
