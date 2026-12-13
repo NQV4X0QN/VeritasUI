@@ -1103,7 +1103,9 @@ local function DoFire()
     --
     -- The floor stays SUCCESS-ONLY (the two SetLastScanTime calls in ProcessAllRows
     -- and the driver), which is how it worked from v1.6.47 to v1.12.5.
+    if VUI.PadStamp then VUI.PadStamp("ReplicateItems>") end
     C_AuctionHouse.ReplicateItems()
+    if VUI.PadStamp then VUI.PadStamp("ReplicateItems<") end
     -- Phase marker for the progress UI: the request has gone out, so the bar can
     -- leave "Connecting…" and enter the snapshot wait (ScanProgress listens).
     AH.Events.Fire("AH_SCAN_REQUESTED")

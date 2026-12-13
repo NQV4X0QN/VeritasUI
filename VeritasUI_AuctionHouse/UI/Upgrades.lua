@@ -1018,6 +1018,8 @@ end
 
 -- keepScroll: reopened by Back, so the list stays where the player left it.
 function U.Show(keepScroll)
+    local stamp = VUI.PadStamp or function() end
+    stamp("upgrades show>")
     Build()
     if not (state.built and state.InBuy()) then return end
     if U.ScanTooOld() then return U.UpdateButton() end
@@ -1025,16 +1027,23 @@ function U.Show(keepScroll)
     state.list:Show()
     if state.filterBtn then state.filterBtn:Show() end
     U.Load(keepScroll)
+    stamp("upgrades show<")
 end
 
 function U.Hide()
+    local stamp = VUI.PadStamp or function() end
+    stamp("upgrades hide>")
     StopLoading()
     if state.list then state.list:Hide() end
     if state.filterBtn then state.filterBtn:Hide() end
     if state.itemList then FadeBlizzard(state.itemList, false) end
+    stamp("upgrades hide<")
 end
 
 AH.Events.On("AH_OPEN", function() Build(); U.UpdateButton() end)
+-- /vui padtrace stamps (audit 2026-12-11 A18 diagnostic): the scan's ends, in the controller log.
+AH.Events.On("AH_SCAN_START", function() if VUI.PadStamp then VUI.PadStamp("scan start") end end)
+AH.Events.On("AH_SCAN_COMPLETE", function() if VUI.PadStamp then VUI.PadStamp("scan complete") end end)
 AH.Events.On("AH_CLOSED", function() U.Hide(); ClearPending() end)
 AH.Events.On("AH_SCAN_COMPLETE", function()
     U.UpdateButton()

@@ -2426,7 +2426,7 @@ end
 -- stamp the log (VUI.PadStamp), so a change inside one of our calls shows between its two stamps. (The key
 -- binding buttons' click scripts were dropped from it: issecurevalue read every one as AddOn-made at arming, before
 -- any code of ours ran, so it could not tell anything apart -- owner's log 2026-12-12 09:56.) Polling only: no hook
--- and no callback of ours goes into Blizzard's tables. Saved as VeritasUI_LibDB.padWatch (last 60), on /reload.
+-- and no callback of ours goes into Blizzard's tables. Saved as VeritasUI_LibDB.padWatch (first 150), on /reload.
 local PAD_GLOBALS = { "SmartNavigation", "GamepadMode", "InputUtil", "GetScaledCenter", "InGlue",
     "RaidTargetingFreeSelection" }
 local PAD_FCM_KEYS = { "focusedFrame", "isUIFocused", "fallThroughCatcherActive", "shownFrames", "topSuspendedFrame",
@@ -2451,6 +2451,24 @@ local function PadSnapshot()
     for _, g in ipairs(PAD_GLOBALS) do Var(_G, g, g) end
     if type(gm) == "table" then
         for k in pairs(gm) do if type(k) == "string" then Var(gm, k, "GamepadMode." .. k) end end
+    end
+    -- Audit 2026-12-11 A18: the Auction House lists' data providers (what a full refresh writes), so the moment one
+    -- is written by an AddOn shows between our stamps.
+    local ahf = _G.AuctionHouseFrame
+    if type(ahf) == "table" then
+        local lists = {
+            { ahf.BrowseResultsFrame and ahf.BrowseResultsFrame.ItemList, "Browse" },
+            { ahf.ItemBuyFrame and ahf.ItemBuyFrame.ItemList, "ItemBuy" },
+            { ahf.CategoriesList, "Categories" },
+        }
+        for _, e in ipairs(lists) do
+            local box = type(e[1]) == "table" and e[1].ScrollBox
+            if type(box) == "table" then
+                Var(box, "dataProvider", e[2] .. ".box.dataProvider")
+                local okV, view = pcall(function() return box:GetView() end)
+                if okV and type(view) == "table" then Var(view, "dataProvider", e[2] .. ".view.dataProvider") end
+            end
+        end
     end
     table.sort(bad)
     local shown = {}
@@ -2477,7 +2495,7 @@ local function PadLog(event)
     local state = bad .. "|" .. focus .. "|" .. shown
     if not event and state == lastPadState then return end
     lastPadState = state
-    if #padWatchLog >= 60 then return end
+    if #padWatchLog >= 150 then return end
     padWatchLog[#padWatchLog + 1] = { at = date("%H:%M:%S"), t = format("%.2f", GetTime()), event = event or "change",
         tainted = bad, focused = focus, shown = shown }
 end
