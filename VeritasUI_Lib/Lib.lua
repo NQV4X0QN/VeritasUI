@@ -2469,6 +2469,25 @@ local function PadSnapshot()
                 if okV and type(view) == "table" then Var(view, "dataProvider", e[2] .. ".view.dataProvider") end
             end
         end
+        -- The browse list's own state, which the next refresh reads (Blizzard_AuctionHouseItemList.lua:255, :327), the
+        -- results table (BrowseResultsFrame.lua:84-101), and whether the search box's text reads as AddOn-made
+        -- (issecurevalue), which Blizzard's Search then sends (SearchBar.lua:202-206).
+        local browse = ahf.BrowseResultsFrame
+        local il = type(browse) == "table" and browse.ItemList
+        if type(il) == "table" then
+            Var(il, "state", "Browse.state")
+            Var(il, "scrollFrameDirty", "Browse.scrollFrameDirty")
+        end
+        if type(browse) == "table" then Var(browse, "browseResults", "Browse.browseResults") end
+        local sb = ahf.SearchBar and ahf.SearchBar.SearchBox
+        local isval = _G.issecurevalue
+        if type(sb) == "table" and sb.GetText and isval then
+            local okT, text = pcall(sb.GetText, sb)
+            if okT and text and text ~= "" then
+                local okS, secure = pcall(isval, text)
+                if okS and secure == false then bad[#bad + 1] = "SearchBox.text" end
+            end
+        end
     end
     table.sort(bad)
     local shown = {}
