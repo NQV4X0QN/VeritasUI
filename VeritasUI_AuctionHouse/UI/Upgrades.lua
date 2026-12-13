@@ -341,6 +341,22 @@ buyFrame:SetScript("OnEvent", function()
     end
 end)
 
+-- The sort order Blizzard's own browse search sends (GetSortTypes(BrowseAll), Blizzard_AuctionHouseFrame.lua:823; its
+-- table g_auctionHouseSortsBySearchContext is a Blizzard saved variable). Read only and copied entry by entry, as
+-- Browse.lua FavoritesSorts does; {} (the server's default) if it is not there.
+function U.BrowseSorts()
+    local ctx = _G.AuctionHouseSearchContext
+    local all = _G.g_auctionHouseSortsBySearchContext
+    local src = type(ctx) == "table" and type(all) == "table" and ctx.BrowseAll and all[ctx.BrowseAll]
+    local out = {}
+    if type(src) ~= "table" then return out end
+    for i = 1, #src do
+        local e = src[i]
+        if type(e) == "table" then out[#out + 1] = { sortOrder = e.sortOrder, reverseSort = e.reverseSort } end
+    end
+    return out
+end
+
 function U.Buy(link)
     local f = _G.AuctionHouseFrame
     local bar = f and f.SearchBar
@@ -348,20 +364,24 @@ function U.Buy(link)
     local id = type(link) == "string" and tonumber(link:match("|Hitem:(%d+)"))
     if not (bar and name and id) then return false end
     U.Hide()
-    -- ⛔ WITH THE GAMEPAD UI ON, ONLY THE NAME GOES INTO BLIZZARD'S SEARCH BOX (audit 2026-12-11 A18, owner-measured
-    -- 2026-12-12): you press Search and pick the row yourself. Blizzard's buy list builds its ScrollBox once, on its
-    -- first show (AuctionHouseItemListMixin:Init, isInitialized, Blizzard_AuctionHouseItemList.lua:136-207); opened
-    -- first by our SelectBrowseResult above it was built in our code, and the controller then refused to scroll it
-    -- (SmartNavigation HandleScroll -> SelectButton :652) for the rest of the session -- even when opened Blizzard's
-    -- way later. Opened Blizzard's way first it scrolled fine. The category clear and StartSearch write Blizzard's
-    -- list state too (CategoriesList.lua:148-165, SearchBar.lua:202-207), so they are left to Blizzard as well.
-    -- SetSearchText is the edit box's own SetText (SearchBar.lua:194-196).
+    -- ⛔ WITH THE GAMEPAD UI ON, NO CODE OF BLIZZARD'S IS RUN FROM OURS (audit 2026-12-11 A18, owner-measured
+    -- 2026-12-12/13 with /vui padtrace): our SelectBrowseResult left the price list refusing the controller, and our
+    -- SetSearchText (the edit box's SetText, SearchBar.lua:194-196) made his next Search press write Blizzard's results
+    -- list as ours (browseResults, state, then the ScrollBox's data provider) -- refused until /reload. His own typing,
+    -- and opening/closing Upgrades, were clean. So the controller path only asks the server: the same raw
+    -- C_AuctionHouse.SendBrowseQuery Blizzard's search ends in (Blizzard_AuctionHouseFrame.lua:817-824), with the
+    -- sort order Blizzard would use (BrowseSorts). The answer reaches Blizzard's list through its own event handler
+    -- (BrowseResultsFrame.lua:73-75), as our scan's query once did (Browse.lua browse-UI suppression note); you press
+    -- the item's row there, Blizzard's own click. EXPERIMENT: unmeasured whether the answer arrives inside our call.
     if VUI.GamepadUIOn and VUI.GamepadUIOn() then
         ClearPending()
-        if VUI.PadStamp then VUI.PadStamp("upgrades fill search>") end
-        local okFill = pcall(bar.SetSearchText, bar, name)
-        if VUI.PadStamp then VUI.PadStamp("upgrades fill search<") end
-        return okFill
+        local C = _G.C_AuctionHouse
+        if not (C and C.SendBrowseQuery) then return false end
+        if VUI.PadStamp then VUI.PadStamp("upgrades query>") end
+        local okQ = pcall(C.SendBrowseQuery, { searchString = name, sorts = U.BrowseSorts(), filters = {},
+            itemClassFilters = {} })
+        if VUI.PadStamp then VUI.PadStamp("upgrades query<") end
+        return okQ
     end
     -- A category picked on the left (Weapons > One-Handed) narrows Blizzard's search to it, so boots would come
     -- back "No items found". Cleared first, the way Blizzard's own Favorites search does
@@ -660,9 +680,9 @@ local function InitRow(row, r)
             if not self.data then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             pcall(GameTooltip.SetHyperlink, GameTooltip, self.data.link)
-            -- With the controller, Select only fills Blizzard's search box (U.Buy, A18); say so, as Junk Lists does.
+            -- With the controller, Select only asks the server (U.Buy, A18); the item then shows in Blizzard's list.
             if VUI.GamepadUIOn and VUI.GamepadUIOn() then
-                GameTooltip:AddLine((_G.ACTION_LABEL_SELECT or "Select") .. " to put it in the search box",
+                GameTooltip:AddLine((_G.ACTION_LABEL_SELECT or "Select") .. " to find it in the auction list",
                     LIGHTBLUE_FONT_COLOR:GetRGB())
             end
             GameTooltip:Show()
