@@ -358,7 +358,10 @@ function U.Buy(link)
     -- SetSearchText is the edit box's own SetText (SearchBar.lua:194-196).
     if VUI.GamepadUIOn and VUI.GamepadUIOn() then
         ClearPending()
-        return (pcall(bar.SetSearchText, bar, name))
+        if VUI.PadStamp then VUI.PadStamp("upgrades fill search>") end
+        local okFill = pcall(bar.SetSearchText, bar, name)
+        if VUI.PadStamp then VUI.PadStamp("upgrades fill search<") end
+        return okFill
     end
     -- A category picked on the left (Weapons > One-Handed) narrows Blizzard's search to it, so boots would come
     -- back "No items found". Cleared first, the way Blizzard's own Favorites search does
