@@ -10,12 +10,11 @@
 -- the column the player picks (gain by default). The Filter button beside Upgrades narrows it: a maximum price, a
 -- minimum gain, and the best armor type you can wear only (on by default; see BEST ARMOR TYPE).
 --
--- BUYING. A click hands the row to Blizzard: its own search bar searches the item's name
--- (SearchBar:SetSearchText + StartSearch, Blizzard_AuctionHouseSearchBar.lua:194-207), and when the results come
--- back the matching row is opened in Blizzard's buy screen (AuctionHouseFrame:SelectBrowseResult with Blizzard's
--- own browse result, Blizzard_AuctionHouseFrame.lua:683-695). Both measured clean on the owner's purchases
--- (test/gear-probe, 2026-11-26: no blocked action). The price you pay is the live one. With the Gamepad UI on it is
--- different: only a raw server query, and you press Blizzard's row (U.Buy, audit 2026-12-11 A18).
+-- BUYING. A click asks the auction house for the item by name -- the raw query Blizzard's own search ends in, nothing
+-- typed in the search box (owner, 2026-12-13) -- and the results show in Blizzard's list. With the mouse, the matching
+-- row is then opened in Blizzard's buy screen (AuctionHouseFrame:SelectBrowseResult with Blizzard's own browse result,
+-- Blizzard_AuctionHouseFrame.lua:683-695; measured clean with the mouse, test/gear-probe 2026-11-26). With the Gamepad
+-- UI on you press Blizzard's row yourself (U.Buy, audit 2026-12-11 A18). The price you pay is the live one.
 --
 -- LOOK. Blizzard's own results list, standing in for its pieces: our headers, rows and scroll bar take the exact
 -- places of Blizzard's (BrowseResultsFrame.ItemList), whose own are faded to 0 while ours is open and restored at
@@ -360,41 +359,35 @@ end
 
 function U.Buy(link)
     local f = _G.AuctionHouseFrame
-    local bar = f and f.SearchBar
     local name = type(link) == "string" and link:match("|h%[(.-)%]|h")
     local id = type(link) == "string" and tonumber(link:match("|Hitem:(%d+)"))
-    if not (bar and name and id) then return false end
+    local C = _G.C_AuctionHouse
+    if not (f and name and id and C and C.SendBrowseQuery) then return false end
     U.Hide()
-    -- ⛔ WITH THE GAMEPAD UI ON, NO CODE OF BLIZZARD'S IS RUN FROM OURS (audit 2026-12-11 A18, owner-measured
-    -- 2026-12-12/13 with /vui padtrace): our SelectBrowseResult left the price list refusing the controller, and our
-    -- SetSearchText (the edit box's SetText, SearchBar.lua:194-196) made his next Search press write Blizzard's results
-    -- list as ours (browseResults, state, then the ScrollBox's data provider) -- refused until /reload. His own typing,
-    -- and opening/closing Upgrades, were clean. So the controller path only asks the server: the same raw
-    -- C_AuctionHouse.SendBrowseQuery Blizzard's search ends in (Blizzard_AuctionHouseFrame.lua:817-824), with the
-    -- sort order Blizzard would use (BrowseSorts). The answer reaches Blizzard's list through its own event handler
-    -- (BrowseResultsFrame.lua:73-75), as our scan's query once did (Browse.lua browse-UI suppression note); you press
-    -- the item's row there, Blizzard's own click. MEASURED (owner, /vui padtrace, 2026-12-13 15:08-15:11): scan,
-    -- Upgrades, row, his row press, price list, Back -- no refusal, every controller and list field secure.
-    if VUI.GamepadUIOn and VUI.GamepadUIOn() then
-        ClearPending()
-        local C = _G.C_AuctionHouse
-        if not (C and C.SendBrowseQuery) then return false end
-        if VUI.PadStamp then VUI.PadStamp("upgrades query>") end
-        local okQ = pcall(C.SendBrowseQuery, { searchString = name, sorts = U.BrowseSorts(), filters = {},
-            itemClassFilters = {} })
-        if VUI.PadStamp then VUI.PadStamp("upgrades query<") end
-        return okQ
+    -- AS BLIZZARD DOES IT: no text in the search box (owner, 2026-12-13: "That isn't how Blizzard does it"). We only
+    -- ask the server -- the raw C_AuctionHouse.SendBrowseQuery Blizzard's own search ends in
+    -- (Blizzard_AuctionHouseFrame.lua:817-824), by name, with Blizzard's sort order (BrowseSorts), no category filter
+    -- (so a category picked on the left does not hide the item, and is left as you picked it). The answer reaches
+    -- Blizzard's list through its own event handler (BrowseResultsFrame.lua:73-75).
+    -- ⛔ WITH THE GAMEPAD UI ON, THAT IS ALL (audit 2026-12-11 A18, owner-measured 2026-12-12/13 with /vui padtrace,
+    -- landmine 220): our SelectBrowseResult left the price list refusing the controller, and our SetSearchText made his
+    -- next Search press write Blizzard's results list as ours -- refused until /reload. You press the item's row there,
+    -- Blizzard's own click. MEASURED (2026-12-13 15:08-15:11): scan, Upgrades, row, his row press, price list, Back --
+    -- no refusal, every controller and list field secure.
+    -- With the mouse, the matching row is then opened for you when the answer comes (buyFrame above,
+    -- SelectBrowseResult with Blizzard's own browse result), one click as before.
+    local pad = VUI.GamepadUIOn and VUI.GamepadUIOn()
+    ClearPending()
+    if not pad then
+        pendingName, pendingID, pendingAt = name, id, GetTime()
+        buyFrame:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
     end
-    -- A category picked on the left (Weapons > One-Handed) narrows Blizzard's search to it, so boots would come
-    -- back "No items found". Cleared first, the way Blizzard's own Favorites search does
-    -- (Blizzard_AuctionHouseSearchBar.lua:210, SetSelectedCategory(nil)).
-    local cats = f.GetCategoriesList and f:GetCategoriesList() or f.CategoriesList
-    if cats and cats.SetSelectedCategory then pcall(cats.SetSelectedCategory, cats, nil) end
-    pendingName, pendingID, pendingAt = name, id, GetTime()
-    buyFrame:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
-    local ok = pcall(function() bar:SetSearchText(name); bar:StartSearch() end)
-    if not ok then ClearPending() end
-    return ok
+    if VUI.PadStamp then VUI.PadStamp("upgrades query>") end
+    local okQ = pcall(C.SendBrowseQuery, { searchString = name, sorts = U.BrowseSorts(), filters = {},
+        itemClassFilters = {} })
+    if VUI.PadStamp then VUI.PadStamp("upgrades query<") end
+    if not okQ then ClearPending() end
+    return okQ
 end
 
 ----------------------------------------------------------------
