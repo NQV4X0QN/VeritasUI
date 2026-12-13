@@ -14,7 +14,8 @@
 -- (SearchBar:SetSearchText + StartSearch, Blizzard_AuctionHouseSearchBar.lua:194-207), and when the results come
 -- back the matching row is opened in Blizzard's buy screen (AuctionHouseFrame:SelectBrowseResult with Blizzard's
 -- own browse result, Blizzard_AuctionHouseFrame.lua:683-695). Both measured clean on the owner's purchases
--- (test/gear-probe, 2026-11-26: no blocked action). The price you pay is the live one.
+-- (test/gear-probe, 2026-11-26: no blocked action). The price you pay is the live one. With the Gamepad UI on it is
+-- different: only a raw server query, and you press Blizzard's row (U.Buy, audit 2026-12-11 A18).
 --
 -- LOOK. Blizzard's own results list, standing in for its pieces: our headers, rows and scroll bar take the exact
 -- places of Blizzard's (BrowseResultsFrame.ItemList), whose own are faded to 0 while ours is open and restored at
@@ -372,7 +373,8 @@ function U.Buy(link)
     -- C_AuctionHouse.SendBrowseQuery Blizzard's search ends in (Blizzard_AuctionHouseFrame.lua:817-824), with the
     -- sort order Blizzard would use (BrowseSorts). The answer reaches Blizzard's list through its own event handler
     -- (BrowseResultsFrame.lua:73-75), as our scan's query once did (Browse.lua browse-UI suppression note); you press
-    -- the item's row there, Blizzard's own click. EXPERIMENT: unmeasured whether the answer arrives inside our call.
+    -- the item's row there, Blizzard's own click. MEASURED (owner, /vui padtrace, 2026-12-13 15:08-15:11): scan,
+    -- Upgrades, row, his row press, price list, Back -- no refusal, every controller and list field secure.
     if VUI.GamepadUIOn and VUI.GamepadUIOn() then
         ClearPending()
         local C = _G.C_AuctionHouse
