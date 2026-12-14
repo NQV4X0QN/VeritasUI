@@ -3362,6 +3362,9 @@ local GreatVault = {}
         end
         local scale = ind:GetEffectiveScale() / UIParent:GetEffectiveScale()
         if scale > 0 and math.abs(button:GetScale() - scale) > 0.001 then button:SetScale(scale) end
+        -- On the layer of Blizzard's own minimap buttons (Lib VUI.MatchMinimapButtonLayer): under the minimap's Edit
+        -- Mode box like them; MEDIUM drew over it (Trainer button, owner, 2026-12-13).
+        if VUI.MatchMinimapButtonLayer then VUI.MatchMinimapButtonLayer(button) end
         local alpha = ind:GetEffectiveAlpha() * OPACITY
         if button:GetAlpha() ~= alpha then button:SetAlpha(alpha) end
         if not button:IsShown() then button:Show() end

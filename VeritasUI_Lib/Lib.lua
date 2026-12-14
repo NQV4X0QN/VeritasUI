@@ -241,6 +241,21 @@ function VUI.SuppressFrame(f)
     end
 end
 
+-- A button of ours beside the minimap (Quality of Life's Trainer and Great Vault buttons) sits on the SAME layer as
+-- Blizzard's own minimap buttons: the strata and level of the Tracking button (fallback the calendar), read each time
+-- it is placed, so it is drawn and covered exactly as they are -- under the minimap's blue Edit Mode box like them.
+-- MEASURED (owner, Forever, Edit Mode open, 2026-12-13): MinimapCluster.Tracking.Button LOW / 3, GameTimeFrame LOW / 4,
+-- both under the box; ours MEDIUM / 1 drew over it, and LOW / 999 (one under the box's 1000) still did. Only the
+-- button passed in is written.
+function VUI.MatchMinimapButtonLayer(button)
+    local c = _G.MinimapCluster
+    local ref = (c and c.Tracking and c.Tracking.Button) or _G.GameTimeFrame
+    if not (button and ref and ref.GetFrameStrata and ref.GetFrameLevel) then return end
+    local strata, level = ref:GetFrameStrata(), ref:GetFrameLevel()
+    if strata and button:GetFrameStrata() ~= strata then button:SetFrameStrata(strata) end
+    if level and button:GetFrameLevel() ~= level then button:SetFrameLevel(level) end
+end
+
 ----------------------------------------------------------------
 --  HookHoverFade  (MicroMenu, action bars, etc.)
 --
