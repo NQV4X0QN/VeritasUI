@@ -306,11 +306,21 @@ local function BuildMainWindow()
 
         -- ── Setup ─────────────────────────────────────────────────
         local divSetup = Section(txtTarget, "BOTTOMLEFT", -10, "Setup")
-        local txtSetup = Body(divSetup, -6,
-            "1.  Click " .. VUI.COL.YELLOW .. "Create / Update Macro|r below\n"
-            .."2.  Drag " .. VUI.COL.YELLOW .. "Attack|r from /macro onto any action bar\n"
-            .."3.  Bind a key to that bar slot\n"
-            .."4.  Click " .. VUI.COL.YELLOW .. "Scan & Bind|r to activate")
+        -- With the controller (audit 2026-12-11 P4): its own action bar, set from Blizzard's Edit Action Bar, and no
+        -- key to bind; a press there plays the rotation (the press snippet's click form, Core.lua). The Gamepad UI
+        -- switch reloads the game, so the text chosen here is the one for this session.
+        local setupText
+        if VUI.GamepadUIOn and VUI.GamepadUIOn() then
+            setupText = "1.  Select " .. VUI.COL.YELLOW .. "Create / Update Macro|r below\n"
+                .."2.  Put " .. VUI.COL.YELLOW .. "Attack|r on your controller's action bar (Edit Action Bar)\n"
+                .."3.  Press that button to play"
+        else
+            setupText = "1.  Click " .. VUI.COL.YELLOW .. "Create / Update Macro|r below\n"
+                .."2.  Drag " .. VUI.COL.YELLOW .. "Attack|r from /macro onto any action bar\n"
+                .."3.  Click it to play, or bind a key to that bar slot\n"
+                .."4.  With a key, click " .. VUI.COL.YELLOW .. "Scan & Bind|r to activate it"
+        end
+        local txtSetup = Body(divSetup, -6, setupText)
 
         -- ── Action Buttons ────────────────────────────────────────
         -- Every button on this tab uses MagicButtonTemplate for the gold-bordered

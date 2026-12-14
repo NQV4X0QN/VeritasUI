@@ -26,6 +26,13 @@ local function ToggleSpellBookPanel()
         VUI.Print("Priority Rotation", VUI.COL.RED .. "Can't toggle Spellbook in combat.|r")
         return
     end
+    -- With the controller the menu bar is hidden (MainActionBar_InitializeGamepad, Blizzard_ActionBar/Shared/
+    -- MainActionBar.lua:31-39, forever) and the secure overlay never comes up (it follows the mouse pointer): the
+    -- controller's Main Menu holds the Spellbook (audit 2026-12-11 P3, owner-measured).
+    if VUI.GamepadUIOn and VUI.GamepadUIOn() then
+        VUI.Print("Priority Rotation", "Open your spellbook from the controller's Main Menu (Spellbook).")
+        return
+    end
     VUI.Print("Priority Rotation", "Open your spellbook from the menu bar or its key binding.")
 end
 
@@ -344,9 +351,25 @@ function PR:BuildEditor(parent, contentWidth)
         hover:SetAtlas("PetList-ButtonHighlight")
         hover:SetAllPoints(block)
         hover:Hide()
+        -- With the controller the real mouse never moves, so the row also counts as "on" while the controller's
+        -- selected button is the row or inside it (audit 2026-12-11 P6; SmartNavigation:GetCurrentButton, forever
+        -- Blizzard_GamepadSmartNavigation). Read only.
+        local function PadOnRow()
+            local sn = _G.SmartNavigation
+            if not (sn and sn.GetCurrentButton and VUI.GamepadUIOn and VUI.GamepadUIOn()) then return false end
+            local ok, b = pcall(sn.GetCurrentButton, sn)
+            local depth = 0
+            while ok and b and depth < 6 do
+                if b == row then return true end
+                local okP, p = pcall(b.GetParent, b)
+                if not okP then return false end
+                b, depth = p, depth + 1
+            end
+            return false
+        end
         local function OnLine()
             return VUI.MouseIsWithin(row) or (PR.SpellbookOpener and PR.SpellbookOpener.IsOver
-                and PR.SpellbookOpener.IsOver(row)) or false
+                and PR.SpellbookOpener.IsOver(row)) or PadOnRow() or false
         end
         local watch = CreateFrame("Frame", nil, row)
         watch:Hide()

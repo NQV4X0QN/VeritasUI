@@ -958,6 +958,27 @@ for _, def in ipairs(BIND_DEFS) do
     end
 end
 
+-- The Attack macro's slot on the controller's own action bar, or nil (audit 2026-12-11 P4). Its slots are not the
+-- keyboard bars' 1-180: they start at C_GamepadUI.GetFirstGamepadActionStorageSlotIndex and run as far as Blizzard's
+-- own check counts them (Blizzard_ActionBar/Shared/ActionButtonUtil.lua:398-406 IsSlotOnGamepadNormalBar, forever).
+-- Nothing is bound: a press there runs the macro, whose /click the press snippet casts (CLICK PRESSES).
+function PR.ControllerBarSlot()
+    local gp, consts = _G.C_GamepadUI, _G.Constants and _G.Constants.GamepadActionBarConstants
+    if not (gp and gp.GetFirstGamepadActionStorageSlotIndex and type(consts) == "table") then return nil end
+    local okF, first = pcall(gp.GetFirstGamepadActionStorageSlotIndex)
+    local pageable = consts.NUM_PAGEABLE_SLOTS_PER_GAMEPAD_ACTION_BAR_PAGE_UNIT
+    local reserved = (consts.NUM_RESERVED_SLOTS_PER_GAMEPAD_ACTION_BAR_PAGE_UNIT or 0)
+        * (consts.NUM_STANDARD_PAGES_PER_GAMEPAD_ACTION_BAR_PAGE_UNIT or 0)
+    if not (okF and type(first) == "number" and type(pageable) == "number") then return nil end
+    local state, macroIdx = PR:StubState()
+    if state ~= 1 then return nil end
+    for slot = first, first + pageable - reserved - 1 do
+        local ok, actionType, id = pcall(GetActionInfo, slot)
+        if ok and actionType == "macro" and id == macroIdx then return slot end
+    end
+    return nil
+end
+
 function PR:ClearOverride(macroName)
     if InCombatLockdown() then
         VUI.CombatQueue.Add(function() PR:ClearOverride(macroName) end)
@@ -1241,6 +1262,12 @@ SlashCmdList["VERITASUI_PR"] = function(msg)
     local cmd = strtrim(msg or ""):lower()
 
     if cmd == "settings" then
+        -- In combat Blizzard refuses to open Options for an AddOn: "Interface action failed" (audit 2026-12-11 P7,
+        -- owner-measured), so the same polite refusal as /pr scan and /pr macro.
+        if InCombatLockdown() then
+            VUI.Print("Priority Rotation", VUI.COL.RED .. "Can't open Options in combat.|r")
+            return
+        end
         if PR.settingsCategoryID then
             Settings.OpenToCategory(PR.settingsCategoryID)
         else
@@ -1274,6 +1301,14 @@ SlashCmdList["VERITASUI_PR"] = function(msg)
         -- would contradict it.
         if PR:StubState() == -1 then return end
         local override = PR.overrides[PR.MACRO_NAME]
+        -- The controller's own action bar (audit 2026-12-11 P4): its slots are separate from the keyboard bars and
+        -- a press there reaches the rotation through the macro's /click (the press snippet's click form).
+        local padSlot = PR.ControllerBarSlot()
+        if padSlot then
+            VUI.Print("Priority Rotation", "On your controller's action bar "
+                .. VUI.COL.GREEN .. "— press it to play.|r")
+            if not override then return end
+        end
         if override and override.keys then
             VUI.Print("Priority Rotation",
                 "Keybind " .. VUI.COL.GREEN .. tconcat(override.keys, ", ")
@@ -1328,6 +1363,10 @@ SlashCmdList["VERITASUI_PR"] = function(msg)
         VUI.Print("Priority Rotation", "  Keybind:  " .. ((override and override.keys)
             and VUI.COL.GREEN .. tconcat(override.keys, ", ") .. "|r"
             or  VUI.COL.ORANGE .. "none|r — assign a key to the macro's bar slot"))
+        if _G.C_GamepadUI and _G.C_GamepadUI.GetFirstGamepadActionStorageSlotIndex then
+            VUI.Print("Priority Rotation", "  Controller bar: " .. (PR.ControllerBarSlot()
+                and VUI.COL.GREEN .. "yes|r" or VUI.COL.ORANGE .. "no|r"))
+        end
         VUI.Print("Priority Rotation", "  Compiled: " .. #PR.compiledSequence .. " step(s)")
 
     elseif cmd == "debug" then
