@@ -929,6 +929,21 @@ local function Follow()
     end
     local scale = ind:GetEffectiveScale() / UIParent:GetEffectiveScale()
     if scale > 0 and math.abs(button:GetScale() - scale) > 0.001 then button:SetScale(scale) end
+    -- Edit Mode: under the minimap's blue box, as Blizzard's own minimap buttons are (owner, 2026-12-13: ours drew over
+    -- it). MEASURED in Edit Mode (Forever, owner's probe): our button MEDIUM / level 1, MinimapCluster.Selection LOW /
+    -- level 1000, MinimapCluster LOW / 1 -- a MEDIUM frame draws over every LOW one. Blizzard shows that box on Edit
+    -- Mode entry and hides it on exit (EditModeSystemMixin:HighlightSystem / ClearHighlight / OnEditModeEnter / Exit,
+    -- Blizzard_EditMode/Shared/EditModeSystemTemplates.lua:824-876 forever), so while it is shown the button takes its
+    -- strata, one level under it, and gets its own back after. Only our button's strata and level are written.
+    local sel = cluster.Selection
+    if sel and sel.IsShown and sel:IsShown() then
+        local strata, level = sel:GetFrameStrata(), math.max(1, (sel:GetFrameLevel() or 1) - 1)
+        if button:GetFrameStrata() ~= strata then button:SetFrameStrata(strata) end
+        if button:GetFrameLevel() ~= level then button:SetFrameLevel(level) end
+    elseif button:GetFrameStrata() ~= button._vuiStrata or button:GetFrameLevel() ~= button._vuiLevel then
+        button:SetFrameStrata(button._vuiStrata)
+        button:SetFrameLevel(button._vuiLevel)
+    end
     -- The alerts row's alpha, so Interface's Fade Minimap Alerts fades it too -- except while it pulses (owner,
     -- 2026-11-28): faded, the pulse would be missed; a click ends the pulse and it fades with the row again.
     -- RELEASE after that click (owner: it vanished at once, jarring): it stays while the mouse is on it, then
@@ -1099,6 +1114,7 @@ local function Build()
     button = CreateFrame("Button", "VUIQoLTrainerButton", UIParent)
     button:SetSize(SIZE_W, SIZE_H)
     button:SetFrameStrata("MEDIUM")
+    button._vuiStrata, button._vuiLevel = "MEDIUM", button:GetFrameLevel()   -- put back after Edit Mode (Follow)
     local frameTex = button:CreateTexture(nil, "ARTWORK")
     frameTex:SetAtlas("ui-hud-minimap-addon-indicator", true)
     frameTex:SetPoint("CENTER")
