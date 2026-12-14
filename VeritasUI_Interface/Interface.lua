@@ -2765,8 +2765,15 @@ local FADE_ROW = { fadeChatTabs = true, fadeMicroMenu = true, fadeBagButtons = t
 local GAMEPAD_NOTE = "With the Gamepad UI on, nothing is faded, because a controller can't mouse over a faded part "
     .. "to bring it back. Your choice here applies when you turn the Gamepad UI off."
 
+-- The note in Blizzard's red after a blank line (owner, 2026-12-13: so a setting that does nothing with the Gamepad UI
+-- on is seen at once), as the reason an option another AddOn is doing is shown (TipWithReason below).
+local function GamepadTip(tip)
+    if not NoFadesForController() then return tip end
+    return tip .. "\n\n" .. VUI.COL.RED .. GAMEPAD_NOTE .. "|r"
+end
+
 local function TipWithReason(tip, key)
-    if FADE_ROW[key] and NoFadesForController() then tip = tip .. "\n\n" .. GAMEPAD_NOTE end
+    if FADE_ROW[key] then tip = GamepadTip(tip) end
     local reason = Unavailable(key)
     if type(reason) ~= "string" then return tip end
     return tip .. "\n\n" .. VUI.COL.RED .. reason .. "|r"
@@ -2990,6 +2997,9 @@ local function InitializeOptions()
     -- 229-238). Cost: the row is found by its name, not by "Faded Opacity". data.setting also lets sub-options grey
     -- at once when it is ticked (SettingsListElementMixin:Init, Blizzard_SettingControls.lua:309-315).
     local function CreateCheckboxRow(opt, setting)
+        -- A fade's sub-option does nothing with the Gamepad UI on either: it carries the note too.
+        local rowTip = TipWithReason(opt.tip, opt.key)
+        if not FADE_ROW[opt.key] and FADE_ROW[opt.parent] then rowTip = GamepadTip(rowTip) end
         local canPair = opt.opacity and Settings.CreateSettingInitializer
             and layout and layout.AddInitializer
         -- An option another AddOn has taken over is a plain checkbox, no slider: the checkbox + slider row ignores
@@ -2997,7 +3007,7 @@ local function InitializeOptions()
         -- IsEnabled, which never asks them; Blizzard_SettingControls.lua:395-414, 1469-1476, Gethe forever branch),
         -- so GreyIfUnavailable left it live with the red reason (owner, 2026-11-24).
         if not canPair or Unavailable(opt.key) then
-            return Settings.CreateCheckbox(category, setting, TipWithReason(opt.tip, opt.key))
+            return Settings.CreateCheckbox(category, setting, rowTip)
         end
         local slider = Settings.RegisterAddOnSetting(
             category,
@@ -3012,12 +3022,12 @@ local function InitializeOptions()
         if opt.opacityApply then
             slider:SetValueChangedCallback(function(_, value) opt.opacityApply(value) end)
         end
-        local tip = TipWithReason(opt.tip, opt.key)
+        local tip = rowTip
         local init = Settings.CreateSettingInitializer("SettingsCheckboxSliderControlTemplate", {
             name = opt.name, tooltip = tip, setting = setting,
             cbSetting = setting, cbLabel = opt.name, cbTooltip = tip,
             sliderSetting = slider, sliderOptions = OpacitySliderOptions(), sliderLabel = "Faded Opacity",
-            sliderTooltip = OPACITY_TIP .. (opt.opacityTip or ""),
+            sliderTooltip = GamepadTip(OPACITY_TIP .. (opt.opacityTip or "")),
         })
         layout:AddInitializer(init)
         return init
@@ -3042,7 +3052,9 @@ local function InitializeOptions()
                 -- says so: no "/reload to apply" for it (audit C2).
                 local printer = opt.apply and VUI.PrintOnOffLive or VUI.PrintOnOff
                 printer("Interface", opt.name, value)
-                if value and FADE_ROW[opt.key] and NoFadesForController() then VUI.Print("Interface", GAMEPAD_NOTE) end
+                if value and (FADE_ROW[opt.key] or FADE_ROW[opt.parent]) and NoFadesForController() then
+                    VUI.Print("Interface", VUI.COL.RED .. GAMEPAD_NOTE .. "|r")
+                end
                 if opt.apply and not Unavailable(opt.key) then opt.apply(value) end
             end)
             local init = CreateCheckboxRow(opt, setting)
@@ -3165,8 +3177,8 @@ local function InitializeOptions()
             c:Add("boss", "Hide During Boss Fights", "Hidden inside a raid only while a boss fight is on.")
             return c:GetData()
         end
-        local raidTip = "What the tracker does in a raid. Hovering still shows it, and a hidden quest item button "
-            .. "can still be clicked. Applies at once."
+        local raidTip = GamepadTip("What the tracker does in a raid. Hovering still shows it, and a hidden quest "
+            .. "item button can still be clicked. Applies at once.")
         if VUI.AddCoverDropdown then
             Dropdown(raidSetting, "In Raids", RaidOptions, raidTip,
                 { sub = true, isEnabled = function()
@@ -3181,8 +3193,8 @@ local function InitializeOptions()
                 "number", sec.label, UNIVERSAL[key])
             opacitySettings[key] = setting
             Under(Settings.CreateSlider(category, setting, OpacitySliderOptions(),
-                "How much of the " .. sec.label .. " section still shows while the tracker is faded. At 0% it "
-                .. "is hidden and the sections below move up into its place. Applies at once."))
+                GamepadTip("How much of the " .. sec.label .. " section still shows while the tracker is faded. At "
+                .. "0% it is hidden and the sections below move up into its place. Applies at once.")))
           end
         end
     end
@@ -3214,8 +3226,8 @@ local function InitializeOptions()
             "fadeMinimapButtonsOpacity", db, "number", "Faded Opacity", UNIVERSAL.fadeMinimapButtonsOpacity)
         opacitySettings.fadeMinimapButtonsOpacity = setting
         local slider = Settings.CreateSlider(category, setting, OpacitySliderOptions(),
-            "How much of the picked minimap buttons still shows while faded. At 0% they are hidden "
-            .. "until you mouse over the minimap. Applies at once.")
+            GamepadTip("How much of the picked minimap buttons still shows while faded. At 0% they are hidden "
+            .. "until you mouse over the minimap. Applies at once."))
         GreyIfUnavailable(slider, "fadeMinimapButtons")
         if init and slider and VUI.SettingsSubOption then
             VUI.SettingsSubOption(slider, ADDON_NAME .. "_fadeMinimapButtons",
@@ -3248,8 +3260,9 @@ local function InitializeOptions()
                 "fadeMultiBarsOpacity", db, "number", "Faded Opacity", UNIVERSAL.fadeMultiBarsOpacity)
             opacitySettings.fadeMultiBarsOpacity = setting
             local slider = Settings.CreateSlider(category, setting, OpacitySliderOptions(),
-                "How much of the picked action bars still shows while faded. At 0% they are hidden until you "
-                .. "mouse over them. Action Bar 1 has its own slider, beside Fade Main Action Bar. Applies at once.")
+                GamepadTip("How much of the picked action bars still shows while faded. At 0% they are hidden until "
+                .. "you mouse over them. Action Bar 1 has its own slider, beside Fade Main Action Bar. Applies at "
+                .. "once."))
             GreyIfUnavailable(slider, "fadeActionBars")
             if barsInit and slider and VUI.SettingsSubOption then
                 VUI.SettingsSubOption(slider, ADDON_NAME .. "_fadeActionBars",
