@@ -212,23 +212,160 @@ local function AfterLinksText()
     return #out > 0 and ("\n\n" .. table.concat(out, "\n")) or ""
 end
 
-local function HandleDrop(slotIndex)
-    local entry, errMsg = BuildEntryFromCursor()
-    if not entry then
-        if errMsg then VUI.Print("Priority Rotation", errMsg) end
-        return
-    end
-
+local function PlaceEntry(slotIndex, entry)
     local spells = PR:CurrentProfile().spells
     if slotIndex <= #spells then
         spells[slotIndex] = entry       -- overwrite existing slot
     else
         spells[#spells + 1] = entry     -- append (no sparse gaps)
     end
-
-    ClearCursor()
     PR:SaveCurrentProfile()
     if PR.Editor then PR.Editor:Refresh() end
+end
+
+local function HandleDrop(slotIndex)
+    local entry, errMsg = BuildEntryFromCursor()
+    if not entry then
+        if errMsg then VUI.Print("Priority Rotation", errMsg) end
+        return
+    end
+    ClearCursor()
+    PlaceEntry(slotIndex, entry)
+end
+
+-- ── Controller (audit 2026-12-11 P1, owner-approved 2026-12-13: "it HAS to look like Blizzard made it") ──
+-- With the Gamepad UI there is no cursor to drop from, no right-click and no drag. Select on a slot opens Lib's pick
+-- list (Blizzard's controller-menu look, VUI.OpenPickList; landmine 217): an empty slot lists what can be added --
+-- the same three kinds a drop takes -- and a filled slot Move Up, Move Down, Only After and Remove. The entries are
+-- built exactly as BuildEntryFromCursor builds them. Read with raw C_ queries only (landmines 219, 220): nothing of
+-- Blizzard's spellbook or macro window is opened or called. Mouse play is unchanged.
+local PICK_MAX_ROWS = 18   -- Blizzard's long lists: 18 rows of 20 in the AddOn list's menu (AddonList.lua:647-651)
+local TRINKET_SLOTS = { 13, 14 }   -- INVSLOT_TRINKET1 / INVSLOT_TRINKET2
+
+local function IconLabel(icon, text)
+    if icon then return "|T" .. tostring(icon) .. ":16:16:0:0|t " .. text end
+    return text
+end
+
+-- Every castable spell in your spellbook, in its order: Spell items only (no passives, flyouts, not-yet-learned or
+-- pet actions), skipping hidden, guild and other-specialization tabs (SpellBookItemInfo / SpellBookSkillLineInfo,
+-- SpellBookDocumentation.lua, forever + live).
+function PR.SpellbookChoices()
+    local sb, enum = _G.C_SpellBook, Enum
+    local bank = enum and enum.SpellBookSpellBank and enum.SpellBookSpellBank.Player
+    local spellType = enum and enum.SpellBookItemType and enum.SpellBookItemType.Spell
+    if not (sb and sb.GetNumSpellBookSkillLines and sb.GetSpellBookSkillLineInfo and sb.GetSpellBookItemInfo
+            and bank and spellType) then return {} end
+    local out, seen = {}, {}
+    local okN, nLines = pcall(sb.GetNumSpellBookSkillLines)
+    for line = 1, (okN and tonumber(nLines)) or 0 do
+        local okL, li = pcall(sb.GetSpellBookSkillLineInfo, line)
+        if okL and type(li) == "table" and not li.shouldHide and not li.isGuild and not li.offSpecID then
+            for slot = li.itemIndexOffset + 1, li.itemIndexOffset + li.numSpellBookItems do
+                local okI, info = pcall(sb.GetSpellBookItemInfo, slot, bank)
+                if okI and type(info) == "table" and info.itemType == spellType and not info.isPassive
+                        and not info.isOffSpec and info.name then
+                    local id = info.spellID or info.actionID
+                    if id and not seen[id] then
+                        seen[id] = true
+                        out[#out + 1] = { spellID = id, spellName = info.name, icon = info.iconID, freq = 1 }
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Your general macros, then your character's (GetNumMacros; character macros start after MAX_ACCOUNT_MACROS).
+function PR.MacroChoices()
+    local out = {}
+    if not (GetNumMacros and GetMacroInfo) then return out end
+    local nAcct, nChar = GetNumMacros()
+    local first = MAX_ACCOUNT_MACROS or 120
+    local function Add(index)
+        local name, icon, body = GetMacroInfo(index)
+        if name and name ~= "" and body and body ~= "" then
+            out[#out + 1] = { macroName = name, icon = icon, freq = 1 }
+        end
+    end
+    for i = 1, nAcct or 0 do Add(i) end
+    for i = first + 1, first + (nChar or 0) do Add(i) end
+    return out
+end
+
+-- The trinkets you are wearing (a trinket drop takes any trinket; worn ones are the ones you can use).
+function PR.TrinketChoices()
+    local out, seen = {}, {}
+    for _, slot in ipairs(TRINKET_SLOTS) do
+        local itemID = GetInventoryItemID("player", slot)
+        if itemID and not seen[itemID] then
+            seen[itemID] = true
+            local ok, name, _, quality, _, _, _, _, _, _, icon = pcall(C_Item.GetItemInfo, itemID)
+            if ok and name then
+                out[#out + 1] = { itemID = itemID, itemName = name, itemQuality = quality, icon = icon, freq = 1 }
+            end
+        end
+    end
+    return out
+end
+
+-- The pick list for slot i: what to add on an empty slot, what to do with a filled one.
+function PR.SlotPickItems(i)
+    local spells = PR:CurrentProfile().spells
+    local e = spells[i]
+    local items = {}
+    if e then
+        items[#items + 1] = { title = e.spellName or e.macroName or e.itemName or ("Slot " .. i) }
+        local function Move(to)
+            local entry = table.remove(spells, i)
+            table.insert(spells, to, entry)
+            PR:SaveCurrentProfile()
+            if PR.Editor then PR.Editor:Refresh() end
+        end
+        if i > 1 then items[#items + 1] = { label = "Move Up", button = true, pick = function() Move(i - 1) end } end
+        if i < #spells then
+            items[#items + 1] = { label = "Move Down", button = true, pick = function() Move(i + 1) end }
+        end
+        if FindEntryByKey(e.follows, spells) then
+            items[#items + 1] = { label = "Only After", checkbox = true,
+                picked = function() return e.followOnly and true or false end,
+                pick = function()
+                    e.followOnly = (not e.followOnly) or nil
+                    PR:SaveCurrentProfile()
+                    if PR.Editor then PR.Editor:Refresh() end
+                end }
+        end
+        items[#items + 1] = { label = "Remove", button = true, pick = function()
+            if spells[i] == e then table.remove(spells, i) end
+            PR:SaveCurrentProfile()
+            if PR.Editor then PR.Editor:Refresh() end
+        end }
+        return items
+    end
+    local function Section(title, choices)
+        if #choices == 0 then return end
+        if #items > 0 then items[#items + 1] = { spacer = true } end
+        items[#items + 1] = { title = title }
+        for _, entry in ipairs(choices) do
+            local name = entry.spellName or entry.macroName or entry.itemName
+            items[#items + 1] = { label = IconLabel(entry.icon, name), button = true,
+                pick = function() PlaceEntry(i, entry) end }
+        end
+    end
+    Section("Spells", PR.SpellbookChoices())
+    Section("Macros", PR.MacroChoices())
+    Section("Trinkets", PR.TrinketChoices())
+    if #items == 0 then items[1] = { title = "Nothing to add" } end
+    return items
+end
+
+-- OnSmartNavClick (SmartNavigation.lua:1646-1652): the controller asks the button first; true = handled, so the
+-- mouse-only click never runs. Not handled (falls through to the click) without the Gamepad UI or in combat.
+local function PadSlotClick(anchor, i)
+    if not (VUI.GamepadUIOn and VUI.GamepadUIOn() and VUI.OpenPickList) then return false end
+    return VUI.OpenPickList(anchor, PR.SlotPickItems(i), nil, PICK_MAX_ROWS * (VUI.PICK_LIST_ROW_H or 20)) and true
+        or false
 end
 
 -- The bags' slot border around every icon box, empty or filled (owner, 2026-10-30): an
@@ -321,6 +458,7 @@ function PR:BuildEditor(parent, contentWidth)
             end
         end)
         row:SetScript("OnReceiveDrag", function() HandleDrop(i) end)
+        row.OnSmartNavClick = function(self) return PadSlotClick(self, i) end   -- controller (P1, above)
         -- An empty slot opens the spellbook through the secure overlay (see ToggleSpellBookPanel).
         if PR.SpellbookOpener then
             PR.SpellbookOpener.AddTarget(row, {
@@ -431,6 +569,7 @@ function PR:BuildEditor(parent, contentWidth)
         iconBtn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
 
         iconBtn:SetScript("OnReceiveDrag", function() HandleDrop(i) end)
+        iconBtn.OnSmartNavClick = function() return PadSlotClick(row, i) end   -- controller (P1, above)
         iconBtn:SetScript("OnClick", function(_, btn)
             -- Resolve the list once, as every sibling handler in this file does.
             -- table.remove mutates in place, so the single local stays correct.
@@ -450,20 +589,28 @@ function PR:BuildEditor(parent, contentWidth)
         end)
         iconBtn:SetScript("OnEnter", function(self)
             local e = PR:CurrentProfile().spells[i]
+            -- With the controller there is no drag or right-click: Select opens the slot's list (P1).
+            local pad = VUI.GamepadUIOn and VUI.GamepadUIOn()
+            local function FilledHints()
+                if pad then
+                    GameTooltip:AddLine("Select to move or remove", HIGHLIGHT_FONT_COLOR:GetRGB())
+                else
+                    GameTooltip:AddLine("Drag to move", HIGHLIGHT_FONT_COLOR:GetRGB())
+                    GameTooltip:AddLine(VUI.COL.LIGHTBLUE .. "Right-click to remove|r")
+                end
+            end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             if e and e.spellID then
                 GameTooltip:SetSpellByID(e.spellID)
                 GameTooltip:AddLine(" ")
-                GameTooltip:AddLine("Drag to move", HIGHLIGHT_FONT_COLOR:GetRGB())
-                GameTooltip:AddLine(VUI.COL.LIGHTBLUE .. "Right-click to remove|r")
+                FilledHints()
             elseif e and e.itemID then
                 -- Items use the standard Blizzard item tooltip with quality
                 -- header, ilvl, and use effect — same as hovering an item
                 -- in the character pane.
                 GameTooltip:SetItemByID(e.itemID)
                 GameTooltip:AddLine(" ")
-                GameTooltip:AddLine("Drag to move", HIGHLIGHT_FONT_COLOR:GetRGB())
-                GameTooltip:AddLine(VUI.COL.LIGHTBLUE .. "Right-click to remove|r")
+                FilledHints()
             elseif e and e.macroName then
                 local resolvedSpellID = ExtractSpellFromMacro(e.macroName)
                 if resolvedSpellID then
@@ -478,14 +625,17 @@ function PR:BuildEditor(parent, contentWidth)
                     end
                 end
                 GameTooltip:AddLine(" ")
-                GameTooltip:AddLine("Drag to move", HIGHLIGHT_FONT_COLOR:GetRGB())
-                GameTooltip:AddLine(VUI.COL.LIGHTBLUE .. "Right-click to remove|r")
+                FilledHints()
             else
                 GameTooltip:AddLine("Slot " .. i, HIGHLIGHT_FONT_COLOR:GetRGB())
-                GameTooltip:AddLine("Click to toggle Spellbook · Shift-click to toggle Macros",
-                    LIGHTBLUE_FONT_COLOR:GetRGB())
-                GameTooltip:AddLine("Drag a spell, macro, or trinket here to fill this slot.",
-                    NORMAL_FONT_COLOR:GetRGB())
+                if pad then
+                    GameTooltip:AddLine("Select to add a spell, macro or trinket.", NORMAL_FONT_COLOR:GetRGB())
+                else
+                    GameTooltip:AddLine("Click to toggle Spellbook · Shift-click to toggle Macros",
+                        LIGHTBLUE_FONT_COLOR:GetRGB())
+                    GameTooltip:AddLine("Drag a spell, macro, or trinket here to fill this slot.",
+                        NORMAL_FONT_COLOR:GetRGB())
+                end
             end
             GameTooltip:Show()
         end)

@@ -211,12 +211,31 @@ rotBtn:Execute("macros = newtable(); macros[1] = ''; links = newtable(); armed =
 -- cast as a SPELL or ITEM action (SecureTemplates.lua SECURE_ACTIONS.spell/.item), its conditions read here with
 -- SecureCmdOptionParse -- no macro inside a macro. clickKind/clickVal/clickCond come from the compile (a macro entry
 -- gives its first /cast or /use line, its own conditions kept). The fishing re-equip clicks as two item actions, main
--- hand then off hand (owner, 2026-12-13: it must work on every route). What only macro text can do -- the auto-target
--- lines, the rest of a macro entry's lines -- runs from the bound key only.
+-- hand then off hand (owner, 2026-12-13: it must work on every route). What only macro text can do -- the rest of a
+-- macro entry's lines, Attack (/startattack) -- runs from the bound key only.
+-- AUTO-TARGET ON A CLICK (owner-approved 2026-12-13, with the profile's reacquire on; the key keeps its macro lines
+-- /cleartarget [dead] + /targetenemy [noexists]): a click with a dead target clears it (type "target", unit "none":
+-- SECURE_ACTIONS.target, SecureTemplates.lua:506-519), a click with no target targets the soft target when there is
+-- one ("softenemy": Blizzard's own controller code hard-targets it the same way, Blizzard_GamepadTargeting/
+-- TargetLogic.lua:93-95; the Gamepad UI turns soft enemy targeting on, Blizzard_Gamepad/Core.lua:15). That click casts
+-- nothing and does not use up the step: a press or two per kill. A mouse click finds a soft target only with soft
+-- enemy targeting on.
 rotBtn:WrapScript(rotBtn, "OnClick", [=[
     if down then sawDown = true; return end
     local viaClick = not sawDown
     sawDown = false
+    if viaClick and reacq then
+        if SecureCmdOptionParse('[@target,dead] 1') then
+            self:SetAttribute('type', 'target')
+            self:SetAttribute('unit', 'none')
+            return
+        end
+        if SecureCmdOptionParse('[@target,noexists] 1') and SecureCmdOptionParse('[@softenemy,exists] 1') then
+            self:SetAttribute('type', 'target')
+            self:SetAttribute('unit', 'softenemy')
+            return
+        end
+    end
     local outText, outKind, outVal, outCond = '', nil, nil, nil
     repeat
         if reequipCond and reequipText and SecureCmdOptionParse(reequipCond) then
@@ -797,6 +816,9 @@ function PR:InjectSequence(seq, links, skip, cap, clicks)
                     "followerTurn = true", "skip = newtable()", "cap = newtable()", "capUsed = newtable()",
                     "capN = " .. tostring(tonumber(self.BUFF_FIGHT_TURNS) or 0),
                     "clickKind = newtable()", "clickVal = newtable()", "clickCond = newtable()" }
+    -- The click route's auto-target (press snippet), on with the profile's reacquire and a rotation to play.
+    local profile = self.db and self:CurrentProfile()
+    lines[#lines + 1] = "reacq = " .. ((#seq > 0 and profile and profile.reacquire) and "true" or "false")
     if #seq > 0 then
         for i, macro in ipairs(seq) do
             lines[#lines + 1] = "macros[" .. i .. "] = " .. SafeQuote(macro)

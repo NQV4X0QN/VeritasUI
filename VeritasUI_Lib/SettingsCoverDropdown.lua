@@ -759,10 +759,18 @@ end
 --           radialtick-yellow, ticksquare + checkmark-yellow, text GameFontHighlight 20 high; highlight as
 --           DarkMenuElementTemplate (common-dropdown-customize-mouseover)
 --   title   MenuTemplates.CreateTitle (MenuTemplates.lua:294-300) in Blizzard's yellow; spacer 10 (:559-565)
--- items: { title = "..." } | { spacer = true } | { label, checkbox = bool, picked = fn(), pick = fn() }. A radio pick
--- closes the list, a checkbox pick keeps it open, as Blizzard's menus do. Used only with the Gamepad UI on.
+--   button  MenuTemplates.CreateButton (MenuTemplates.lua:305-317): the text alone, at LEFT, 20 high (MenuVariants.
+--           CreateFontString, MenuVariants.lua:15-20), GameFontHighlight (Compositor.lua:69); closes the menu
+--   scroll  SetScrollMode(maxScrollExtent) (Menu.lua:227-231, layout :1486-1511, MenuProxyMixin:InitScrollLayout
+--           :1862-1876): past maxHeight the rows scroll inside the inset, a MinimalScrollBar on their right, the menu
+--           scrollBarWidth + 10 wider and maxHeight + insets high. Blizzard's is a ScrollBox; ours is a native
+--           ScrollFrame (landmine 216: the controller refuses a ScrollBox of ours).
+-- items: { title = "..." } | { spacer = true } | { label, checkbox = bool, picked = fn(), pick = fn() }
+--        | { label, button = true, pick = fn() }. A radio or button pick closes the list, a checkbox pick keeps it
+-- open, as Blizzard's menus do. Used only with the Gamepad UI on.
 local MENU_INSET_L, MENU_INSET_T, MENU_INSET_R, MENU_INSET_B = 8, 8, 8, 15
 local MENU_PAD_W, MENU_ROW_H, MENU_SPACER = 20, 20, 10
+local MENU_SCROLLBAR_PAD = 10   -- MenuProxyMixin:InitScrollLayout scrollBarPad (Menu.lua:1867)
 
 local function NewPickRow(parent)
     local b = CreateFrame("Button", nil, parent)
@@ -782,9 +790,18 @@ end
 
 -- Returns the width the row needs, as the menu measures it.
 local function SetupPickRow(b, it)
-    local picked = it.picked() and true or false
     b.item = it
     b.box:ClearAllPoints(); b.tick:ClearAllPoints(); b.label:ClearAllPoints()
+    if it.button then
+        b.box:Hide(); b.tick:Hide()
+        b.label:SetPoint("LEFT")
+        b.label:SetText(it.label or "")
+        b.label:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+        b:Show()
+        return b.label:GetStringWidth() or 0
+    end
+    local picked = it.picked() and true or false
+    b.box:Show()
     if it.checkbox then
         b.box:SetAtlas("common-dropdown-ticksquare", true)
         b.tick:SetAtlas("common-dropdown-icon-checkmark-yellow", true)
@@ -812,7 +829,7 @@ local function PickListClick(b)
     it.pick()
     if it.checkbox then
         PlaySound(it.picked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
-        pickList:Fill()
+        pickList:Fill(true)
     else
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
         pickList:Close()
@@ -837,9 +854,41 @@ local function BuildPickList()
     bg:SetAlpha(0.925)
     f.bg, f.rows, f.titles = bg, {}, {}
 
-    function f:Fill()
+    -- The scrolling part (SetScrollMode above), made the first time a list is taller than its maxHeight.
+    function f:EnsureScroll()
+        if self.scroll then return end
+        local scroll = CreateFrame("ScrollFrame", nil, self)
+        local content = CreateFrame("Frame", nil, scroll)
+        content:SetSize(1, 1)
+        scroll:SetScrollChild(content)
+        local okB, bar = pcall(CreateFrame, "EventFrame", nil, self, "MinimalScrollBar")
+        if okB and bar and _G.ScrollUtil and _G.ScrollUtil.InitScrollFrameWithScrollBar then
+            _G.ScrollUtil.InitScrollFrameWithScrollBar(scroll, bar)
+            if scroll.SetPanExtent then scroll:SetPanExtent(MENU_ROW_H) end
+            bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT")
+            bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT")
+        else
+            bar = nil
+            scroll:EnableMouseWheel(true)
+            scroll:SetScript("OnMouseWheel", function(s, delta)
+                local range = s:GetVerticalScrollRange() or 0
+                s:SetVerticalScroll(math.max(0, math.min(range, (s:GetVerticalScroll() or 0) - delta * MENU_ROW_H)))
+            end)
+        end
+        self.scroll, self.content, self.bar = scroll, content, bar
+    end
+
+    function f:Fill(keepScroll)
         local items = self.items or {}
-        local need, y, nRow, nTitle = 0, MENU_INSET_T, 0, 0
+        local total = 0
+        for _, it in ipairs(items) do total = total + (it.spacer and MENU_SPACER or MENU_ROW_H) end
+        local scrolling = self.maxHeight and total > self.maxHeight
+        local host, x0, y0 = self, MENU_INSET_L, MENU_INSET_T
+        if scrolling then
+            self:EnsureScroll()
+            host, x0, y0 = self.content, 0, 0
+        end
+        local need, y, nRow, nTitle = 0, y0, 0, 0
         local placed = {}
         for _, it in ipairs(items) do
             if it.spacer then
@@ -848,9 +897,10 @@ local function BuildPickList()
                 nTitle = nTitle + 1
                 local fs = self.titles[nTitle] or self:CreateFontString(nil, "ARTWORK", "GameFontNormal")
                 self.titles[nTitle] = fs
+                if fs:GetParent() ~= host then fs:SetParent(host) end
                 fs:ClearAllPoints()
                 fs:SetHeight(MENU_ROW_H)
-                fs:SetPoint("TOPLEFT", MENU_INSET_L, -y)
+                fs:SetPoint("TOPLEFT", host, "TOPLEFT", x0, -y)
                 fs:SetText(it.title)
                 fs:Show()
                 need = math.max(need, fs:GetStringWidth() or 0)
@@ -863,8 +913,9 @@ local function BuildPickList()
                     b:SetScript("OnClick", PickListClick)
                     self.rows[nRow] = b
                 end
+                if b:GetParent() ~= host then b:SetParent(host) end
                 b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", MENU_INSET_L, -y)
+                b:SetPoint("TOPLEFT", host, "TOPLEFT", x0, -y)
                 need = math.max(need, SetupPickRow(b, it))
                 placed[#placed + 1] = b
                 y = y + MENU_ROW_H
@@ -874,14 +925,30 @@ local function BuildPickList()
         for i = nTitle + 1, #self.titles do self.titles[i]:Hide() end
         local interior = math.ceil(need) + MENU_PAD_W
         for _, b in ipairs(placed) do b:SetWidth(interior) end
-        self:SetSize(interior + MENU_INSET_L + MENU_INSET_R, y + MENU_INSET_B)
+        if scrolling then
+            local barW = self.bar and (self.bar:GetWidth() or 0) or 0
+            local scroll = self.scroll
+            scroll:ClearAllPoints()
+            scroll:SetPoint("TOPLEFT", self, "TOPLEFT", MENU_INSET_L, -MENU_INSET_T)
+            scroll:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -(MENU_INSET_R + barW), MENU_INSET_B)
+            self.content:SetSize(interior + MENU_SCROLLBAR_PAD, total)
+            scroll:Show()
+            if self.bar then self.bar:Show() end
+            if not keepScroll then scroll:SetVerticalScroll(0) end
+            self:SetSize(interior + MENU_INSET_L + MENU_INSET_R + barW + MENU_SCROLLBAR_PAD,
+                self.maxHeight + MENU_INSET_T + MENU_INSET_B)
+        else
+            if self.scroll then self.scroll:Hide() end
+            if self.bar then self.bar:Hide() end
+            self:SetSize(interior + MENU_INSET_L + MENU_INSET_R, y + MENU_INSET_B)
+        end
     end
 
     function f:Close()
         self:Hide()
         GameTooltip:Hide()
         local onClose = self.onClose
-        self.items, self.anchor, self.onClose = nil, nil, nil
+        self.items, self.anchor, self.onClose, self.maxHeight = nil, nil, nil, nil
         if self._vuiGamepad then
             self._vuiGamepad = nil
             GamepadPopup("HandlePopupHide", self)
@@ -897,7 +964,10 @@ local function BuildPickList()
     return f
 end
 
-function VUI.OpenPickList(anchor, items, onClose)
+-- maxHeight (optional): past this many pixels of rows the list scrolls, as Blizzard's SetScrollMode. Blizzard's long
+-- lists use 20 per row: 18 rows in the AddOn list's character menu (AddonList.lua:647-651), 10 in Text to Speech's.
+VUI.PICK_LIST_ROW_H = MENU_ROW_H
+function VUI.OpenPickList(anchor, items, onClose, maxHeight)
     if InCombatLockdown() then return false end   -- the controller code refuses pop-ups in combat (see above)
     pickList = pickList or BuildPickList()
     if pickList:IsShown() then
@@ -906,6 +976,7 @@ function VUI.OpenPickList(anchor, items, onClose)
         if same then return true end
     end
     pickList.items, pickList.anchor, pickList.onClose = items, anchor, onClose
+    pickList.maxHeight = type(maxHeight) == "number" and maxHeight > 0 and maxHeight or nil
     pickList:ClearAllPoints()
     pickList:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
     pickList:Fill()
