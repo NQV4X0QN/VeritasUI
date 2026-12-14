@@ -107,9 +107,13 @@ local function Tick()
     end
 end
 
+local function MicroButton()
+    return (VUI.IS_FOREVER and _G.SpellbookMicroButton) or _G.PlayerSpellsMicroButton
+end
+
 local function Build()
     if overlay or InCombatLockdown() then return overlay ~= nil end
-    local micro = (VUI.IS_FOREVER and _G.SpellbookMicroButton) or _G.PlayerSpellsMicroButton
+    local micro = MicroButton()
     if not micro then return false end
 
     overlay = CreateFrame("Button", "VUIPRSpellbookOpener", UIParent, "SecureActionButtonTemplate")
@@ -179,6 +183,31 @@ end
 -- True once the overlay exists. Callers keep a fallback for when it cannot (no micro button).
 function PR.SpellbookOpener.Ready()
     return Build()
+end
+
+-- ⚠ CONTROLLER (audit 2026-12-11 P3, owner 2026-12-13: "Pressing the button should open the spell book"). The
+-- overlay above follows the mouse pointer, which the controller never moves, and the controller presses the button
+-- it has selected -- our insecure one. So with the Gamepad UI on, the Spellbook button itself is a secure button
+-- with the overlay's action (type "click" on the menu-bar spellbook button). The controller presses it through
+-- MouseDown/MouseUp in SecureCallOptionalFunction (SmartNavigation.lua:1639-1652), so its secure action runs as
+-- Blizzard's and the micro button's OnClick opens the spellbook as the menu bar does (MainMenuBarMicroButtons.lua:
+-- 947-959; it never checks that the hidden bar is shown). Only with the Gamepad UI on: a secure child makes the window
+-- protected in combat, and with the Gamepad UI our windows are closed at combat start and refused during it
+-- (landmine 214). nil when it cannot be made (in combat, no micro button): the caller keeps its ordinary button.
+-- HYPOTHESIS, to be measured: the spellbook opens untainted from the controller press (its spells usable, no
+-- blocked-action message), and the window still closes at combat start.
+function PR.SpellbookOpener.PadButton(parent, template)
+    if InCombatLockdown() or not (VUI.GamepadUIOn and VUI.GamepadUIOn()) then return nil end
+    local micro = MicroButton()
+    if not micro then return nil end
+    local ok, b = pcall(CreateFrame, "Button", nil, parent,
+        "SecureActionButtonTemplate" .. (template and (", " .. template) or ""))
+    if not (ok and b) then return nil end
+    b:RegisterForClicks("AnyUp")
+    b:SetAttribute("useOnKeyDown", false)
+    b:SetAttribute("type", "click")
+    b:SetAttribute("clickbutton", micro)
+    return b
 end
 
 local loader = CreateFrame("Frame")

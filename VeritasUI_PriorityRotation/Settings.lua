@@ -508,6 +508,16 @@ local function BuildMainWindow()
             PR.ToggleSpellBookPanel()
         end)
         if PR.SpellbookOpener then PR.SpellbookOpener.AddTarget(spellBtn) end
+        -- With the controller the same button, made secure, opens it (SpellbookOpener.PadButton, audit P3).
+        local padSpell = PR.SpellbookOpener and PR.SpellbookOpener.PadButton
+            and PR.SpellbookOpener.PadButton(cont, "MagicButtonTemplate")
+        if padSpell then
+            padSpell:SetSize(HALF, 24)
+            padSpell:SetPoint("TOPLEFT", (specDD or divTools), "BOTTOMLEFT", 0, -10)
+            padSpell:SetText("Spellbook")
+            spellBtn:Hide()
+            win.padSpellBtn = padSpell
+        end
 
         -- Macros toggle. ShowMacroFrame opens (and load-on-demands the
         -- Blizzard_MacroUI addon). Once loaded, MacroFrame is the global
