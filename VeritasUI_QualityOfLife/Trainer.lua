@@ -927,11 +927,10 @@ local function Follow()
         button:SetPoint(point, target, rel, 0, y)
         anchoredTo = key
     end
-    local scale = ind:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    -- A child of the minimap's container (Lib VUI.MinimapButtonParent): scale and alpha relative to it, so the row's
+    -- look is matched without counting the parent's twice.
+    local scale, rowAlpha = VUI.RelativeScaleAlpha(ind, button:GetParent() or VUI.MinimapButtonParent())
     if scale > 0 and math.abs(button:GetScale() - scale) > 0.001 then button:SetScale(scale) end
-    -- On the layer of Blizzard's own minimap buttons, so it sits under the minimap's Edit Mode box like them (owner,
-    -- 2026-12-13; Lib VUI.MatchMinimapButtonLayer, measured values there).
-    if VUI.MatchMinimapButtonLayer then VUI.MatchMinimapButtonLayer(button) end
     -- The alerts row's alpha, so Interface's Fade Minimap Alerts fades it too -- except while it pulses (owner,
     -- 2026-11-28): faded, the pulse would be missed; a click ends the pulse and it fades with the row again.
     -- RELEASE after that click (owner: it vanished at once, jarring): it stays while the mouse is on it, then
@@ -939,7 +938,6 @@ local function Follow()
     -- 0.15 s leave grace and Fade Delay (VUI.GetFadeDelay), then VUI.SmoothFade over 0.5 s (Lib.lua:258-261,
     -- :521-529). Then it follows the row directly again.
     local pulsing = button.Glow and button.Glow:IsShown()
-    local rowAlpha = ind:GetEffectiveAlpha()
     -- Back to full while a release fade may still be running: SetAlpha alone does not stop VUI.SmoothFade, the fade
     -- would finish at its old target (landmine 211, audit 2026-12-11 Q15); the zero-length fade to 1 cancels it.
     local function Full()
@@ -1099,11 +1097,10 @@ local function ShowTip(self)
 end
 
 local function Build()
-    button = CreateFrame("Button", "VUIQoLTrainerButton", UIParent)
+    -- Inside the minimap's frames, so the minimap's Edit Mode box covers it like Blizzard's buttons (owner-measured
+    -- 2026-12-13; Lib VUI.MinimapButtonParent). Its strata and level come from that parent.
+    button = CreateFrame("Button", "VUIQoLTrainerButton", VUI.MinimapButtonParent())
     button:SetSize(SIZE_W, SIZE_H)
-    -- The layer of Blizzard's own minimap buttons (Lib VUI.MatchMinimapButtonLayer), kept on every Follow; MEDIUM only
-    -- if Lib lacks it. Was MEDIUM, which drew over the minimap's Edit Mode box (owner, 2026-12-13).
-    if VUI.MatchMinimapButtonLayer then VUI.MatchMinimapButtonLayer(button) else button:SetFrameStrata("MEDIUM") end
     local frameTex = button:CreateTexture(nil, "ARTWORK")
     frameTex:SetAtlas("ui-hud-minimap-addon-indicator", true)
     frameTex:SetPoint("CENTER")

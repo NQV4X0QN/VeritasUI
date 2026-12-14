@@ -241,19 +241,29 @@ function VUI.SuppressFrame(f)
     end
 end
 
--- A button of ours beside the minimap (Quality of Life's Trainer and Great Vault buttons) sits on the SAME layer as
--- Blizzard's own minimap buttons: the strata and level of the Tracking button (fallback the calendar), read each time
--- it is placed, so it is drawn and covered exactly as they are -- under the minimap's blue Edit Mode box like them.
--- MEASURED (owner, Forever, Edit Mode open, 2026-12-13): MinimapCluster.Tracking.Button LOW / 3, GameTimeFrame LOW / 4,
--- both under the box; ours MEDIUM / 1 drew over it, and LOW / 999 (one under the box's 1000) still did. Only the
--- button passed in is written.
-function VUI.MatchMinimapButtonLayer(button)
+-- A button of ours beside the minimap (Quality of Life's Trainer and Great Vault buttons) is a CHILD of the minimap's
+-- container frame, as the minimap itself is, so the minimap's Edit Mode box covers it as it covers Blizzard's pieces.
+-- MEASURED (owner, Forever, 2026-12-13): a button parented to UIParent drew over the box at every level tried (MEDIUM /
+-- 1, LOW / 999, LOW / 3 -- Blizzard's Tracking button is LOW / 3 and is covered), and the same button reparented into
+-- MinimapCluster was covered at once. MinimapCluster.MinimapContainer, not MinimapCluster: the cluster lays itself out
+-- from its children (MinimapCluster inherits ResizeLayoutFrame, forever Blizzard_Minimap/Mainline/Minimap.xml:3;
+-- BaseLayoutMixin:AddLayoutChildren reads each child's ignoreInLayout, Blizzard_SharedXML/LayoutFrame.lua:35-41), so
+-- a child of ours there would either change its size or need a field of ours that Blizzard's Edit Mode layout reads
+-- (landmine 114's family). The container is a plain frame (Minimap.xml:47), the map inside it is covered by the box.
+-- UIParent if there is no minimap container.
+function VUI.MinimapButtonParent()
     local c = _G.MinimapCluster
-    local ref = (c and c.Tracking and c.Tracking.Button) or _G.GameTimeFrame
-    if not (button and ref and ref.GetFrameStrata and ref.GetFrameLevel) then return end
-    local strata, level = ref:GetFrameStrata(), ref:GetFrameLevel()
-    if strata and button:GetFrameStrata() ~= strata then button:SetFrameStrata(strata) end
-    if level and button:GetFrameLevel() ~= level then button:SetFrameLevel(level) end
+    return (c and c.MinimapContainer) or UIParent
+end
+
+-- The scale and alpha that make a child of `parent` look like `ref` (a frame under the same cluster): the ratio of
+-- their effective values, so nothing is counted twice now that the button inherits its parent's.
+function VUI.RelativeScaleAlpha(ref, parent)
+    parent = parent or UIParent
+    local ps, pa = parent:GetEffectiveScale(), parent:GetEffectiveAlpha()
+    local scale = (ps and ps > 0) and ref:GetEffectiveScale() / ps or 1
+    local alpha = (pa and pa > 0.001) and math.min(1, ref:GetEffectiveAlpha() / pa) or ref:GetAlpha()
+    return scale, alpha
 end
 
 ----------------------------------------------------------------

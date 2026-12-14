@@ -3360,12 +3360,10 @@ local GreatVault = {}
             button:SetPoint(point, target, rel, 0, y)
             anchoredTo = key
         end
-        local scale = ind:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        -- A child of the minimap's container (Lib VUI.MinimapButtonParent): scale and alpha relative to it.
+        local scale, rowAlpha = VUI.RelativeScaleAlpha(ind, button:GetParent() or VUI.MinimapButtonParent())
         if scale > 0 and math.abs(button:GetScale() - scale) > 0.001 then button:SetScale(scale) end
-        -- On the layer of Blizzard's own minimap buttons (Lib VUI.MatchMinimapButtonLayer): under the minimap's Edit
-        -- Mode box like them; MEDIUM drew over it (Trainer button, owner, 2026-12-13).
-        if VUI.MatchMinimapButtonLayer then VUI.MatchMinimapButtonLayer(button) end
-        local alpha = ind:GetEffectiveAlpha() * OPACITY
+        local alpha = rowAlpha * OPACITY
         if button:GetAlpha() ~= alpha then button:SetAlpha(alpha) end
         if not button:IsShown() then button:Show() end
     end
@@ -3377,9 +3375,10 @@ local GreatVault = {}
     end
 
     local function Build()
-        button = CreateFrame("Button", "VUIQoLGreatVaultButton", UIParent)
+        -- Inside the minimap's frames, under its Edit Mode box like Blizzard's buttons (Lib VUI.MinimapButtonParent;
+        -- the Trainer button's owner-measured fix, 2026-12-13). Strata and level come from that parent.
+        button = CreateFrame("Button", "VUIQoLGreatVaultButton", VUI.MinimapButtonParent())
         button:SetSize(SIZE, SIZE)
-        button:SetFrameStrata("MEDIUM")
         button:SetNormalAtlas("ui-journeys-greatvault-button")
         button:SetPushedAtlas("ui-journeys-greatvault-button-pressed")
         local pushed = button:GetPushedTexture()
