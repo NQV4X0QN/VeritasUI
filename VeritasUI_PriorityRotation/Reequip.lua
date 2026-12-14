@@ -60,29 +60,34 @@ end
 
 local armedText   -- what the snippet holds now (nil = nothing armed)
 
-local function SetSnippet(cond, text)
+local function SetSnippet(cond, text, mhName, ohName)
     local btn = PR.rotBtn
     if not (btn and btn.Execute) then return end
     if InCombatLockdown() then
-        VUI.CombatQueue.Add(function() SetSnippet(cond, text) end)
+        VUI.CombatQueue.Add(function() SetSnippet(cond, text, mhName, ohName) end)
         return
     end
+    -- reequipMH / reequipOH: the same weapons by name, for a click or controller press, which puts them back as item
+    -- actions (Core.lua press snippet, CLICK PRESSES; owner, 2026-12-13: re-equip must work on every route).
     if cond and text then
-        btn:Execute("reequipCond = " .. Quote(cond) .. "; reequipText = " .. Quote(text))
+        btn:Execute("reequipCond = " .. Quote(cond) .. "; reequipText = " .. Quote(text)
+            .. "; reequipMH = " .. (mhName and Quote(mhName) or "nil")
+            .. "; reequipOH = " .. (ohName and Quote(ohName) or "nil") .. "; reequipOHPending = false")
     else
-        btn:Execute("reequipCond = nil; reequipText = nil")
+        btn:Execute("reequipCond = nil; reequipText = nil; reequipMH = nil; reequipOH = nil; reequipOHPending = false")
     end
     armedText = text
 end
 
--- The re-equip macro for the remembered hands, or nil when there is nothing to put back.
+-- The re-equip macro for the remembered hands, or nil when there is nothing to put back; then the two names.
 local function BuildText(mh, oh)
     local lines = {}
     local mhName, ohName = ItemName(mh), ItemName(oh)
-    if mhName and not IsPole(mh) then lines[#lines + 1] = format("/equipslot %d %s", MAIN, mhName) end
+    if mhName and IsPole(mh) then mhName = nil end
+    if mhName then lines[#lines + 1] = format("/equipslot %d %s", MAIN, mhName) end
     if ohName then lines[#lines + 1] = format("/equipslot %d %s", OFF, ohName) end
     if #lines == 0 then return nil end
-    return table.concat(lines, "\n")
+    return table.concat(lines, "\n"), mhName, ohName
 end
 
 local last = {}       -- the hands the last time no pole was held
@@ -118,27 +123,41 @@ local function Recall()
     if type(h) == "table" then last.mh, last.oh = h.mh, h.oh end
 end
 
+local armedOH   -- the off hand armed with it, by name (a click puts the hands back one press at a time)
+
 local function Sample()
     pending = nil
     local mh, oh = Hands()
     if IsPole(mh) then
         Recall()
-        local text = BuildText(last.mh, last.oh)
-        if not text and (last.mh or last.oh) and C_Item.RequestLoadItemDataByID then
-            -- Recalled at login before the game has the weapons' names: ask, and sample again when they arrive.
-            for _, id in ipairs({ last.mh, last.oh }) do pcall(C_Item.RequestLoadItemDataByID, id) end
-            waitingNames = true
+        -- Every remembered hand by name first (audit 2026-12-11 P5): arming with one name still unknown put back only
+        -- the other hand, and the next sample then saved "no off hand". Ask for each missing one and wait.
+        local missing = false
+        for _, id in pairs({ mh = last.mh, oh = last.oh }) do
+            if not ItemName(id) and not (id == last.mh and IsPole(id)) then
+                missing = true
+                if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+            end
         end
+        if missing then waitingNames = true; return end
+        local text, mhName, ohName = BuildText(last.mh, last.oh)
         if text and text ~= armedText then
             local okS, poles = pcall(C_Item.GetItemSubClassInfo, WEAPON, FISHING_POLES)
             if okS and type(poles) == "string" and poles ~= "" then
-                SetSnippet(format("[equipped:%s] 1", poles), text)
+                SetSnippet(format("[equipped:%s] 1", poles), text, mhName, ohName)
+                armedOH = ohName
             end
         end
     else
+        -- A click put the main hand back and the off hand comes with the next press: keep it remembered and armed.
+        if armedText and armedOH and not oh then
+            last.mh = mh
+            Remember(mh, last.oh)
+            return
+        end
         last.mh, last.oh = mh, oh
         Remember(mh, oh)
-        if armedText then SetSnippet(nil, nil) end
+        if armedText then SetSnippet(nil, nil); armedOH = nil end
     end
 end
 

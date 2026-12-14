@@ -210,8 +210,9 @@ rotBtn:Execute("macros = newtable(); macros[1] = ''; links = newtable(); armed =
 -- casts). A /click press is a release with no key-down before it (the key binding sends both). For those the step is
 -- cast as a SPELL or ITEM action (SecureTemplates.lua SECURE_ACTIONS.spell/.item), its conditions read here with
 -- SecureCmdOptionParse -- no macro inside a macro. clickKind/clickVal/clickCond come from the compile (a macro entry
--- gives its first /cast or /use line, its own conditions kept). What only macro text can do -- the auto-target lines,
--- the re-equip macro, the rest of a macro entry's lines -- runs from the bound key only.
+-- gives its first /cast or /use line, its own conditions kept). The fishing re-equip clicks as two item actions, main
+-- hand then off hand (owner, 2026-12-13: it must work on every route). What only macro text can do -- the auto-target
+-- lines, the rest of a macro entry's lines -- runs from the bound key only.
 rotBtn:WrapScript(rotBtn, "OnClick", [=[
     if down then sawDown = true; return end
     local viaClick = not sawDown
@@ -220,8 +221,20 @@ rotBtn:WrapScript(rotBtn, "OnClick", [=[
     repeat
         if reequipCond and reequipText and SecureCmdOptionParse(reequipCond) then
             outText = reequipText
+            -- A click puts the main hand back as an item action (by name: it goes to its usual slot), and the
+            -- next click the off hand (reequipOHPending); the key press runs both /equipslot lines at once.
+            if reequipMH then outKind, outVal, outCond = 'item', reequipMH, '' end
+            if viaClick then reequipOHPending = reequipOH ~= nil end
             break
         end
+        if viaClick and reequipOHPending then
+            reequipOHPending = false
+            if reequipOH then
+                outKind, outVal, outCond = 'item', reequipOH, ''
+                break
+            end
+        end
+        reequipOHPending = false
         local inWindow = false
         local picked = false
         if links and #links > 0 then
