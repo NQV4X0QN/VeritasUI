@@ -31,8 +31,6 @@ local function ToggleSpellBookPanel()
     -- controller's Main Menu holds the Spellbook (audit 2026-12-11 P3, owner-measured).
     if VUI.GamepadUIOn and VUI.GamepadUIOn() then
         VUI.Print("Priority Rotation", "Open your spellbook from the controller's Main Menu (Spellbook).")
-        -- TEST BUILD (audit P3): why the secure Spellbook button was not made. Remove before release.
-        if PR._padSpellWhy then VUI.Print("Priority Rotation", VUI.COL.GRAY .. "[test] " .. PR._padSpellWhy .. "|r") end
         return
     end
     VUI.Print("Priority Rotation", "Open your spellbook from the menu bar or its key binding.")

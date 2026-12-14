@@ -518,7 +518,8 @@ local function BuildMainWindow()
         -- plain button's offset inside it, measured once the tab is laid out (it depends only on the tab's own layout,
         -- fixed for the session -- the Gamepad UI switch reloads -- so it holds wherever the window is placed). Made
         -- out of combat when the tab is shown; until then, or if anything fails, the plain button stays.
-        -- TEST BUILD: why it was not made is kept in PR._padSpellWhy and shown with the plain button's message.
+        -- Owner-confirmed 2026-12-13 (5c90986, Forever controller). Why it was not made is kept in PR._padSpellWhy
+        -- for the headless suite.
         local padSpell, padPlaced, padRetry
         local function PlacePadSpellbook()
             if padPlaced or InCombatLockdown() or not (VUI.GamepadUIOn and VUI.GamepadUIOn()) then return end
