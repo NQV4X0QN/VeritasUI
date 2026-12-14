@@ -159,7 +159,8 @@ rotBtn:Show()
 PR.AFTER_PRESSES = 4
 rotBtn:Execute("macros = newtable(); macros[1] = ''; links = newtable(); armed = newtable(); nextLink = 0;"
     .. " followerTurn = true; skip = newtable(); armPresses = " .. PR.AFTER_PRESSES
-    .. "; cap = newtable(); capUsed = newtable(); capN = 0")
+    .. "; cap = newtable(); capUsed = newtable(); capN = 0; clickKind = newtable(); clickVal = newtable();"
+    .. " clickCond = newtable(); sawDown = false")
 
 -- PARITY BUG (found 2026-07-11, latent since inception): the keybind path
 -- (SetOverrideBindingClick) delivers TWO clicks per physical press — key-down
@@ -203,86 +204,126 @@ rotBtn:Execute("macros = newtable(); macros[1] = ''; links = newtable(); armed =
 -- on all 1302 outside.
 -- Re-equip (Reequip.lua): while a Fishing Pole is in the main hand, a press puts the remembered weapons back
 -- instead of stepping; reequipCond/reequipText are set out of combat by Reequip.lua, nil when nothing is armed.
+-- CLICK PRESSES (audit 2026-12-11 P4, owner-measured 2026-12-13): a mouse click on the bar's Attack button, and every
+-- controller press, reach this button through the macro's "/click PRAttackButton" -- and a macro run from inside that
+-- macro never casts (both measured: the click arrives, the step advances, nothing casts; the bound key, a direct click,
+-- casts). A /click press is a release with no key-down before it (the key binding sends both). For those the step is
+-- cast as a SPELL or ITEM action (SecureTemplates.lua SECURE_ACTIONS.spell/.item), its conditions read here with
+-- SecureCmdOptionParse -- no macro inside a macro. clickKind/clickVal/clickCond come from the compile (a macro entry
+-- gives its first /cast or /use line, its own conditions kept). What only macro text can do -- the auto-target lines,
+-- the re-equip macro, the rest of a macro entry's lines -- runs from the bound key only.
 rotBtn:WrapScript(rotBtn, "OnClick", [=[
-    if down then return end
-    if reequipCond and reequipText and SecureCmdOptionParse(reequipCond) then
-        self:SetAttribute('macrotext', reequipText)
-        return
-    end
-    local inWindow = false
-    if links and #links > 0 then
-        local channeling, open = false, false
-        for i = 1, #links do
-            if SecureCmdOptionParse(links[i][1]) then
-                armed[i] = armPresses
-                channeling = true
-            elseif (armed[i] or 0) > 0 then
-                open = true
-            end
+    if down then sawDown = true; return end
+    local viaClick = not sawDown
+    sawDown = false
+    local outText, outKind, outVal, outCond = '', nil, nil, nil
+    repeat
+        if reequipCond and reequipText and SecureCmdOptionParse(reequipCond) then
+            outText = reequipText
+            break
         end
-        if channeling then
-            nextLink = 0
-            followerTurn = true
-        elseif open or not followerTurn then
-            -- "not followerTurn": the press after the last try is still in the window.
-            inWindow = true
-            if followerTurn then
-                followerTurn = false
-                local n = #links
-                for k = 1, n do
-                    local i = (nextLink + k - 1) % n + 1
-                    if (armed[i] or 0) > 0 then
-                        armed[i] = armed[i] - 1
-                        nextLink = i
-                        self:SetAttribute('macrotext', links[i][2])
-                        return
-                    end
+        local inWindow = false
+        local picked = false
+        if links and #links > 0 then
+            local channeling, open = false, false
+            for i = 1, #links do
+                if SecureCmdOptionParse(links[i][1]) then
+                    armed[i] = armPresses
+                    channeling = true
+                elseif (armed[i] or 0) > 0 then
+                    open = true
                 end
-            else
+            end
+            if channeling then
+                nextLink = 0
                 followerTurn = true
+            elseif open or not followerTurn then
+                -- "not followerTurn": the press after the last try is still in the window.
+                inWindow = true
+                if followerTurn then
+                    followerTurn = false
+                    local n = #links
+                    for k = 1, n do
+                        local i = (nextLink + k - 1) % n + 1
+                        if (armed[i] or 0) > 0 then
+                            armed[i] = armed[i] - 1
+                            nextLink = i
+                            outText, outKind, outVal, outCond = links[i][2], links[i][3], links[i][4], links[i][5]
+                            picked = true
+                            break
+                        end
+                    end
+                else
+                    followerTurn = true
+                end
             end
         end
-    end
-    local step = tonumber(self:GetAttribute('step'))
-    if not macros or #macros == 0 then return end
-    if inWindow then
-        local guard = #macros
-        while skip[step] and guard > 1 do
-            step = step % #macros + 1
-            guard = guard - 1
-        end
-    end
-    -- Long buffs (PR.BUFF_FIGHT_TURNS): in combat, cap[step] names a long-buff spell, and once its turns this fight
-    -- reach capN its steps are passed over. capUsed is emptied out of combat after each fight (PLAYER_REGEN_DISABLED
-    -- queues it) and at every compile. Turns, not casts: this code cannot see whether the cast landed.
-    if capN > 0 and SecureCmdOptionParse('[combat] 1') then
-        local guard = #macros
-        while cap[step] and (capUsed[cap[step]] or 0) >= capN and guard > 0 do
-            step = step % #macros + 1
-            guard = guard - 1
-        end
-        if cap[step] then
-            if (capUsed[cap[step]] or 0) >= capN then
-                self:SetAttribute('macrotext', '')   -- every step is a spent long buff
-                return
+        if picked then break end
+        local step = tonumber(self:GetAttribute('step'))
+        if not macros or #macros == 0 then break end
+        if inWindow then
+            local guard = #macros
+            while skip[step] and guard > 1 do
+                step = step % #macros + 1
+                guard = guard - 1
             end
-            capUsed[cap[step]] = (capUsed[cap[step]] or 0) + 1
         end
+        -- Long buffs (PR.BUFF_FIGHT_TURNS): in combat, cap[step] names a long-buff spell, and once its turns this
+        -- fight reach capN its steps are passed over. capUsed is emptied out of combat after each fight
+        -- (PLAYER_REGEN_DISABLED queues it) and at every compile. Turns, not casts: this code cannot see whether the
+        -- cast landed.
+        local spent = false
+        if capN > 0 and SecureCmdOptionParse('[combat] 1') then
+            local guard = #macros
+            while cap[step] and (capUsed[cap[step]] or 0) >= capN and guard > 0 do
+                step = step % #macros + 1
+                guard = guard - 1
+            end
+            if cap[step] then
+                if (capUsed[cap[step]] or 0) >= capN then
+                    spent = true   -- every step is a spent long buff
+                else
+                    capUsed[cap[step]] = (capUsed[cap[step]] or 0) + 1
+                end
+            end
+        end
+        if spent then break end
+        outText, outKind, outVal, outCond = macros[step] or '', clickKind[step], clickVal[step], clickCond[step]
+        step = step % #macros + 1
+        self:SetAttribute('step', step)
+    until true
+    if viaClick then
+        local v, tgt
+        if outKind and outVal then v, tgt = SecureCmdOptionParse((outCond or '') .. outVal) end
+        if v and v ~= '' then
+            self:SetAttribute('type', outKind)
+            self:SetAttribute(outKind, v)
+            self:SetAttribute('unit', tgt)
+        else
+            self:SetAttribute('type', nil)
+        end
+    else
+        self:SetAttribute('type', 'macro')
+        self:SetAttribute('macrotext', outText)
     end
-    self:SetAttribute('macrotext', macros[step] or '')
-    step = step % #macros + 1
-    self:SetAttribute('step', step)
 ]=])
 
 PR.rotBtn = rotBtn
 -- /pr debug (audit 2026-12-11 P4 diagnostic): one chat line per click the rotation button receives, with its mouse
--- button, whether it was the key-down half, and the step it was given -- to tell whether a press reaches it at all.
+-- button, whether it was the key-down half, and what it was given -- to tell whether a press reaches it at all.
 -- Our own button, after its secure handler; reads only.
 rotBtn:HookScript("PostClick", function(self, button, down)
     if not PR.debug then return end
-    local mt = self:GetAttribute("macrotext")
+    local kind = self:GetAttribute("type")
+    local what
+    if kind == "macro" then
+        local mt = self:GetAttribute("macrotext")
+        what = type(mt) == "string" and (mt:match("[^\n]*$") or "") or "?"
+    else
+        what = tostring(kind) .. " " .. tostring(kind and self:GetAttribute(kind))
+    end
     VUI.Print("Priority Rotation", VUI.COL.GRAY .. "[debug]|r click " .. tostring(button) .. " down=" .. tostring(down)
-        .. " -> " .. (type(mt) == "string" and (mt:match("[^\n]*$") or "") or "?"))
+        .. " -> " .. what)
 end)
 
 ----------------------------------------------------------------
@@ -403,6 +444,20 @@ function PR.EntryKey(e)
     return nil
 end
 
+-- A macro entry's click form (CLICK PRESSES at the press snippet): its first /cast or /use line, conditions and all
+-- (SecureCmdOptionParse reads them in the snippet). nil when it has neither: only the bound key can run it.
+function PR.MacroClickForm(body)
+    if type(body) ~= "string" then return nil end
+    for line in body:gmatch("[^\n]+") do
+        local cmd, rest = line:match("^%s*/(%a+)%s+(.-)%s*$")
+        cmd = cmd and cmd:lower()
+        if (cmd == "cast" or cmd == "use") and rest and rest ~= "" then
+            return cmd == "cast" and "spell" or "item", rest
+        end
+    end
+    return nil
+end
+
 ----------------------------------------------------------------
 --  Smooth-Weave Compiler (v1.9.6 — replaces the clumping interleave)
 --
@@ -457,6 +512,7 @@ function PR:CompileSequence()
 
     self:MarkChannelEntries()   -- a spell dropped or a spec switched to since the channel was seen
     local seq, names, links = {}, {}, {}
+    self._clickByText = {}
     local skippedBuffs, buffSig, wakeAt = {}, {}, nil   -- spell entries left out because their buff is on you
     local capText = {}   -- macrotext -> long-buff spell name (capped per fight)
     local profile = self:CurrentProfile()
@@ -476,12 +532,15 @@ function PR:CompileSequence()
         for _, e in ipairs(profile.spells) do
             if e then
                 local macrotext, entryName
+                local clickKind, clickVal, clickCond   -- the press snippet's click form (CLICK PRESSES)
                 if e.macroName then
                     local mName, mIcon, mBody = GetMacroInfo(e.macroName)
                     if mBody and mBody ~= "" then
                         macrotext = mBody
                         entryName = "[MACRO:" .. (mName or e.macroName) .. "]"
                         if mIcon then e.icon = mIcon end   -- keep editor icon current
+                        clickKind, clickVal = PR.MacroClickForm(mBody)
+                        clickCond = ""
                         -- Macro is back; reset warning state so a future
                         -- delete-and-recompile warns again.
                         PR._missingMacroWarned[e.macroName] = nil
@@ -503,6 +562,8 @@ function PR:CompileSequence()
                     end
                     macrotext = "/use " .. (e.combatOnly and "[combat, nochanneling] "
                         or "[nochanneling] ") .. useTarget
+                    clickKind, clickVal = "item", useTarget
+                    clickCond = e.combatOnly and "[combat, nochanneling] " or "[nochanneling] "
                     entryName = "[ITEM:" .. (e.itemName or tostring(e.itemID)) .. "]"
                 elseif e.spellName then
                     -- Validate spellID resolves; stale IDs would otherwise
@@ -551,6 +612,7 @@ function PR:CompileSequence()
                             macrotext = reacqPrefix .. "/startattack " .. (cond:gsub("%] $", ", harm, nodead]"))
                         else
                             macrotext = reacqPrefix .. "/cast " .. cond .. e.spellName
+                            clickKind, clickVal, clickCond = "spell", e.spellName, cond
                         end
                         entryName = e.spellName
                         if e.spellID then
@@ -582,6 +644,7 @@ function PR:CompileSequence()
                         chanName = chanName,
                         capName  = e.long and e.spellName and not e.macroName and not e.itemID and e.spellName or nil,
                         current  = 0,   -- smooth-WRR accumulator
+                        click    = clickKind and clickVal and { clickKind, clickVal, clickCond or "" } or nil,
                     }
                 end
             end
@@ -591,10 +654,13 @@ function PR:CompileSequence()
         -- is in the list and has been seen channelling; otherwise it is inert and the follower
         -- is placed normally, so a not-yet-learned target can never silence an ability.
         local byKey = {}
+        local clickByText = {}
         for _, it in ipairs(entries) do
             if it.key and not byKey[it.key] then byKey[it.key] = it end
             if it.capName then capText[it.text] = it.capName end
+            if it.click and clickByText[it.text] == nil then clickByText[it.text] = it.click end
         end
+        self._clickByText = clickByText
         -- Only After links first: this window is a held ability's only chance, while an Also
         -- After one still has its normal slots.
         local linked = {}
@@ -610,6 +676,7 @@ function PR:CompileSequence()
                     target = target.name,
                     targetText = target.text,
                     only   = it.only,
+                    click  = it.click,
                 }
                 it.held = it.only
             end
@@ -677,12 +744,17 @@ function PR:CompileSequence()
     local cap = {}
     for i, t in ipairs(seq) do if capText[t] then cap[i] = capText[t] end end
     self.compiledCaps = cap
+    -- The click form of each step (CLICK PRESSES at the press snippet), by its macrotext.
+    local clickByText = self._clickByText or {}
+    local clicks = {}
+    for i, t in ipairs(seq) do clicks[i] = clickByText[t] end
+    self.compiledClicks = clicks
     -- Off in Options: the Attack macro on a bar still clicks rotBtn (its /click line), so the button gets an empty
     -- rotation rather than relying on the dropped key override. The editor preview keeps the compiled list.
     if self:IsEnabled() then
-        self:InjectSequence(seq, links, skip, cap)
+        self:InjectSequence(seq, links, skip, cap, clicks)
     else
-        self:InjectSequence({}, {}, {}, {})
+        self:InjectSequence({}, {}, {}, {}, {})
     end
     self:ScheduleScan(0.5)
     -- The editor redraws the instant a change is made, but the compile it triggers is debounced
@@ -706,21 +778,29 @@ local function SafeQuote(s)
     return "[" .. eq .. "[" .. s .. "]" .. eq .. "]"
 end
 
-function PR:InjectSequence(seq, links, skip, cap)
+function PR:InjectSequence(seq, links, skip, cap, clicks)
     if InCombatLockdown() then return end
     local lines = { "macros = newtable()", "links = newtable()", "armed = newtable()", "nextLink = 0",
                     "followerTurn = true", "skip = newtable()", "cap = newtable()", "capUsed = newtable()",
-                    "capN = " .. tostring(tonumber(self.BUFF_FIGHT_TURNS) or 0) }
+                    "capN = " .. tostring(tonumber(self.BUFF_FIGHT_TURNS) or 0),
+                    "clickKind = newtable()", "clickVal = newtable()", "clickCond = newtable()" }
     if #seq > 0 then
         for i, macro in ipairs(seq) do
             lines[#lines + 1] = "macros[" .. i .. "] = " .. SafeQuote(macro)
+            local c = clicks and clicks[i]
+            if c then
+                lines[#lines + 1] = "clickKind[" .. i .. "] = " .. SafeQuote(c[1]) .. "; clickVal[" .. i .. "] = "
+                    .. SafeQuote(c[2]) .. "; clickCond[" .. i .. "] = " .. SafeQuote(c[3])
+            end
         end
     else
         lines[#lines + 1] = "macros[1] = ''"
     end
     for i, l in ipairs(links or {}) do
+        local c = l.click
         lines[#lines + 1] = "links[" .. i .. "] = newtable(" .. SafeQuote(l.cond) .. ", "
-            .. SafeQuote(l.text) .. ")"
+            .. SafeQuote(l.text) .. (c and (", " .. SafeQuote(c[1]) .. ", " .. SafeQuote(c[2]) .. ", "
+            .. SafeQuote(c[3])) or "") .. ")"
     end
     for _, i in ipairs(skip or {}) do lines[#lines + 1] = "skip[" .. i .. "] = true" end
     for i, name in pairs(cap or {}) do lines[#lines + 1] = "cap[" .. i .. "] = " .. SafeQuote(name) end
@@ -835,7 +915,9 @@ end
 --  binding of ours can stand in for it. Until v1.17.10 slots 73-120 were mapped to Bars 6-8
 --  (wrong: that bound the rotation to an unrelated Bar 6-8 key) and 121-180 were never scanned.
 --
---  Direct mouse clicks still work via the macro's /click PRAttackButton.
+--  A mouse click on the bar button, and a controller press, reach rotBtn through the macro's /click
+--  PRAttackButton; that route casts through the press snippet's click form (CLICK PRESSES above). Until
+--  audit 2026-12-11 P4 this line said such clicks "still work" -- they never cast (owner-measured).
 --
 --  ScanAndOverrideBarButton accepts an optional macroName so the same
 --  scan machinery can support additional macros in the future (e.g. an
