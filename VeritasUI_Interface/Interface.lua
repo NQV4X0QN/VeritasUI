@@ -244,6 +244,22 @@ end
 -- Set by SetupChatTabFading: puts already-faded tabs and type bars at a new opacity.
 local chatTabsApplyOpacity
 
+-- ── Controller: no fades with the Gamepad UI on (audit 2026-12-11 C1, owner's request R1, 2026-12-13) ──
+-- Every fade comes back on mouse-over, and a controller never moves the mouse (forever Blizzard_GamepadSmartNavigation
+-- SmartNavigation.lua:759-810 draws its own cursor); worse, the controller selects what we keep faded: D-pad Up gives
+-- the objective tracker focus and picks its first quest (Blizzard_GamepadActionBars/TargetActionBars/
+-- ShortcutsActionBar.lua:63-71, Blizzard_ObjectiveTracker.lua:187-208), the buff shortcut opens the buffs to cancel one
+-- (ShortcutsActionBar.lua:102-110), and the tracker's own Select / Back bar hangs on a child of the tracker that its
+-- fade dims (Blizzard_ObjectiveTracker.lua:311-327). Owner: with the Gamepad UI on everything shows at 100%; off, the
+-- fades come back as set. So EVERY fade's setup returns at once with the Gamepad UI on -- checked at the setup itself,
+-- not at its callers, because a fade has several ways in (login, a live toggle, Blizzard_TimeManager or another
+-- Blizzard addon loading later: 76058d7 marked the options at PLAYER_LOGIN and the minimap buttons' clock loader set
+-- them up anyway, owner-measured 2026-12-13). Nothing is hooked, so Blizzard's UI is exactly as with the fades off;
+-- saved settings are never written. Switching the Gamepad UI only sets CVar InputDeviceInterfaceStyle (forever
+-- Blizzard_SettingsDefinitions_Shared/Gamepad.lua:276-291) and the game then reloads (owner-measured), so the answer
+-- holds for the session. Not "faded opacity 100%": the tracker and buff fades also reorder their contents.
+local function NoFadesForController() return VUI.GamepadUIOn and VUI.GamepadUIOn() or false end
+
 -- Transparent Chat Background (v1.6.4-v1.40.0) is RETIRED: Fade Chat Window now fades the window
 -- itself to the slider's opacity, so 0% is what that option did. It forced the window's alpha to 0
 -- through FCF_SetWindowAlpha and had to fight Blizzard's colour picker for it (landmine 70); the
@@ -268,6 +284,7 @@ end
 --   HIDDEN     — hard clamp: held at the faded opacity
 -- The faded opacity is the slider beside Fade Chat Window (v1.40.0), 0 by default.
 local function SetupChatTabFading()
+    if NoFadesForController() then return end   -- controller (C1, above)
     local FADE_IN    = CHAT_FRAME_FADE_TIME     or 0.15
     local FADE_OUT   = CHAT_FRAME_FADE_OUT_TIME or 2.0
     local tabOpacity = Opacity("fadeChatTabsOpacity")
@@ -618,6 +635,7 @@ end
 -- disappears), which invalidates the child cache HookHoverFade builds at hook
 -- time.
 local function SetupMicroMenuFade()
+    if NoFadesForController() then return end   -- controller (C1, above)
     local fo, rc = VUI.HookHoverFade(MicroMenu, nil, nil, nil, Opacity("fadeMicroMenuOpacity"), "fadeMicroMenu")
     if fo and EditModeManagerFrame then
         pcall(hooksecurefunc, EditModeManagerFrame, "ExitEditMode", function()
@@ -678,6 +696,7 @@ local function PlayerFrameHeld()
 end
 
 local function SetupPlayerFrameFade()
+    if NoFadesForController() then return end   -- controller (C1, above)
     local evaluate, healthPing = VUI.HookPlayerFrameFade(
         PlayerFrame,
         InCombatLockdown,
@@ -713,6 +732,7 @@ end
 -- tainted Edit Mode once already (landmine 114); the poll sees the hover. Edit Mode exit is handled
 -- as for the micro menu above: the layout changes and nothing fires an OnLeave afterwards.
 local function SetupBagButtonsFade()
+    if NoFadesForController() then return end   -- controller (C1, above)
     local bar = _G.BagsBar
     if not bar then return end
     local fo, rc = VUI.HookHoverFade(bar, nil, nil, true, Opacity("fadeBagButtonsOpacity"), "fadeBagButtons")
@@ -1562,6 +1582,7 @@ local barFadeHooked, barFadeOuts, barRefreshers = {}, {}, {}
 local barEditHooked = false
 
 local function HookActionBarFade(i)
+    if NoFadesForController() then return end   -- controller (C1, above)
     if barFadeHooked[i] then return end
     local barFrame = _G[ACTION_BAR_FRAMES[i]]
     if not barFrame then return end
@@ -1610,6 +1631,7 @@ local function LinkKeyOf(key)
 end
 
 local function SetupLiveFade(key, targets, shouldShow, noEnterHook, fadedAlpha)
+    if NoFadesForController() then return end   -- controller (C1, above)
     if liveFadeHooked[key] then return end
     local fadeOuts, refreshers = {}, {}
     for _, target in ipairs(targets) do
@@ -1636,6 +1658,7 @@ end
 -- (DamageMeter.xml:3 inherits EditModeDamageMeterSystemTemplate), the class of frame where a HookScript
 -- tainted Edit Mode once already (landmine 114). The poll reveals it within 0.1 s, as for Action Bar 1.
 local function SetupDamageMeterFade()
+    if NoFadesForController() then return end   -- controller (C1): not even the load wait
     local function Hook()
         SetupLiveFade("fadeDamageMeter", { _G.DamageMeter },
             function() return not db.fadeDamageMeter or InCombatLockdown() end,
@@ -1714,6 +1737,7 @@ local function OTRaidHidden()
 end
 
 local function SetupObjectiveTrackerFade()
+    if NoFadesForController() then return end   -- controller (C1, above)
     if otHooked then return end
     local otf = _G.ObjectiveTrackerFrame
     if type(otf) ~= "table" or not otf.GetChildren then
@@ -2172,6 +2196,7 @@ end
 --     in both games). With no pins Blizzard's order (ConsolidatedBuffs first when shown, BuffFrame.lua:514-524)
 --     is laid out again the same way. Re-applied after Blizzard's UpdateAuraButtons / UpdateGridLayout (post-hooks).
 local function SetupAuraFade()
+    if NoFadesForController() then return end   -- controller (C1, above)
     if liveFadeHooked.fadeAuras then return end   -- turned off and on again: already installed
     local SHORT_BUFF_SECONDS = 30
     local buffs = _G.BuffFrame
@@ -2447,6 +2472,7 @@ local function MinimapHovered()
 end
 
 local function SetupMinimapAlertsFade()
+    if NoFadesForController() then return end   -- controller (C1, above)
     local ind = _G.MinimapCluster and _G.MinimapCluster.IndicatorFrame
     if type(ind) ~= "table" or not ind.SetAlpha then return end
     local function VaultHovered()
@@ -2552,6 +2578,7 @@ local GAIN_SHOW_SECONDS = 3
 local gainShownUntil = 0
 
 local function SetupStatusBarFade()
+    if NoFadesForController() then return end   -- controller (C1, above)
     if liveFadeHooked.fadeStatusBars then return end   -- turned off and on again: already installed
     local containers = { _G.MainStatusTrackingBarContainer, _G.SecondaryStatusTrackingBarContainer }
     local barOpacity = Opacity("fadeStatusBarsOpacity")
@@ -2729,31 +2756,17 @@ local function Unavailable(key)
     return VUI.OptionUnavailable and VUI.OptionUnavailable(ADDON_NAME, key) or nil
 end
 
--- ── Controller: no fades with the Gamepad UI on (audit 2026-12-11 C1, owner's request R1, 2026-12-13) ──
--- Every fade comes back on mouse-over, and a controller never moves the mouse (forever Blizzard_Gamepad
--- SmartNavigation.lua:759-810 draws its own cursor); worse, the controller itself selects what we keep faded: D-pad
--- Up gives the objective tracker focus and picks its first quest (Blizzard_GamepadActionBars/TargetActionBars/
--- ShortcutsActionBar.lua:63-71, Blizzard_ObjectiveTracker.lua:187-208), the buff shortcut opens the buffs to cancel one
--- (ShortcutsActionBar.lua:102-110), and the tracker's own Select / Back bar hangs on a child of the tracker that the
--- tracker fade dims (Blizzard_ObjectiveTracker.lua:311-327). Owner: with the Gamepad UI on, everything shows at 100%;
--- off, the fades come back as set. So every fade option is marked unavailable for the session, the way an option
--- another AddOn is doing is (VUI.SetOptionUnavailable): the feature is never set up at login, a live toggle does not
--- set it up, and the row is greyed with the reason. Saved settings are never written. Switching the Gamepad UI only
--- sets CVar InputDeviceInterfaceStyle (Blizzard_SettingsDefinitions_Shared/Gamepad.lua:276-291) and the game then
--- reloads (owner-measured), so one decision at login holds for the session. NOT a hover reveal for the controller
--- and not "faded opacity 100%": the tracker and buff fades also reorder their contents, which must not happen either.
-local FADE_KEYS = { "fadeChatTabs", "fadeMicroMenu", "fadeBagButtons", "fadePlayerFrame", "fadeAuras",
-    "fadeMinimapAlerts", "fadeMinimapButtons", "fadeDamageMeter", "fadeObjectiveTracker", "fadeStatusBars",
-    "fadeMainActionBar", "fadeActionBars", "fadeDelay", "fadeOpacityBaseline", "fadeTogether" }
-local GAMEPAD_NO_FADE = "With the Gamepad UI on, nothing is faded, because a controller can't mouse over a faded "
-    .. "part to bring it back. Turn the Gamepad UI off to use this."
-local function GamepadNoFades() return VUI.GamepadUIOn and VUI.GamepadUIOn() or false end
-local function MarkGamepadNoFades()
-    if not (GamepadNoFades() and VUI.SetOptionUnavailable) then return end
-    for _, k in ipairs(FADE_KEYS) do VUI.SetOptionUnavailable(ADDON_NAME, k, GAMEPAD_NO_FADE) end
-end
+-- Controller (C1): the fade rows stay live with the Gamepad UI on -- greyed, a run of them longer than the screen
+-- stopped the D-pad (owner-measured 2026-12-13, 76058d7: Down jumped to Close) -- and say that nothing fades now.
+local FADE_ROW = { fadeChatTabs = true, fadeMicroMenu = true, fadeBagButtons = true, fadePlayerFrame = true,
+    fadeAuras = true, fadeMinimapAlerts = true, fadeMinimapButtons = true, fadeDamageMeter = true,
+    fadeObjectiveTracker = true, fadeStatusBars = true, fadeMainActionBar = true, fadeActionBars = true,
+    fadeDelay = true, fadeOpacityBaseline = true, fadeTogether = true }
+local GAMEPAD_NOTE = "With the Gamepad UI on, nothing is faded, because a controller can't mouse over a faded part "
+    .. "to bring it back. Your choice here applies when you turn the Gamepad UI off."
 
 local function TipWithReason(tip, key)
+    if FADE_ROW[key] and NoFadesForController() then tip = tip .. "\n\n" .. GAMEPAD_NOTE end
     local reason = Unavailable(key)
     if type(reason) ~= "string" then return tip end
     return tip .. "\n\n" .. VUI.COL.RED .. reason .. "|r"
@@ -3029,6 +3042,7 @@ local function InitializeOptions()
                 -- says so: no "/reload to apply" for it (audit C2).
                 local printer = opt.apply and VUI.PrintOnOffLive or VUI.PrintOnOff
                 printer("Interface", opt.name, value)
+                if value and FADE_ROW[opt.key] and NoFadesForController() then VUI.Print("Interface", GAMEPAD_NOTE) end
                 if opt.apply and not Unavailable(opt.key) then opt.apply(value) end
             end)
             local init = CreateCheckboxRow(opt, setting)
@@ -3336,7 +3350,6 @@ local function InitializeOptions()
     -- Together have nothing left to act on, so they step aside too, naming the AddOn(s) (owner, 2026-11-24). Run
     -- before the All Fades section is built. While any one fade is still ours, they stay.
     local function MarkAllFadesTaken()
-        if GamepadNoFades() then return end   -- controller: every fade already marked, with its own reason (C1)
         local names, seen = {}, {}
         local keys = { "fadeChatTabs" }
         for _, f in ipairs(FADE_TOGETHER) do keys[#keys + 1] = f.id end
@@ -3696,7 +3709,6 @@ frame:SetScript("OnEvent", function(self, event, arg1, ...)
         -- back on hover. Someone who had turned Hide off keeps the bar shown.
         if db.hideBagButtons == false then db.fadeBagButtons = false end
         db.hideBagButtons = nil
-        MarkGamepadNoFades()   -- before the options and every fade below read Unavailable (C1)
         InitializeOptions()
         -- Before any fader runs, so the first fade of the session already uses it.
         if VUI.SetFadeDelay then VUI.SetFadeDelay(db.fadeDelay) end
