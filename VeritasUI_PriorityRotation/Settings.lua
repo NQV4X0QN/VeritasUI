@@ -508,35 +508,52 @@ local function BuildMainWindow()
             PR.ToggleSpellBookPanel()
         end)
         if PR.SpellbookOpener then PR.SpellbookOpener.AddTarget(spellBtn) end
-        -- With the controller the same button, made secure, opens it (SpellbookOpener.PadButton, audit P3). Tried
-        -- when the window is built (at login) and again each time it opens, out of combat: 289ee9a still showed the
-        -- plain button's message (owner 2026-12-13), cause unmeasured -- the Gamepad UI may not report on yet at
-        -- login. TEST BUILD: why it was not made is kept in PR._padSpellWhy and shown with that message.
-        local padMade
-        local function TryPadSpellbook()
-            if padMade or InCombatLockdown() or not (VUI.GamepadUIOn and VUI.GamepadUIOn()) then return end
-            if not (PR.SpellbookOpener and PR.SpellbookOpener.PadButton) then
-                PR._padSpellWhy = "no opener"; return
-            end
-            local padSpell, why = PR.SpellbookOpener.PadButton(cont, "MagicButtonTemplate")
-            if not padSpell then PR._padSpellWhy = why or "not made"; return end
-            -- ⚠ A secure button may anchor only to FRAMES, never to a texture or font string ("Cannot anchor
-            -- protected frames to regions", owner 2026-12-13, landmine 221: divTools is the section's divider
-            -- line). So it takes the plain button's place, a frame, which stays laid out while hidden.
-            local okP, errP = pcall(padSpell.SetAllPoints, padSpell, spellBtn)
-            if okP then
-                padSpell:SetText("Spellbook")
-                padSpell:Show()
-                spellBtn:Hide()
-                padMade = padSpell
-                PR._padSpellWhy = nil
-            else
+        -- With the controller the same button, made secure, opens it (SpellbookOpener.PadButton, audit P3).
+        -- ⚠ ANCHORING (landmine 221, owner-measured twice 2026-12-13): the client refuses a secure frame whose anchor
+        -- CHAIN reaches a texture or font string -- not just its direct anchor ("Cannot anchor protected frames to
+        -- regions" on SetPoint to the Tools divider, then on SetAllPoints to this plain button, whose own anchor is
+        -- that divider). Everything on this tab hangs off section headers, dividers and body text, so the only
+        -- all-frame chain is the tab itself: cont -> CONTENT -> win.Inset -> win. The secure button is anchored to
+        -- `cont` at the
+        -- plain button's offset inside it, measured once the tab is laid out (it depends only on the tab's own layout,
+        -- fixed for the session -- the Gamepad UI switch reloads -- so it holds wherever the window is placed). Made
+        -- out of combat when the tab is shown; until then, or if anything fails, the plain button stays.
+        -- TEST BUILD: why it was not made is kept in PR._padSpellWhy and shown with the plain button's message.
+        local padSpell, padPlaced, padRetry
+        local function PlacePadSpellbook()
+            if padPlaced or InCombatLockdown() or not (VUI.GamepadUIOn and VUI.GamepadUIOn()) then return end
+            if not padSpell then
+                if not (PR.SpellbookOpener and PR.SpellbookOpener.PadButton) then
+                    PR._padSpellWhy = "no opener"; return
+                end
+                local why
+                padSpell, why = PR.SpellbookOpener.PadButton(cont, "MagicButtonTemplate")
+                if not padSpell then PR._padSpellWhy = why or "not made"; return end
                 padSpell:Hide()
-                PR._padSpellWhy = "anchor: " .. tostring(errP)
+                padSpell:SetSize(HALF, 24)
+                padSpell:SetText("Spellbook")
             end
+            local l, t, cl, ct = spellBtn:GetLeft(), spellBtn:GetTop(), cont:GetLeft(), cont:GetTop()
+            if not (l and t and cl and ct) then
+                -- Not laid out yet: the next frame, once.
+                PR._padSpellWhy = "not laid out"
+                if not padRetry then
+                    padRetry = true
+                    C_Timer.After(0, function() padRetry = false; PlacePadSpellbook() end)
+                end
+                return
+            end
+            padSpell:ClearAllPoints()
+            local okP, errP = pcall(padSpell.SetPoint, padSpell, "TOPLEFT", cont, "TOPLEFT", l - cl, t - ct)
+            if not okP then
+                PR._padSpellWhy = "anchor: " .. tostring(errP); return
+            end
+            padSpell:Show()
+            spellBtn:Hide()
+            padPlaced = true
+            PR._padSpellWhy = nil
         end
-        TryPadSpellbook()
-        win.TryPadSpellbook = TryPadSpellbook
+        cont:HookScript("OnShow", PlacePadSpellbook)
 
         -- Macros toggle. ShowMacroFrame opens (and load-on-demands the
         -- Blizzard_MacroUI addon). Once loaded, MacroFrame is the global
@@ -554,7 +571,6 @@ local function BuildMainWindow()
     BuildInWindowSettingsTab(contSettings)
 
     win:SetScript("OnShow", function()
-        if win.TryPadSpellbook then win.TryPadSpellbook() end
         win:RefreshBadge()
         if PR.Editor then PR.Editor:Refresh() end
     end)
