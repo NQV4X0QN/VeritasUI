@@ -512,11 +512,17 @@ local function BuildMainWindow()
         local padSpell = PR.SpellbookOpener and PR.SpellbookOpener.PadButton
             and PR.SpellbookOpener.PadButton(cont, "MagicButtonTemplate")
         if padSpell then
-            padSpell:SetSize(HALF, 24)
-            padSpell:SetPoint("TOPLEFT", (specDD or divTools), "BOTTOMLEFT", 0, -10)
-            padSpell:SetText("Spellbook")
-            spellBtn:Hide()
-            win.padSpellBtn = padSpell
+            -- ⚠ A secure button may anchor only to FRAMES, never to a texture or font string ("Cannot anchor
+            -- protected frames to regions", owner 2026-12-13: divTools is the section's divider line). So it takes
+            -- the plain button's place, a frame, which stays laid out while hidden.
+            local okP = pcall(padSpell.SetAllPoints, padSpell, spellBtn)
+            if okP then
+                padSpell:SetText("Spellbook")
+                spellBtn:Hide()
+                win.padSpellBtn = padSpell
+            else
+                padSpell:Hide()
+            end
         end
 
         -- Macros toggle. ShowMacroFrame opens (and load-on-demands the
