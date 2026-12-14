@@ -2729,6 +2729,30 @@ local function Unavailable(key)
     return VUI.OptionUnavailable and VUI.OptionUnavailable(ADDON_NAME, key) or nil
 end
 
+-- ── Controller: no fades with the Gamepad UI on (audit 2026-12-11 C1, owner's request R1, 2026-12-13) ──
+-- Every fade comes back on mouse-over, and a controller never moves the mouse (forever Blizzard_Gamepad
+-- SmartNavigation.lua:759-810 draws its own cursor); worse, the controller itself selects what we keep faded: D-pad
+-- Up gives the objective tracker focus and picks its first quest (Blizzard_GamepadActionBars/TargetActionBars/
+-- ShortcutsActionBar.lua:63-71, Blizzard_ObjectiveTracker.lua:187-208), the buff shortcut opens the buffs to cancel one
+-- (ShortcutsActionBar.lua:102-110), and the tracker's own Select / Back bar hangs on a child of the tracker that the
+-- tracker fade dims (Blizzard_ObjectiveTracker.lua:311-327). Owner: with the Gamepad UI on, everything shows at 100%;
+-- off, the fades come back as set. So every fade option is marked unavailable for the session, the way an option
+-- another AddOn is doing is (VUI.SetOptionUnavailable): the feature is never set up at login, a live toggle does not
+-- set it up, and the row is greyed with the reason. Saved settings are never written. Switching the Gamepad UI only
+-- sets CVar InputDeviceInterfaceStyle (Blizzard_SettingsDefinitions_Shared/Gamepad.lua:276-291) and the game then
+-- reloads (owner-measured), so one decision at login holds for the session. NOT a hover reveal for the controller
+-- and not "faded opacity 100%": the tracker and buff fades also reorder their contents, which must not happen either.
+local FADE_KEYS = { "fadeChatTabs", "fadeMicroMenu", "fadeBagButtons", "fadePlayerFrame", "fadeAuras",
+    "fadeMinimapAlerts", "fadeMinimapButtons", "fadeDamageMeter", "fadeObjectiveTracker", "fadeStatusBars",
+    "fadeMainActionBar", "fadeActionBars", "fadeDelay", "fadeOpacityBaseline", "fadeTogether" }
+local GAMEPAD_NO_FADE = "With the Gamepad UI on, nothing is faded, because a controller can't mouse over a faded "
+    .. "part to bring it back. Turn the Gamepad UI off to use this."
+local function GamepadNoFades() return VUI.GamepadUIOn and VUI.GamepadUIOn() or false end
+local function MarkGamepadNoFades()
+    if not (GamepadNoFades() and VUI.SetOptionUnavailable) then return end
+    for _, k in ipairs(FADE_KEYS) do VUI.SetOptionUnavailable(ADDON_NAME, k, GAMEPAD_NO_FADE) end
+end
+
 local function TipWithReason(tip, key)
     local reason = Unavailable(key)
     if type(reason) ~= "string" then return tip end
@@ -3312,6 +3336,7 @@ local function InitializeOptions()
     -- Together have nothing left to act on, so they step aside too, naming the AddOn(s) (owner, 2026-11-24). Run
     -- before the All Fades section is built. While any one fade is still ours, they stay.
     local function MarkAllFadesTaken()
+        if GamepadNoFades() then return end   -- controller: every fade already marked, with its own reason (C1)
         local names, seen = {}, {}
         local keys = { "fadeChatTabs" }
         for _, f in ipairs(FADE_TOGETHER) do keys[#keys + 1] = f.id end
@@ -3671,6 +3696,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, ...)
         -- back on hover. Someone who had turned Hide off keeps the bar shown.
         if db.hideBagButtons == false then db.fadeBagButtons = false end
         db.hideBagButtons = nil
+        MarkGamepadNoFades()   -- before the options and every fade below read Unavailable (C1)
         InitializeOptions()
         -- Before any fader runs, so the first fade of the session already uses it.
         if VUI.SetFadeDelay then VUI.SetFadeDelay(db.fadeDelay) end
