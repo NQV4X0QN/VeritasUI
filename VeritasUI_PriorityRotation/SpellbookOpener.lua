@@ -193,16 +193,17 @@ end
 -- Blizzard's and the micro button's OnClick opens the spellbook as the menu bar does (MainMenuBarMicroButtons.lua:
 -- 947-959; it never checks that the hidden bar is shown). Only with the Gamepad UI on: a secure child makes the window
 -- protected in combat, and with the Gamepad UI our windows are closed at combat start and refused during it
--- (landmine 214). nil when it cannot be made (in combat, no micro button): the caller keeps its ordinary button.
+-- (landmine 214). nil + why when it cannot be made (in combat, no micro button): the caller keeps its ordinary button.
 -- HYPOTHESIS, to be measured: the spellbook opens untainted from the controller press (its spells usable, no
 -- blocked-action message), and the window still closes at combat start.
 function PR.SpellbookOpener.PadButton(parent, template)
-    if InCombatLockdown() or not (VUI.GamepadUIOn and VUI.GamepadUIOn()) then return nil end
+    if InCombatLockdown() then return nil, "in combat" end
+    if not (VUI.GamepadUIOn and VUI.GamepadUIOn()) then return nil, "Gamepad UI off" end
     local micro = MicroButton()
-    if not micro then return nil end
+    if not micro then return nil, "no menu-bar spellbook button" end
     local ok, b = pcall(CreateFrame, "Button", nil, parent,
         "SecureActionButtonTemplate" .. (template and (", " .. template) or ""))
-    if not (ok and b) then return nil end
+    if not (ok and b) then return nil, "create: " .. tostring(b) end
     b:RegisterForClicks("AnyUp")
     b:SetAttribute("useOnKeyDown", false)
     b:SetAttribute("type", "click")
