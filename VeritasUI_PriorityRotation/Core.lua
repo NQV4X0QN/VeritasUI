@@ -275,6 +275,15 @@ rotBtn:WrapScript(rotBtn, "OnClick", [=[
 ]=])
 
 PR.rotBtn = rotBtn
+-- /pr debug (audit 2026-12-11 P4 diagnostic): one chat line per click the rotation button receives, with its mouse
+-- button, whether it was the key-down half, and the step it was given -- to tell whether a press reaches it at all.
+-- Our own button, after its secure handler; reads only.
+rotBtn:HookScript("PostClick", function(self, button, down)
+    if not PR.debug then return end
+    local mt = self:GetAttribute("macrotext")
+    VUI.Print("Priority Rotation", VUI.COL.GRAY .. "[debug]|r click " .. tostring(button) .. " down=" .. tostring(down)
+        .. " -> " .. (type(mt) == "string" and (mt:match("[^\n]*$") or "") or "?"))
+end)
 
 ----------------------------------------------------------------
 --  Debounced compile — editor changes batch into a single compile
