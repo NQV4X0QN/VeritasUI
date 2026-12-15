@@ -333,36 +333,36 @@ gamepad-actionbar-fx-trigger-behind gamepad-actionbar-fx-triggerL-top gamepad-ac
 gamepad-actionbar-fx-triggerL-top-Switch gamepad-actionbar-fx-triggerL-top-ps
 gamepad-actionbar-fx-triggerL-top-switch gamepad-actionbar-fx-triggerR-top gamepad-actionbar-fx-triggerR-top-PS
 gamepad-actionbar-fx-triggerR-top-ps gamepad-actionbar-fx-triggerR-top-switch gamepad-actionbar-glow-circ
-gamepad-actionbar-glow-square gamepad-actionbar-interrupt-overlayglow gamepad-actionbar-numericalpage-
-gamepad-actionbar-numericalpage-1-disabled gamepad-actionbar-numericalpage-1-normal
-gamepad-actionbar-numericalpage-1-pressed gamepad-actionbar-numericalpage-1-selected
-gamepad-actionbar-numericalpage-2-disabled gamepad-actionbar-numericalpage-2-normal
-gamepad-actionbar-numericalpage-2-pressed gamepad-actionbar-numericalpage-2-selected
-gamepad-actionbar-numericalpage-3-disabled gamepad-actionbar-numericalpage-3-normal
-gamepad-actionbar-numericalpage-3-pressed gamepad-actionbar-numericalpage-3-selected
-gamepad-actionbar-pageunit-1-disabled gamepad-actionbar-pageunit-1-normal gamepad-actionbar-pageunit-1-pressed
-gamepad-actionbar-pageunit-1-selected gamepad-actionbar-pageunit-2-disabled gamepad-actionbar-pageunit-2-normal
-gamepad-actionbar-pageunit-2-pressed gamepad-actionbar-pageunit-2-selected gamepad-actionbar-pageunit-3-disabled
-gamepad-actionbar-pageunit-3-normal gamepad-actionbar-pageunit-3-pressed gamepad-actionbar-pageunit-3-selected
-gamepad-actionbar-petautocast-ants gamepad-actionbar-possess-pet-icon gamepad-actionbar-possessbar-bg
-gamepad-actionbar-ps-circle-disabled gamepad-actionbar-ps-circle-normal gamepad-actionbar-ps-circle-pressed
-gamepad-actionbar-ps-circle-selected gamepad-actionbar-ps-cross-disabled gamepad-actionbar-ps-cross-normal
-gamepad-actionbar-ps-cross-pressed gamepad-actionbar-ps-cross-selected gamepad-actionbar-ps-disabled
-gamepad-actionbar-ps-normal gamepad-actionbar-ps-pressed gamepad-actionbar-ps-selected
-gamepad-actionbar-ps-square-disabled gamepad-actionbar-ps-square-normal gamepad-actionbar-ps-square-pressed
-gamepad-actionbar-ps-square-selected gamepad-actionbar-ps-triangle-disabled gamepad-actionbar-ps-triangle-normal
-gamepad-actionbar-ps-triangle-pressed gamepad-actionbar-ps-triangle-selected gamepad-actionbar-slot-bg
-gamepad-actionbar-slot-bg-empty gamepad-actionbar-slot-bg-gryphon gamepad-actionbar-slot-bg-interact
-gamepad-actionbar-slot-bg-neutral gamepad-actionbar-slot-bg-unbound gamepad-actionbar-slot-frame-focused
-gamepad-actionbar-slot-frame-neutral gamepad-actionbar-slot-frame-quest gamepad-actionbar-slot-frame-select
-gamepad-actionbar-square-disabled gamepad-actionbar-square-down-disabled gamepad-actionbar-square-down-normal
-gamepad-actionbar-square-down-pressed gamepad-actionbar-square-down-selected gamepad-actionbar-square-left-disabled
-gamepad-actionbar-square-left-normal gamepad-actionbar-square-left-pressed gamepad-actionbar-square-left-selected
-gamepad-actionbar-square-normal gamepad-actionbar-square-pressed gamepad-actionbar-square-right-disabled
-gamepad-actionbar-square-right-normal gamepad-actionbar-square-right-pressed
-gamepad-actionbar-square-right-selected gamepad-actionbar-square-selected gamepad-actionbar-square-up-disabled
-gamepad-actionbar-square-up-normal gamepad-actionbar-square-up-pressed gamepad-actionbar-square-up-selected
-gamepad-actionbar-squareslot-aoetarget gamepad-actionbar-squareslot-aoetarget-mask gamepad-actionbar-squareslot-bg
+gamepad-actionbar-glow-square gamepad-actionbar-interrupt-overlayglow gamepad-actionbar-numericalpage-1-disabled
+gamepad-actionbar-numericalpage-1-normal gamepad-actionbar-numericalpage-1-pressed
+gamepad-actionbar-numericalpage-1-selected gamepad-actionbar-numericalpage-2-disabled
+gamepad-actionbar-numericalpage-2-normal gamepad-actionbar-numericalpage-2-pressed
+gamepad-actionbar-numericalpage-2-selected gamepad-actionbar-numericalpage-3-disabled
+gamepad-actionbar-numericalpage-3-normal gamepad-actionbar-numericalpage-3-pressed
+gamepad-actionbar-numericalpage-3-selected gamepad-actionbar-pageunit-1-disabled
+gamepad-actionbar-pageunit-1-normal gamepad-actionbar-pageunit-1-pressed gamepad-actionbar-pageunit-1-selected
+gamepad-actionbar-pageunit-2-disabled gamepad-actionbar-pageunit-2-normal gamepad-actionbar-pageunit-2-pressed
+gamepad-actionbar-pageunit-2-selected gamepad-actionbar-pageunit-3-disabled gamepad-actionbar-pageunit-3-normal
+gamepad-actionbar-pageunit-3-pressed gamepad-actionbar-pageunit-3-selected gamepad-actionbar-petautocast-ants
+gamepad-actionbar-possess-pet-icon gamepad-actionbar-possessbar-bg gamepad-actionbar-ps-circle-disabled
+gamepad-actionbar-ps-circle-normal gamepad-actionbar-ps-circle-pressed gamepad-actionbar-ps-circle-selected
+gamepad-actionbar-ps-cross-disabled gamepad-actionbar-ps-cross-normal gamepad-actionbar-ps-cross-pressed
+gamepad-actionbar-ps-cross-selected gamepad-actionbar-ps-disabled gamepad-actionbar-ps-normal
+gamepad-actionbar-ps-pressed gamepad-actionbar-ps-selected gamepad-actionbar-ps-square-disabled
+gamepad-actionbar-ps-square-normal gamepad-actionbar-ps-square-pressed gamepad-actionbar-ps-square-selected
+gamepad-actionbar-ps-triangle-disabled gamepad-actionbar-ps-triangle-normal gamepad-actionbar-ps-triangle-pressed
+gamepad-actionbar-ps-triangle-selected gamepad-actionbar-slot-bg gamepad-actionbar-slot-bg-empty
+gamepad-actionbar-slot-bg-gryphon gamepad-actionbar-slot-bg-interact gamepad-actionbar-slot-bg-neutral
+gamepad-actionbar-slot-bg-unbound gamepad-actionbar-slot-frame-focused gamepad-actionbar-slot-frame-neutral
+gamepad-actionbar-slot-frame-quest gamepad-actionbar-slot-frame-select gamepad-actionbar-square-disabled
+gamepad-actionbar-square-down-disabled gamepad-actionbar-square-down-normal gamepad-actionbar-square-down-pressed
+gamepad-actionbar-square-down-selected gamepad-actionbar-square-left-disabled gamepad-actionbar-square-left-normal
+gamepad-actionbar-square-left-pressed gamepad-actionbar-square-left-selected gamepad-actionbar-square-normal
+gamepad-actionbar-square-pressed gamepad-actionbar-square-right-disabled gamepad-actionbar-square-right-normal
+gamepad-actionbar-square-right-pressed gamepad-actionbar-square-right-selected gamepad-actionbar-square-selected
+gamepad-actionbar-square-up-disabled gamepad-actionbar-square-up-normal gamepad-actionbar-square-up-pressed
+gamepad-actionbar-square-up-selected gamepad-actionbar-squareslot-aoetarget
+gamepad-actionbar-squareslot-aoetarget-mask gamepad-actionbar-squareslot-bg
 gamepad-actionbar-squareslot-blank-disabled gamepad-actionbar-squareslot-blank-hover
 gamepad-actionbar-squareslot-blank-normal gamepad-actionbar-squareslot-blank-pressed
 gamepad-actionbar-squareslot-blank-selected gamepad-actionbar-squareslot-border-disabled
@@ -435,7 +435,79 @@ gamepad-ps-36x-secondaryshortcut-share gamepad-ps-36x-secondaryshortcut-shoulder
 gamepad-ps-36x-secondaryshortcut-shoulder-r1 gamepad-ps-36x-secondaryshortcut-touchpad
 gamepad-ps-36x-secondaryshortcut-trigger-l2 gamepad-ps-38x-primaryshortcut-Ps5dualsensemenu-touchpad
 gamepad-ps-64x-l2 gamepad-ps-64x-primaryshortcut-trigger-l2_ALT gamepad-ps-64x-primaryshortcut-trigger-r2_ALT
-gamepad-ps-64x-r2 gamepad-ps5-32x-secondaryshortcut-dpad-all-down gamepad-ps5-32x-secondaryshortcut-dpad-all-left
+gamepad-ps-64x-r2 gamepad-ps-buttoncircle-disabled gamepad-ps-buttoncircle-down
+gamepad-ps-buttoncircle-flat-disabled gamepad-ps-buttoncircle-flat-down gamepad-ps-buttoncircle-flat-focus
+gamepad-ps-buttoncircle-flat-normal gamepad-ps-buttoncircle-flat-over gamepad-ps-buttoncircle-focus
+gamepad-ps-buttoncircle-normal gamepad-ps-buttoncircle-over gamepad-ps-buttoncrox-disabled
+gamepad-ps-buttoncrox-down gamepad-ps-buttoncrox-flat-disabled gamepad-ps-buttoncrox-flat-down
+gamepad-ps-buttoncrox-flat-focus gamepad-ps-buttoncrox-flat-normal gamepad-ps-buttoncrox-flat-over
+gamepad-ps-buttoncrox-focus gamepad-ps-buttoncrox-normal gamepad-ps-buttoncrox-over
+gamepad-ps-buttonsquare-disabled gamepad-ps-buttonsquare-down gamepad-ps-buttonsquare-flat-disabled
+gamepad-ps-buttonsquare-flat-down gamepad-ps-buttonsquare-flat-focus gamepad-ps-buttonsquare-flat-normal
+gamepad-ps-buttonsquare-flat-over gamepad-ps-buttonsquare-focus gamepad-ps-buttonsquare-normal
+gamepad-ps-buttonsquare-over gamepad-ps-buttontriangle-disabled gamepad-ps-buttontriangle-down
+gamepad-ps-buttontriangle-flat-disabled gamepad-ps-buttontriangle-flat-down gamepad-ps-buttontriangle-flat-focus
+gamepad-ps-buttontriangle-flat-normal gamepad-ps-buttontriangle-flat-over gamepad-ps-buttontriangle-focus
+gamepad-ps-buttontriangle-normal gamepad-ps-buttontriangle-over gamepad-ps-dpadall-disabled gamepad-ps-dpadall-down
+gamepad-ps-dpadall-flat-disabled gamepad-ps-dpadall-flat-down gamepad-ps-dpadall-flat-focus
+gamepad-ps-dpadall-flat-normal gamepad-ps-dpadall-flat-over gamepad-ps-dpadall-focus gamepad-ps-dpadall-normal
+gamepad-ps-dpadall-over gamepad-ps-dpaddown-disabled gamepad-ps-dpaddown-down gamepad-ps-dpaddown-flat-disabled
+gamepad-ps-dpaddown-flat-down gamepad-ps-dpaddown-flat-focus gamepad-ps-dpaddown-flat-normal
+gamepad-ps-dpaddown-flat-over gamepad-ps-dpaddown-focus gamepad-ps-dpaddown-normal gamepad-ps-dpaddown-over
+gamepad-ps-dpadleft-disabled gamepad-ps-dpadleft-down gamepad-ps-dpadleft-flat-disabled
+gamepad-ps-dpadleft-flat-down gamepad-ps-dpadleft-flat-focus gamepad-ps-dpadleft-flat-normal
+gamepad-ps-dpadleft-flat-over gamepad-ps-dpadleft-focus gamepad-ps-dpadleft-normal gamepad-ps-dpadleft-over
+gamepad-ps-dpadleftright-disabled gamepad-ps-dpadleftright-down gamepad-ps-dpadleftright-flat-disabled
+gamepad-ps-dpadleftright-flat-down gamepad-ps-dpadleftright-flat-focus gamepad-ps-dpadleftright-flat-normal
+gamepad-ps-dpadleftright-flat-over gamepad-ps-dpadleftright-focus gamepad-ps-dpadleftright-normal
+gamepad-ps-dpadleftright-over gamepad-ps-dpadright-disabled gamepad-ps-dpadright-down
+gamepad-ps-dpadright-flat-disabled gamepad-ps-dpadright-flat-down gamepad-ps-dpadright-flat-focus
+gamepad-ps-dpadright-flat-normal gamepad-ps-dpadright-flat-over gamepad-ps-dpadright-focus
+gamepad-ps-dpadright-normal gamepad-ps-dpadright-over gamepad-ps-dpadup-disabled gamepad-ps-dpadup-down
+gamepad-ps-dpadup-flat-disabled gamepad-ps-dpadup-flat-down gamepad-ps-dpadup-flat-focus
+gamepad-ps-dpadup-flat-normal gamepad-ps-dpadup-flat-over gamepad-ps-dpadup-focus gamepad-ps-dpadup-normal
+gamepad-ps-dpadup-over gamepad-ps-dpadupdown-disabled gamepad-ps-dpadupdown-down
+gamepad-ps-dpadupdown-flat-disabled gamepad-ps-dpadupdown-flat-down gamepad-ps-dpadupdown-flat-focus
+gamepad-ps-dpadupdown-flat-normal gamepad-ps-dpadupdown-flat-over gamepad-ps-dpadupdown-focus
+gamepad-ps-dpadupdown-normal gamepad-ps-dpadupdown-over gamepad-ps-menu-disabled gamepad-ps-menu-down
+gamepad-ps-menu-flat-disabled gamepad-ps-menu-flat-down gamepad-ps-menu-flat-focus gamepad-ps-menu-flat-normal
+gamepad-ps-menu-flat-over gamepad-ps-menu-focus gamepad-ps-menu-normal gamepad-ps-menu-over
+gamepad-ps-pslogo-disabled gamepad-ps-pslogo-down gamepad-ps-pslogo-flat-disabled gamepad-ps-pslogo-flat-down
+gamepad-ps-pslogo-flat-focus gamepad-ps-pslogo-flat-normal gamepad-ps-pslogo-flat-over gamepad-ps-pslogo-focus
+gamepad-ps-pslogo-normal gamepad-ps-pslogo-over gamepad-ps-stickl-disabled gamepad-ps-stickl-down
+gamepad-ps-stickl-flat-disabled gamepad-ps-stickl-flat-down gamepad-ps-stickl-flat-focus
+gamepad-ps-stickl-flat-normal gamepad-ps-stickl-flat-over gamepad-ps-stickl-focus gamepad-ps-stickl-normal
+gamepad-ps-stickl-over gamepad-ps-stickl3-disabled gamepad-ps-stickl3-down gamepad-ps-stickl3-flat-disabled
+gamepad-ps-stickl3-flat-down gamepad-ps-stickl3-flat-focus gamepad-ps-stickl3-flat-normal
+gamepad-ps-stickl3-flat-over gamepad-ps-stickl3-focus gamepad-ps-stickl3-normal gamepad-ps-stickl3-over
+gamepad-ps-stickr-disabled gamepad-ps-stickr-down gamepad-ps-stickr-flat-disabled gamepad-ps-stickr-flat-down
+gamepad-ps-stickr-flat-focus gamepad-ps-stickr-flat-normal gamepad-ps-stickr-flat-over gamepad-ps-stickr-focus
+gamepad-ps-stickr-leftright-disabled gamepad-ps-stickr-leftright-down gamepad-ps-stickr-leftright-flat-disabled
+gamepad-ps-stickr-leftright-flat-down gamepad-ps-stickr-leftright-flat-focus
+gamepad-ps-stickr-leftright-flat-normal gamepad-ps-stickr-leftright-flat-over gamepad-ps-stickr-leftright-focus
+gamepad-ps-stickr-leftright-normal gamepad-ps-stickr-leftright-over gamepad-ps-stickr-normal gamepad-ps-stickr-over
+gamepad-ps-stickr-updown-disabled gamepad-ps-stickr-updown-down gamepad-ps-stickr-updown-flat-disabled
+gamepad-ps-stickr-updown-flat-down gamepad-ps-stickr-updown-flat-focus gamepad-ps-stickr-updown-flat-normal
+gamepad-ps-stickr-updown-flat-over gamepad-ps-stickr-updown-focus gamepad-ps-stickr-updown-normal
+gamepad-ps-stickr-updown-over gamepad-ps-stickr3-disabled gamepad-ps-stickr3-down gamepad-ps-stickr3-flat-disabled
+gamepad-ps-stickr3-flat-down gamepad-ps-stickr3-flat-focus gamepad-ps-stickr3-flat-normal
+gamepad-ps-stickr3-flat-over gamepad-ps-stickr3-focus gamepad-ps-stickr3-normal gamepad-ps-stickr3-over
+gamepad-ps-touchpad-disabled gamepad-ps-touchpad-down gamepad-ps-touchpad-flat-disabled
+gamepad-ps-touchpad-flat-down gamepad-ps-touchpad-flat-focus gamepad-ps-touchpad-flat-normal
+gamepad-ps-touchpad-flat-over gamepad-ps-touchpad-focus gamepad-ps-touchpad-normal gamepad-ps-touchpad-over
+gamepad-ps-triggerl1-disabled gamepad-ps-triggerl1-down gamepad-ps-triggerl1-flat-disabled
+gamepad-ps-triggerl1-flat-down gamepad-ps-triggerl1-flat-focus gamepad-ps-triggerl1-flat-normal
+gamepad-ps-triggerl1-flat-over gamepad-ps-triggerl1-focus gamepad-ps-triggerl1-normal gamepad-ps-triggerl1-over
+gamepad-ps-triggerl2-disabled gamepad-ps-triggerl2-down gamepad-ps-triggerl2-flat-disabled
+gamepad-ps-triggerl2-flat-down gamepad-ps-triggerl2-flat-focus gamepad-ps-triggerl2-flat-normal
+gamepad-ps-triggerl2-flat-over gamepad-ps-triggerl2-focus gamepad-ps-triggerl2-normal gamepad-ps-triggerl2-over
+gamepad-ps-triggerr1-disabled gamepad-ps-triggerr1-down gamepad-ps-triggerr1-flat-disabled
+gamepad-ps-triggerr1-flat-down gamepad-ps-triggerr1-flat-focus gamepad-ps-triggerr1-flat-normal
+gamepad-ps-triggerr1-flat-over gamepad-ps-triggerr1-focus gamepad-ps-triggerr1-normal gamepad-ps-triggerr1-over
+gamepad-ps-triggerr2-disabled gamepad-ps-triggerr2-down gamepad-ps-triggerr2-flat-disabled
+gamepad-ps-triggerr2-flat-down gamepad-ps-triggerr2-flat-focus gamepad-ps-triggerr2-flat-normal
+gamepad-ps-triggerr2-flat-over gamepad-ps-triggerr2-focus gamepad-ps-triggerr2-normal gamepad-ps-triggerr2-over
+gamepad-ps5-32x-secondaryshortcut-dpad-all-down gamepad-ps5-32x-secondaryshortcut-dpad-all-left
 gamepad-ps5-32x-secondaryshortcut-dpad-all-right gamepad-ps5-32x-secondaryshortcut-dpad-all-up
 gamepad-quickselect-btn-glow gamepad-quickselect-hud-vignette-texture gamepad-radial-icon-adventureguide-disabled
 gamepad-radial-icon-adventureguide-down gamepad-radial-icon-adventureguide-up gamepad-radial-icon-bags
@@ -476,7 +548,7 @@ gamepad-radial-icon-targeting-up gamepad-radial-icon-trackingoptions-disabled
 gamepad-radial-icon-trackingoptions-down gamepad-radial-icon-trackingoptions-up gamepad-radial-icon-viewbuffs
 gamepad-radial-icon-viewbuffs-disabled gamepad-radial-icon-viewbuffs-down gamepad-radial-menu-bottomtext
 gamepad-radial-menu-disabled gamepad-radial-menu-selected gamepad-radial-menu-toptext gamepad-radial-menu-wheelbg
-gamepad-radialgamemenu-cursorbg- gamepad-radialgamemenu-cursorbg-inactive gamepad-radialgamemenu-cursorbg-neutral
+gamepad-radialgamemenu-cursorbg-inactive gamepad-radialgamemenu-cursorbg-neutral
 gamepad-radialgamemenu-custommenubg gamepad-radialgamemenu-eightbg-default gamepad-radialgamemenu-eightslot-focus
 gamepad-radialgamemenu-icon-main-bags gamepad-radialgamemenu-ring-bg gamepad-radialgamemenu-ring-default
 gamepad-radialgamemenu-ring-focus gamepad-radialgamemenu-ring-selected gamepad-radialgamemenu-txtbox-default
@@ -509,7 +581,7 @@ gamepad-switch-128x-dpad-left-default gamepad-switch-128x-dpad-left-disabled
 gamepad-switch-128x-dpad-left-flat-disabled gamepad-switch-128x-dpad-left-flat-hover
 gamepad-switch-128x-dpad-left-flat-normal gamepad-switch-128x-dpad-left-flat-pressed
 gamepad-switch-128x-dpad-left-flat-selected gamepad-switch-128x-dpad-left-hover
-gamepad-switch-128x-dpad-left-pressed gamepad-switch-128x-dpad-left-selected
+gamepad-switch-128x-dpad-left-normal gamepad-switch-128x-dpad-left-pressed gamepad-switch-128x-dpad-left-selected
 gamepad-switch-128x-dpad-leftright-disabled gamepad-switch-128x-dpad-leftright-flat-disabled
 gamepad-switch-128x-dpad-leftright-flat-hover gamepad-switch-128x-dpad-leftright-flat-normal
 gamepad-switch-128x-dpad-leftright-flat-pressed gamepad-switch-128x-dpad-leftright-flat-selected
@@ -551,15 +623,15 @@ gamepad-switch-128x-home-normal gamepad-switch-128x-home-pressed gamepad-switch-
 gamepad-switch-128x-left-disabled gamepad-switch-128x-left-flat-disabled gamepad-switch-128x-left-flat-hover
 gamepad-switch-128x-left-flat-normal gamepad-switch-128x-left-flat-pressed gamepad-switch-128x-left-flat-selected
 gamepad-switch-128x-left-hover gamepad-switch-128x-left-normal gamepad-switch-128x-left-pressed
-gamepad-switch-128x-left-selected gamepad-switch-128x-minus-disabled gamepad-switch-128x-minus-flat-disbled
-gamepad-switch-128x-minus-flat-hover gamepad-switch-128x-minus-flat-normal gamepad-switch-128x-minus-flat-pressed
-gamepad-switch-128x-minus-flat-selected gamepad-switch-128x-minus-hover gamepad-switch-128x-minus-normal
-gamepad-switch-128x-minus-pressed gamepad-switch-128x-minus-selected gamepad-switch-128x-plus-disabled
-gamepad-switch-128x-plus-flat-disabled gamepad-switch-128x-plus-flat-hover gamepad-switch-128x-plus-flat-normal
-gamepad-switch-128x-plus-flat-pressed gamepad-switch-128x-plus-flat-selected gamepad-switch-128x-plus-hover
-gamepad-switch-128x-plus-normal gamepad-switch-128x-plus-pressed gamepad-switch-128x-plus-selected
-gamepad-switch-128x-right-disabled gamepad-switch-128x-right-flat-disabled gamepad-switch-128x-right-flat-hover
-gamepad-switch-128x-right-flat-normal gamepad-switch-128x-right-flat-pressed
+gamepad-switch-128x-left-selected gamepad-switch-128x-minus-disabled gamepad-switch-128x-minus-flat-disabled
+gamepad-switch-128x-minus-flat-disbled gamepad-switch-128x-minus-flat-hover gamepad-switch-128x-minus-flat-normal
+gamepad-switch-128x-minus-flat-pressed gamepad-switch-128x-minus-flat-selected gamepad-switch-128x-minus-hover
+gamepad-switch-128x-minus-normal gamepad-switch-128x-minus-pressed gamepad-switch-128x-minus-selected
+gamepad-switch-128x-plus-disabled gamepad-switch-128x-plus-flat-disabled gamepad-switch-128x-plus-flat-hover
+gamepad-switch-128x-plus-flat-normal gamepad-switch-128x-plus-flat-pressed gamepad-switch-128x-plus-flat-selected
+gamepad-switch-128x-plus-hover gamepad-switch-128x-plus-normal gamepad-switch-128x-plus-pressed
+gamepad-switch-128x-plus-selected gamepad-switch-128x-right-disabled gamepad-switch-128x-right-flat-disabled
+gamepad-switch-128x-right-flat-hover gamepad-switch-128x-right-flat-normal gamepad-switch-128x-right-flat-pressed
 gamepad-switch-128x-right-flat-selected gamepad-switch-128x-right-hover gamepad-switch-128x-right-normal
 gamepad-switch-128x-right-pressed gamepad-switch-128x-right-selected gamepad-switch-128x-shoulder-l-disabled
 gamepad-switch-128x-shoulder-l-flat-disabled gamepad-switch-128x-shoulder-l-flat-hover
@@ -666,10 +738,83 @@ gamepad-xb1-64x-primaryshortcut-Trigger-lt gamepad-xb1-64x-primaryshortcut-Trigg
 gamepad-xb1-64x-primaryshortcut-trigger-lt_ALT gamepad-xb1-64x-primaryshortcut-trigger-rt_ALT
 gamepad-xbox-stick-r-leftright-flat-disabled gamepad-xbox-stick-r-leftright-flat-down
 gamepad-xbox-stick-r-leftright-flat-focus gamepad-xbox-stick-r-leftright-flat-normal
-gamepad-xbox-stick-r-leftright-flat-over gamepad-xbox1-stick-r-leftright-disabled
-gamepad-xbox1-stick-r-leftright-down gamepad-xbox1-stick-r-leftright-focus gamepad-xbox1-stick-r-leftright-normal
-gamepad-xbox1-stick-r-leftright-over gamepad-xbox1-stick-updown-flat-normal
-gamepad-xbxs-36x-secondaryshortcut-share options_list_active
+gamepad-xbox-stick-r-leftright-flat-over gamepad-xbox1-buttona-disabled gamepad-xbox1-buttona-down
+gamepad-xbox1-buttona-flat-disabled gamepad-xbox1-buttona-flat-down gamepad-xbox1-buttona-flat-focus
+gamepad-xbox1-buttona-flat-normal gamepad-xbox1-buttona-flat-over gamepad-xbox1-buttona-focus
+gamepad-xbox1-buttona-normal gamepad-xbox1-buttona-over gamepad-xbox1-buttonb-disabled gamepad-xbox1-buttonb-down
+gamepad-xbox1-buttonb-flat-disabled gamepad-xbox1-buttonb-flat-down gamepad-xbox1-buttonb-flat-focus
+gamepad-xbox1-buttonb-flat-normal gamepad-xbox1-buttonb-flat-over gamepad-xbox1-buttonb-focus
+gamepad-xbox1-buttonb-normal gamepad-xbox1-buttonb-over gamepad-xbox1-buttonx-disabled gamepad-xbox1-buttonx-down
+gamepad-xbox1-buttonx-flat-disabled gamepad-xbox1-buttonx-flat-down gamepad-xbox1-buttonx-flat-focus
+gamepad-xbox1-buttonx-flat-normal gamepad-xbox1-buttonx-flat-over gamepad-xbox1-buttonx-focus
+gamepad-xbox1-buttonx-normal gamepad-xbox1-buttonx-over gamepad-xbox1-buttony-disabled gamepad-xbox1-buttony-down
+gamepad-xbox1-buttony-flat-disabled gamepad-xbox1-buttony-flat-down gamepad-xbox1-buttony-flat-focus
+gamepad-xbox1-buttony-flat-normal gamepad-xbox1-buttony-flat-over gamepad-xbox1-buttony-focus
+gamepad-xbox1-buttony-normal gamepad-xbox1-buttony-over gamepad-xbox1-dpadall-disabled gamepad-xbox1-dpadall-down
+gamepad-xbox1-dpadall-flat-disabled gamepad-xbox1-dpadall-flat-down gamepad-xbox1-dpadall-flat-focus
+gamepad-xbox1-dpadall-flat-normal gamepad-xbox1-dpadall-flat-over gamepad-xbox1-dpadall-focus
+gamepad-xbox1-dpadall-normal gamepad-xbox1-dpadall-over gamepad-xbox1-dpaddown-disabled gamepad-xbox1-dpaddown-down
+gamepad-xbox1-dpaddown-flat-disabled gamepad-xbox1-dpaddown-flat-down gamepad-xbox1-dpaddown-flat-focus
+gamepad-xbox1-dpaddown-flat-normal gamepad-xbox1-dpaddown-flat-over gamepad-xbox1-dpaddown-focus
+gamepad-xbox1-dpaddown-normal gamepad-xbox1-dpaddown-over gamepad-xbox1-dpadleft-disabled
+gamepad-xbox1-dpadleft-down gamepad-xbox1-dpadleft-flat-disabled gamepad-xbox1-dpadleft-flat-down
+gamepad-xbox1-dpadleft-flat-focus gamepad-xbox1-dpadleft-flat-normal gamepad-xbox1-dpadleft-flat-over
+gamepad-xbox1-dpadleft-focus gamepad-xbox1-dpadleft-normal gamepad-xbox1-dpadleft-over
+gamepad-xbox1-dpadleftright-disabled gamepad-xbox1-dpadleftright-down gamepad-xbox1-dpadleftright-flat-disabled
+gamepad-xbox1-dpadleftright-flat-down gamepad-xbox1-dpadleftright-flat-focus
+gamepad-xbox1-dpadleftright-flat-normal gamepad-xbox1-dpadleftright-flat-over gamepad-xbox1-dpadleftright-focus
+gamepad-xbox1-dpadleftright-normal gamepad-xbox1-dpadleftright-over gamepad-xbox1-dpadright-disabled
+gamepad-xbox1-dpadright-down gamepad-xbox1-dpadright-flat-disabled gamepad-xbox1-dpadright-flat-down
+gamepad-xbox1-dpadright-flat-focus gamepad-xbox1-dpadright-flat-normal gamepad-xbox1-dpadright-flat-over
+gamepad-xbox1-dpadright-focus gamepad-xbox1-dpadright-normal gamepad-xbox1-dpadright-over
+gamepad-xbox1-dpadup-disabled gamepad-xbox1-dpadup-down gamepad-xbox1-dpadup-flat-disabled
+gamepad-xbox1-dpadup-flat-down gamepad-xbox1-dpadup-flat-focus gamepad-xbox1-dpadup-flat-normal
+gamepad-xbox1-dpadup-flat-over gamepad-xbox1-dpadup-focus gamepad-xbox1-dpadup-normal gamepad-xbox1-dpadup-over
+gamepad-xbox1-dpadupdown-disabled gamepad-xbox1-dpadupdown-down gamepad-xbox1-dpadupdown-flat-disabled
+gamepad-xbox1-dpadupdown-flat-down gamepad-xbox1-dpadupdown-flat-focus gamepad-xbox1-dpadupdown-flat-normal
+gamepad-xbox1-dpadupdown-flat-over gamepad-xbox1-dpadupdown-focus gamepad-xbox1-dpadupdown-normal
+gamepad-xbox1-dpadupdown-over gamepad-xbox1-menu-disabled gamepad-xbox1-menu-down gamepad-xbox1-menu-flat-disabled
+gamepad-xbox1-menu-flat-down gamepad-xbox1-menu-flat-focus gamepad-xbox1-menu-flat-normal
+gamepad-xbox1-menu-flat-over gamepad-xbox1-menu-focus gamepad-xbox1-menu-normal gamepad-xbox1-menu-over
+gamepad-xbox1-stick-l-disabled gamepad-xbox1-stick-l-down gamepad-xbox1-stick-l-flat-disabled
+gamepad-xbox1-stick-l-flat-down gamepad-xbox1-stick-l-flat-focus gamepad-xbox1-stick-l-flat-normal
+gamepad-xbox1-stick-l-flat-over gamepad-xbox1-stick-l-focus gamepad-xbox1-stick-l-normal gamepad-xbox1-stick-l-over
+gamepad-xbox1-stick-l3-disabled gamepad-xbox1-stick-l3-down gamepad-xbox1-stick-l3-flat-disabled
+gamepad-xbox1-stick-l3-flat-down gamepad-xbox1-stick-l3-flat-focus gamepad-xbox1-stick-l3-flat-normal
+gamepad-xbox1-stick-l3-flat-over gamepad-xbox1-stick-l3-focus gamepad-xbox1-stick-l3-normal
+gamepad-xbox1-stick-l3-over gamepad-xbox1-stick-r-disabled gamepad-xbox1-stick-r-down
+gamepad-xbox1-stick-r-flat-disabled gamepad-xbox1-stick-r-flat-down gamepad-xbox1-stick-r-flat-focus
+gamepad-xbox1-stick-r-flat-normal gamepad-xbox1-stick-r-flat-over gamepad-xbox1-stick-r-focus
+gamepad-xbox1-stick-r-leftright-disabled gamepad-xbox1-stick-r-leftright-down gamepad-xbox1-stick-r-leftright-focus
+gamepad-xbox1-stick-r-leftright-normal gamepad-xbox1-stick-r-leftright-over gamepad-xbox1-stick-r-normal
+gamepad-xbox1-stick-r-over gamepad-xbox1-stick-r3-disabled gamepad-xbox1-stick-r3-down
+gamepad-xbox1-stick-r3-flat-disabled gamepad-xbox1-stick-r3-flat-down gamepad-xbox1-stick-r3-flat-focus
+gamepad-xbox1-stick-r3-flat-normal gamepad-xbox1-stick-r3-flat-over gamepad-xbox1-stick-r3-focus
+gamepad-xbox1-stick-r3-normal gamepad-xbox1-stick-r3-over gamepad-xbox1-stick-updown-disabled
+gamepad-xbox1-stick-updown-down gamepad-xbox1-stick-updown-flat-disabled gamepad-xbox1-stick-updown-flat-down
+gamepad-xbox1-stick-updown-flat-focus gamepad-xbox1-stick-updown-flat-normal gamepad-xbox1-stick-updown-flat-over
+gamepad-xbox1-stick-updown-focus gamepad-xbox1-stick-updown-normal gamepad-xbox1-stick-updown-over
+gamepad-xbox1-stickr-leftright-disabled gamepad-xbox1-stickr-leftright-down gamepad-xbox1-stickr-leftright-focus
+gamepad-xbox1-stickr-leftright-normal gamepad-xbox1-stickr-leftright-over gamepad-xbox1-trigger-lb-disabled
+gamepad-xbox1-trigger-lb-down gamepad-xbox1-trigger-lb-flat-disabled gamepad-xbox1-trigger-lb-flat-down
+gamepad-xbox1-trigger-lb-flat-focus gamepad-xbox1-trigger-lb-flat-normal gamepad-xbox1-trigger-lb-flat-over
+gamepad-xbox1-trigger-lb-focus gamepad-xbox1-trigger-lb-normal gamepad-xbox1-trigger-lb-over
+gamepad-xbox1-trigger-lt-disabled gamepad-xbox1-trigger-lt-down gamepad-xbox1-trigger-lt-flat-disabled
+gamepad-xbox1-trigger-lt-flat-down gamepad-xbox1-trigger-lt-flat-focus gamepad-xbox1-trigger-lt-flat-normal
+gamepad-xbox1-trigger-lt-flat-over gamepad-xbox1-trigger-lt-focus gamepad-xbox1-trigger-lt-normal
+gamepad-xbox1-trigger-lt-over gamepad-xbox1-trigger-rb-disabled gamepad-xbox1-trigger-rb-down
+gamepad-xbox1-trigger-rb-flat-disabled gamepad-xbox1-trigger-rb-flat-down gamepad-xbox1-trigger-rb-flat-focus
+gamepad-xbox1-trigger-rb-flat-normal gamepad-xbox1-trigger-rb-flat-over gamepad-xbox1-trigger-rb-focus
+gamepad-xbox1-trigger-rb-normal gamepad-xbox1-trigger-rb-over gamepad-xbox1-trigger-rt-disabled
+gamepad-xbox1-trigger-rt-down gamepad-xbox1-trigger-rt-flat-disabled gamepad-xbox1-trigger-rt-flat-down
+gamepad-xbox1-trigger-rt-flat-focus gamepad-xbox1-trigger-rt-flat-normal gamepad-xbox1-trigger-rt-flat-over
+gamepad-xbox1-trigger-rt-focus gamepad-xbox1-trigger-rt-normal gamepad-xbox1-trigger-rt-over
+gamepad-xbox1-view-disabled gamepad-xbox1-view-down gamepad-xbox1-view-flat-disabled gamepad-xbox1-view-flat-down
+gamepad-xbox1-view-flat-focus gamepad-xbox1-view-flat-normal gamepad-xbox1-view-flat-over gamepad-xbox1-view-focus
+gamepad-xbox1-view-normal gamepad-xbox1-view-over gamepad-xbox1-xblogo-disabled gamepad-xbox1-xblogo-down
+gamepad-xbox1-xblogo-flat-disabled gamepad-xbox1-xblogo-flat-down gamepad-xbox1-xblogo-flat-focus
+gamepad-xbox1-xblogo-flat-normal gamepad-xbox1-xblogo-flat-over gamepad-xbox1-xblogo-focus
+gamepad-xbox1-xblogo-normal gamepad-xbox1-xblogo-over gamepad-xbxs-36x-secondaryshortcut-share options_list_active
 ]]
 local function Atlases()
     local out, found, missing = {}, 0, 0
