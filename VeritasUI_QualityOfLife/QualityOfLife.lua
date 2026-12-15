@@ -1341,6 +1341,12 @@ local AFK_EXTRA_FRAMES = {
     "ContainerFrameCombinedBags",
     "GameMenuFrame",
     "ChatFrame1EditBox",
+    -- The controller's Main Menu radial and its arrow are UIParent's children too (forever Blizzard_Gamepad/UI/
+    -- Radials/GamepadRadial.xml:119, Blizzard_GamepadSmartNavigation/SmartNavigation.xml:59), so the blanket hid
+    -- them: the radial did not show on the AFK screen (owner-measured 2026-12-14, audit Q14). Revealed only while
+    -- Blizzard shows them.
+    "GamepadRadial",
+    "SmartNavigation",
 }
 for i = 1, 13 do
     AFK_EXTRA_FRAMES[#AFK_EXTRA_FRAMES + 1] = "ContainerFrame" .. i
@@ -1561,14 +1567,19 @@ local afkRevealed = {}     -- [frame] = true while we are overriding its alpha
 -- (landmine 117), so the tooltip code also lives in an IIFE.
 local AFKReveal = {}
 
+-- A protected frame's alpha can't be changed by an AddOn in combat; it is left until combat ends (AFKReveal.Locked).
+function AFKReveal.Locked(f)
+    return InCombatLockdown() and f.IsProtected and f:IsProtected()
+end
+
 local function AFK_Reveal(f)
-    if not (f and f.SetIgnoreParentAlpha) or afkRevealed[f] then return end
+    if not (f and f.SetIgnoreParentAlpha) or afkRevealed[f] or AFKReveal.Locked(f) then return end
     afkRevealed[f] = true
     pcall(f.SetIgnoreParentAlpha, f, true)
 end
 
 local function AFK_Unreveal(f)
-    if not (f and afkRevealed[f]) then return end
+    if not (f and afkRevealed[f]) or AFKReveal.Locked(f) then return end
     afkRevealed[f] = nil
     pcall(f.SetIgnoreParentAlpha, f, false)
 end
