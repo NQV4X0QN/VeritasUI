@@ -3,6 +3,7 @@
 -- Gamepad > Enable Gamepad UI (CVar InputDeviceInterfaceStyle, absent in Retail -- probe 1); here /gamepad plays the
 -- same transition through VUIGP_InputUtil, and the choice is remembered.
 local _, NS = ...
+-- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames ConsoleGetAllCommands debugstack
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
 
@@ -12,6 +13,47 @@ local db
 local function Apply()
     if VUI.IS_FOREVER then return end      -- Forever has Blizzard's own; this module is for Retail only
     VUIGP_InputUtil.SetGamepadUI(db.enabled)
+end
+
+-- Retail's own Blizzard_GamepadSharedUtility has the same stick listener as our port (same code, same frame name;
+-- _G holds ours). It calls EnableGamePadStick(nil) once nothing is bound, which leaves the frame taking both
+-- thumbsticks (measured 2026-12-15: both listeners stick-enabled with nothing bound, sticks dead until /gamepad axis
+-- turned them off). Our copy is patched (PORT.md); Retail's is Blizzard's file, so a post-hook turns it off again
+-- whenever it is left on with nothing bound, and records who enabled it so the trigger can be found and removed.
+local function RetailStickListener()
+    local ours, f = _G.inputBindingAxisListener, EnumerateFrames()
+    while f do
+        local ok, name = pcall(f.GetDebugName, f)
+        if ok and name == "inputBindingAxisListener" and f ~= ours then return f end
+        f = EnumerateFrames(f)
+    end
+end
+
+local function IdleListener(l)
+    return not (l.left and (l.left.func or l.left.waitForCentering))
+        and not (l.right and (l.right.func or l.right.waitForCentering))
+end
+
+local function NoteStick(what)
+    db.stickTrace = db.stickTrace or {}
+    table.insert(db.stickTrace, 1, date("%H:%M:%S") .. " " .. what .. "\n" .. debugstack(3, 8, 0))
+    db.stickTrace[6] = nil
+end
+
+local function GuardRetailStickListener()
+    local l = RetailStickListener()
+    if not l or l.vuiGuarded then return end
+    l.vuiGuarded = true
+    hooksecurefunc(l, "EnableGamePadStick", function(self, on)
+        if on == nil and IdleListener(self) then
+            NoteStick("Retail listener EnableGamePadStick(nil) with nothing bound -> turned off")
+            self:EnableGamePadStick(false)
+        end
+    end)
+    if l:IsGamePadStickEnabled() and IdleListener(l) then
+        NoteStick("Retail listener already stick-enabled at login with nothing bound -> turned off")
+        l:EnableGamePadStick(false)
+    end
 end
 
 local events = CreateFrame("Frame")
@@ -25,6 +67,7 @@ events:SetScript("OnEvent", function(_, event, name)
         if db.enabled == nil then db.enabled = false end
         db.savedEmulate = nil       -- build 1 only
     elseif event == "PLAYER_LOGIN" then
+        if not VUI.IS_FOREVER then GuardRetailStickListener() end
         if db and db.enabled then Apply() end
     elseif event == "PLAYER_REGEN_ENABLED" and NS.pending then
         NS.pending = nil
@@ -72,6 +115,10 @@ local function Debug()
             end
         end
     end
+    for i, t in ipairs(db.stickTrace or {}) do
+        VUI.Print(TAG, "stick trace " .. i .. ":")
+        for line in t:gmatch("[^\n]+") do print("   " .. line) end
+    end
     for i, r in ipairs(NS.refusals or {}) do
         VUI.Print(TAG, ("refusal %d at %.1f:"):format(i, r.time))
         for line in r.stack:gmatch("[^\n]+") do print("   " .. line) end
@@ -82,7 +129,6 @@ end
 -- the controller UI is on. Two suspects: the GamepadModeInGameCore binding context Core.lua activates (ctx toggles
 -- it), and SharedUtility's stick listener frame, which takes stick input while enabled (axis turns it off).
 local ctxOff = false
--- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames ConsoleGetAllCommands
 local function Sticks(sub)
     local listener = _G.inputBindingAxisListener
     if sub == "ctx" then

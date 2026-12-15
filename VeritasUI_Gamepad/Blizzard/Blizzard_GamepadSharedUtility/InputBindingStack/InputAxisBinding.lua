@@ -29,7 +29,10 @@ local function UpdateEventRegistration()
 		or inputAxisListener.left.waitForCentering
 		or inputAxisListener.right.waitForCentering;
 
-	inputAxisListener:EnableGamePadStick(needsEvent);
+	-- VeritasUI: an explicit boolean. needsEvent is nil once nothing is bound, and EnableGamePadStick(nil) leaves
+	-- the frame taking both sticks in Retail (measured 2026-12-15: listener stick-enabled with nothing bound, both
+	-- thumbsticks dead until it was turned off).
+	inputAxisListener:EnableGamePadStick(needsEvent and true or false);
 end
 
 inputAxisListener:SetScript("OnGamepadStick", function(self, stick, x, y)
