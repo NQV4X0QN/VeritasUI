@@ -260,7 +260,7 @@ function VUIGP_GamepadPersistentInputLegendMixin:RefreshVisibility()
 	end
 
 	if self.hostileFaceEntries then
-		self.hostileFaceEntries.left:EnableOrDisablePrompt(GamepadMainActionBarFramePageUnitHostileTargetingActionBarActionButton5:IsEnabled());
+		self.hostileFaceEntries.left:EnableOrDisablePrompt(VUIGP_GamepadMainActionBarFramePageUnitHostileTargetingActionBarActionButton5:IsEnabled());
 	end
 
 	local isHudModifierActive = VUIGP_GamepadMode.IsHUDBindingModifierDown();

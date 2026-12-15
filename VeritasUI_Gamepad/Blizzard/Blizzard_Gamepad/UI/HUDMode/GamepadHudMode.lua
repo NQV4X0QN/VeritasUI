@@ -47,13 +47,13 @@ function VUIGP_GamepadHudModeMixin:OnLoad()
 	self.nextFrameRegistrationID = 1;
 
 	-- Setup HUD Mode bindings.
-	self.hudModeGeneralBindings = VUIGP_GamepadMode.CreateBindingGroup("GamepadHudModeGeneralBindings");
+	self.hudModeGeneralBindings = VUIGP_GamepadMode.CreateBindingGroup("VUIGP_GamepadHudModeGeneralBindings");
 	self.hudModeGeneralBindings:BlockDpadAndFaceButtons();
 	self.hudModeGeneralBindings:AddFunctionBinding(GAMEPAD_DPAD_RIGHT, GenerateClosure(self.SelectNextHudFrame, self));
 	self.hudModeGeneralBindings:AddFunctionBinding(GAMEPAD_DPAD_LEFT, GenerateClosure(self.SelectPreviousHudFrame, self));
 	self.hudModeGeneralBindings:AddFunctionBinding(GAMEPAD_FACE_BOTTOM,  GenerateClosure(self.ActivateHudFrame, self));
 
-	self.hudModeActiveFrameBindings = VUIGP_GamepadMode.CreateBindingGroup("GamepadHudModeActiveFrameBindings");
+	self.hudModeActiveFrameBindings = VUIGP_GamepadMode.CreateBindingGroup("VUIGP_GamepadHudModeActiveFrameBindings");
 	self.hudModeActiveFrameBindings:AddFunctionBinding(GAMEPAD_FACE_RIGHT, GenerateClosure(self.Exit, self));
 	self.hudModeActiveFrameBindings:AddFunctionBinding(GAMEPAD_MENU_LEFT, GenerateClosure(self.ToggleEditMode, self));
 end

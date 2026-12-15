@@ -115,7 +115,7 @@ end
 -- Debug helper for printing legible debug lines
 function GamepadActionBarSequenceMixin:DebugPrint(logStr)
 	local barStr = (self.actionBar and self.actionBar:GetName()) or "n/a";
-	barStr = string.gsub(barStr, "GamepadMainActionBarFramePageUnit", "");
+	barStr = string.gsub(barStr, "VUIGP_GamepadMainActionBarFramePageUnit", "");
 	local printStr = "[" .. (self:GetSequenceDebugName()) .. "][" .. barStr .. "]"
 	print(printStr .. " " .. logStr);
 end

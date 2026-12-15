@@ -47,7 +47,7 @@ function VUIGP_GamepadActionBarEditFrameMixin:OnLoad()
 	self.shouldExpand = true;
 
 	-- A button that when clicked causes the edit frame to enter edit mode.
-	self.clickHandlers["EnterEditMode"] = VUIGP_GamepadSharedUtility.CreateDownClickButton("GamepadActionBarEditFrameEnterEditMode", self, GenerateClosure(self.EnterEditMode, self));
+	self.clickHandlers["EnterEditMode"] = VUIGP_GamepadSharedUtility.CreateDownClickButton("VUIGP_GamepadActionBarEditFrameEnterEditMode", self, GenerateClosure(self.EnterEditMode, self));
 
 	self:RegisterEvent("UPDATE_BINDINGS");
 	self:RegisterUnitEvent("UNIT_PET", "player");

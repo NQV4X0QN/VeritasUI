@@ -36,7 +36,7 @@ local function GetActionButtonName(gamepadPageNum, gamepadPageUnitSlotID)
 	local gamepadBarButtonIndex = ((gamepadPageUnitSlotID - 1) % Constants.GamepadActionBarConstants.NUM_SLOTS_PER_GAMEPAD_ACTION_BAR) + 1;
 	local directions = { "Top", "Left", "Right", "Bottom" };
 	local direction = directions[gamepadBarIndex];
-	return "GamepadMainActionBarFramePageUnit" .. direction .. "CenteredAnchor" .. direction .. "BarActionButton" .. tostring(gamepadBarButtonIndex);
+	return "VUIGP_GamepadMainActionBarFramePageUnit" .. direction .. "CenteredAnchor" .. direction .. "BarActionButton" .. tostring(gamepadBarButtonIndex);
 end
 
 function VUIGP_GamepadIconIntroTrackerMixin:OnLoad()
