@@ -781,6 +781,7 @@ function AO:BuildBrowserContent(parent, buttonBar)
     local InitRow   -- defined with the row code below; the list calls it on every bind
     local rowList = VUI.CreateScrollList(parent, scrollBar, {
         extent = ROW_H, wheelRows = 3,
+        virtual = true,   -- ~1,700 CVars: only the rows in view exist (owner-measured: one Button each ran too long)
         init = function(row, entry) InitRow(row, entry) end,
     })
     local scrollBox = rowList.scroll

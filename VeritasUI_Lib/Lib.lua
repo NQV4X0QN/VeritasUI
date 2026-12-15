@@ -1011,6 +1011,63 @@ function VUI.CreateScrollList(parent, bar, opts)
         if scroll.SetPanExtent then scroll:SetPanExtent(extent * (opts.wheelRows or 1)) end
     end
     local list = { scroll = scroll, content = content, rows = {} }
+    -- opts.virtual (audit 2026-12-11 A1 follow-up, owner-measured: All CVars' ~1,700 rows, one Button each, made
+    -- opening the tab run 30 s and end in "script ran too long"): only the rows in view, plus one above and one below,
+    -- exist; they are moved and bound again as the list scrolls. Still a native ScrollFrame, so the controller
+    -- scrolls it itself: it only selects a row whose centre is in view and then scrolls to centre it
+    -- (SmartNavigation.lua :1231-1240, HandleScroll :1087-1110). Row i always uses pool slot (i - 1) % size + 1,
+    -- so the row the controller has selected keeps its place and data while the list moves under it.
+    if opts.virtual then
+        local data, slots = {}, 0
+        local function PoolSize()
+            local h = scroll:GetHeight() or 0
+            return math.max(4, math.ceil(h / extent) + 3)
+        end
+        local function Render()
+            local n = #data
+            local want = PoolSize()
+            if want > slots then slots = want end
+            local off = scroll:GetVerticalScroll() or 0
+            local first = math.max(1, math.floor((off - top) / extent) + 1 - 1)
+            local last = math.min(n, first + slots - 1)
+            local used = {}
+            for i = first, last do
+                local slot = (i - 1) % slots + 1
+                local row = list.rows[slot]
+                if not row then
+                    row = _G.CreateFrame("Button", nil, content)
+                    row:SetHeight(extent)
+                    list.rows[slot] = row
+                    if opts.onNewRow then opts.onNewRow(row, slot) end
+                end
+                used[slot] = true
+                if row._vuiIndex ~= i then
+                    row._vuiIndex = i
+                    local y = -(top + (i - 1) * extent)
+                    row:ClearAllPoints()
+                    row:SetPoint("TOPLEFT", content, "TOPLEFT", left, y)
+                    row:SetPoint("TOPRIGHT", content, "TOPRIGHT", -right, y)
+                    opts.init(row, data[i])
+                end
+                row:Show()
+            end
+            for slot, row in pairs(list.rows) do
+                if not used[slot] then row._vuiIndex = nil; row.data = nil; row:Hide() end
+            end
+        end
+        scroll:HookScript("OnVerticalScroll", Render)
+        scroll:HookScript("OnSizeChanged", function() Render() end)
+        function list:SetData(items, keepScroll)
+            data = items or {}
+            local w = scroll:GetWidth()
+            content:SetWidth((w and w > 0) and w or 1)
+            content:SetHeight(math.max(1, top + #data * extent + bottom))
+            for _, row in pairs(self.rows) do row._vuiIndex = nil end   -- bind every row again
+            if not keepScroll then scroll:SetVerticalScroll(0) end
+            Render()
+        end
+        return list
+    end
     function list:SetData(items, keepScroll)
         local rows = self.rows
         items = items or {}
