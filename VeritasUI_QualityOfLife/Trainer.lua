@@ -1190,3 +1190,39 @@ f:SetScript("OnEvent", function(_, event)
     Refresh()
     RefreshWindow()
 end)
+
+-- ── EXPERIMENT (owner's request R2, 2026-12-14): Trainer and AddOns in the controller's Main Menu radial ──
+-- The radial has no API for AddOns: its pages are a fixed table built in Blizzard's code (forever
+-- Blizzard_Gamepad/UI/Radials/GamepadRadial.lua:616-841; the right page, :830-838, has five empty slots) and each
+-- page is filled from it on every page turn (FillSegmentData :844-857). This puts two entries in the right page's
+-- empty south-west and south slots (6, 7: after Clock, Calendar and PvP, so Blizzard's own three are filled before
+-- anything of ours is read). Each entry is made the way Blizzard's are (BasicSegmentHandler, taken from the Clock
+-- entry's own metatable): label, icon, action. UNMEASURED: whether Blizzard's radial still works for everything
+-- else afterwards (our table entries are read by Blizzard's code). If it doesn't, this comes out.
+local function SetupControllerRadial()
+    local radial = _G.GamepadRadial
+    if not (VUI.GamepadUIOn and VUI.GamepadUIOn()) or type(radial) ~= "table" then return end
+    local opts, pages = radial.segmentOptions, radial.mainMenuPages
+    local proto = type(opts) == "table" and opts.time and getmetatable(opts.time)
+    local right = type(pages) == "table" and pages[3]
+    if not (proto and type(right) == "table" and type(right.buttons) == "table") then return end
+    if right.buttons[6] ~= nil or right.buttons[7] ~= nil then return end   -- Blizzard filled them: leave them
+    local trainer = setmetatable({
+        label = "Trainer",
+        icon = function(tex) tex:SetTexture(ClassIcon()) end,
+        action = function()
+            local onClick = button and button:GetScript("OnClick")
+            if onClick then onClick(button) else ToggleWindow() end
+        end,
+    }, proto)
+    local addons = setmetatable({
+        label = _G.ADDONS or "AddOns",
+        icon = function(tex) tex:SetAtlas("ui-hud-minimap-addon-indicator") end,
+        isEnabled = function() return _G.AddonCompartmentFrame ~= nil end,
+        action = function() _G.AddonCompartmentFrame:OpenMenu() end,
+    }, proto)
+    right.buttons[6], right.buttons[7] = trainer, addons
+end
+local radialSetup = CreateFrame("Frame")
+radialSetup:RegisterEvent("PLAYER_LOGIN")
+radialSetup:SetScript("OnEvent", function() pcall(SetupControllerRadial) end)
