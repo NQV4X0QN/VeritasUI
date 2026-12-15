@@ -1650,6 +1650,7 @@ end
 -- SetupStatusBarFade. Landmine 71 (Bar 1 "overridden by Blizzard's alpha management") dated from
 -- the MainMenuBar era; the v1.39.0 test build measured Action Bar 1 fading correctly (owner).
 local liveFadeHooked = {}
+local liveRefreshers = {}   -- [key] = its targets' child-cache refreshers (Lib HookHoverFade)
 
 -- Fade Together keys (v1.76.0): one per row of the dropdown. A live fade's key is its own, except each picked
 -- minimap button, which links as its option.
@@ -1672,6 +1673,7 @@ local function SetupLiveFade(key, targets, shouldShow, noEnterHook, fadedAlpha)
     end
     if #fadeOuts == 0 then return end
     liveFadeHooked[key] = true
+    liveRefreshers[key] = refreshers
     if EditModeManagerFrame then
         pcall(hooksecurefunc, EditModeManagerFrame, "ExitEditMode", function()
             C_Timer.After(0.2, function()
@@ -1691,6 +1693,15 @@ local function SetupDamageMeterFade()
         SetupLiveFade("fadeDamageMeter", { _G.DamageMeter },
             function() return not db.fadeDamageMeter or InCombatLockdown() end,
             true, Opacity("fadeDamageMeterOpacity"))
+        -- A window opened during the session is a new child of DamageMeter, placed off the meter's own area
+        -- (DamageMeterMixin:SetupSessionWindow, DamageMeter.lua:284-319 live: CreateFrame(..., self, ...), anchored
+        -- to UIParent), and the hover only knew the children it saw at login or on leaving Edit Mode (audit
+        -- 2026-12-11 C4). So the meter's children are looked at again once a second -- no hook on the meter, an
+        -- Edit Mode system frame (landmine 114).
+        local rcs = liveRefreshers.fadeDamageMeter
+        if rcs and C_Timer.NewTicker then
+            C_Timer.NewTicker(1, function() for _, rc in ipairs(rcs) do rc() end end)
+        end
     end
     if _G.DamageMeter then Hook()
     elseif EventUtil and EventUtil.ContinueOnAddOnLoaded then
@@ -2353,8 +2364,11 @@ local function SetupAuraFade()
         end
         return false
     end
+    -- A linked hover (Fade Together) shows every icon, as hovering the buffs does (audit 2026-12-11 C5: it raised
+    -- the frame but left the long icons at their faded look while one buff was running out).
     local function ShownAnyway()
         return not db.fadeAuras or InCombatLockdown() or Hovered() or IsEditModeActive()
+            or (VUI.FadeLinkHovered and VUI.FadeLinkHovered("fadeAuras")) or false
     end
 
     -- Per-icon: [region] = its own alpha before we touched it.
