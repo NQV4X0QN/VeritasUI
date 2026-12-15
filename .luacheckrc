@@ -178,7 +178,7 @@ read_globals = {
     -- Console (AdvancedOptions enumeration fallbacks)
     "C_Console", "ConsoleGetAllCommands",
     -- Secure state drivers and controller slots (VeritasUI_Gamepad)
-    "RegisterStateDriver", "UnregisterStateDriver", "C_GamepadUI", "InputUtil",
+    "RegisterStateDriver", "UnregisterStateDriver", "C_GamepadUI", "InputUtil", "DisplayInterfaceActionBlockedMessage", "debugstack",
     -- Templates referenced by name in CreateFrame (string args, but listed for clarity)
 }
 

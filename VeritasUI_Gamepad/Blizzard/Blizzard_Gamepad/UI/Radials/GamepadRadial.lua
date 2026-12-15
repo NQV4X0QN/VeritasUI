@@ -120,7 +120,7 @@ function BasicSegmentHandler:SetIcon(icon)
 		width, height = 57, 57;
 
 		-- If the atlas failed to load for whatever reason, its width/height is zero
-		local atlasInfo = C_Texture.GetAtlasInfo(icon);
+		local atlasInfo = NS.GetAtlasInfo(icon);
 		if atlasInfo.width > 0 and atlasInfo.height > 0 then
 			scale = math.min(width / atlasInfo.width, height / atlasInfo.height);
 			width = atlasInfo.width;

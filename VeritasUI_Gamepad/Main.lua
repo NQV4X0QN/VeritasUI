@@ -56,6 +56,26 @@ local function Debug()
     local fcm = VUIGP_GamepadMode and VUIGP_GamepadMode.FrameControlsManager
     VUI.Print(TAG, "UI focused=" .. tostring(fcm and fcm.isUIFocused) .. "  focused frame="
         .. tostring(fcm and fcm.focusedFrame and (fcm.focusedFrame.GetName and fcm.focusedFrame:GetName()) or "none"))
+    -- The left trigger label (PageUnit.LeftIcon, ActionBarTemplates.xml): what each of its state textures draws.
+    local icon = pu and pu.LeftIcon
+    if icon then
+        local ok, w, h = pcall(icon.GetSize, icon)
+        VUI.Print(TAG, ("L2 label: visible=%s alpha=%.2f eff=%.2f size=%sx%s key=%s"):format(tostring(icon:IsVisible()),
+            icon:GetAlpha(), icon:GetEffectiveAlpha(), tostring(ok and w), tostring(ok and h),
+            tostring(icon.mappedButtonKey)))
+        for _, k in ipairs({ "NormalTexture", "PressedTexture", "DisabledTexture", "ActiveTexture" }) do
+            local t = icon[k]
+            if t then
+                local tw, th = t:GetSize()
+                VUI.Print(TAG, ("  %s shown=%s alpha=%.2f %dx%d atlas=%s tex=%s"):format(k, tostring(t:IsShown()),
+                    t:GetAlpha(), tw or 0, th or 0, tostring(t.vuiAtlas or t:GetAtlas()), tostring(t:GetTexture())))
+            end
+        end
+    end
+    for i, r in ipairs(NS.refusals or {}) do
+        VUI.Print(TAG, ("refusal %d at %.1f:"):format(i, r.time))
+        for line in r.stack:gmatch("[^\n]+") do print("   " .. line) end
+    end
 end
 
 SLASH_VERITASUIGAMEPAD1 = "/gamepad"

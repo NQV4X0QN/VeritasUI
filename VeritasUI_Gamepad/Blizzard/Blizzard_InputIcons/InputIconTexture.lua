@@ -637,7 +637,7 @@ function VUIGP_InputIconTextureMixin:ApplyTextureLayout(texture, atlasKey)
 end
 
 function VUIGP_InputIconTextureMixin:ShouldUseAdjustedTextureBounds(iconAtlasKey)
-	local atlasInfo = iconAtlasKey and C_Texture.GetAtlasInfo(iconAtlasKey);
+	local atlasInfo = iconAtlasKey and NS.GetAtlasInfo(iconAtlasKey);
 
 	return atlasInfo
 		and atlasInfo.width == LARGE_PROMPT_ATLAS_WIDTH
