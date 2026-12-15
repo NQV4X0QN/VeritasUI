@@ -948,16 +948,13 @@ function VUI.CreateSideTabs(win, tabs, onSelect)
     return Select, list
 end
 
--- With the Gamepad UI on (WoW Forever), an open window takes every controller button, so a window of ours open in
--- combat means no attacks (owner, 2026-12-11, audit L4). The owner's rule there: our windows cannot be opened in
--- combat, and one that is open when combat starts closes itself. Blizzard's controller code lets a window go only
--- when Blizzard's own close says so (UIParentPanelManager.HideUIPanel / ForcePanelHide events, forever
--- Blizzard_GamepadSharedUtility/FrameControlsManager.lua:192-215) and refuses addon code in combat (FrameHidden is
--- SecureHelper-wrapped, :561; SecureHelper.lua:25-27), so the close must run through HideUIPanel BEFORE the combat
--- restriction applies: ADDON_RESTRICTION_STATE_CHANGED with state Activating, "won't be enforced until event
--- dispatch has completed" (RestrictedActionsConstantsDocumentation.lua:14, both trees). PLAYER_REGEN_DISABLED is
--- the fallback where that event is missing. Mouse and keyboard play keep the old behaviour.
-local managedPanelNames = {}
+-- With the Gamepad UI on (WoW Forever), a window of ours stays open when combat starts, as Blizzard's do: Blizzard's
+-- toggle-UI-focus button (FrameControlsManager.lua:629-706) takes the controller off the window to fight (owner,
+-- 2026-12-14, correcting audit L4's "an open window blocks attacks", which was that button not yet known; the
+-- combat-start close is gone). Opening one IN combat stays refused: Blizzard's controller code takes a window in only
+-- through its own SecureHelper-wrapped FrameShown, refused to AddOn code in combat (FrameControlsManager.lua:464;
+-- SecureHelper.lua:25-27), so it would show with the controller unable to reach it. Closing one in combat waits
+-- for combat to end (VUI.CloseManagedPanel). Mouse and keyboard play keep the old behaviour.
 
 local function GamepadUIOn()
     local iu = _G.InputUtil
@@ -1156,6 +1153,22 @@ end
 -- close as combat starts with the Gamepad UI on (VUI.OpenManagedPanel), which unfocuses them first. A press plays
 -- the side tab's own sound (SidePanelTabButtonMixin:OnMouseUp, SOUNDKIT.IG_CHARACTER_INFO_TAB) and runs the
 -- window's own tab handler, as a mouse click on the tab does.
+-- A window stays open in combat (VUI.OpenManagedPanel notes), and override bindings can't change then: at combat
+-- start (Lib's combat-start handler, before the restriction applies) the keys are let go, so L1 / R1 do in combat
+-- what they always do; when combat ends a window still under the controller takes them back.
+local padTabsAll = {}
+function VUI._PadTabsCombatStart()
+    for _, ind in ipairs(padTabsAll) do
+        if ind.bound then ind.Unbind() end
+    end
+end
+local padTabsRegen = CreateFrame("Frame")
+padTabsRegen:RegisterEvent("PLAYER_REGEN_ENABLED")
+padTabsRegen:SetScript("OnEvent", function()
+    for _, ind in ipairs(padTabsAll) do
+        if ind.left:IsShown() then ind.Bind() end
+    end
+end)
 function VUI.PadTabIndicators(win, list, getCurrent, onSelect)
     local L, R = _G.GAMEPAD_SHOULDER_LEFT, _G.GAMEPAD_SHOULDER_RIGHT
     local name = win and win.GetName and win:GetName()
@@ -1215,18 +1228,22 @@ function VUI.PadTabIndicators(win, list, getCurrent, onSelect)
             ind.bound = nil
         end
     end
+    function ind.Bind()
+        if ind.bound or InCombatLockdown() then return end
+        SetOverrideBindingClick(ind.left, true, L, ind.left:GetName(), "LeftButton")
+        SetOverrideBindingClick(ind.left, true, R, ind.right:GetName(), "LeftButton")
+        ind.bound = true
+    end
+    ind.Unbind = Unbind
     win._vuiPadTabs = ind
+    padTabsAll[#padTabsAll + 1] = ind
     local focus, unfocus = win.FocusGamepad, win.UnfocusGamepad
     win.FocusGamepad = function(self, ...)
         if focus then focus(self, ...) end
         ind.Update()
         ind.left:Show()
         ind.right:Show()
-        if not InCombatLockdown() then
-            SetOverrideBindingClick(ind.left, true, L, ind.left:GetName(), "LeftButton")
-            SetOverrideBindingClick(ind.left, true, R, ind.right:GetName(), "LeftButton")
-            ind.bound = true
-        end
+        ind.Bind()
     end
     win.UnfocusGamepad = function(self, ...)
         if unfocus then unfocus(self, ...) end
@@ -1430,7 +1447,6 @@ function VUI.RegisterManagedPanel(frameName, opts)
         yoffset   = opts.yoffset,
         extraWidth = opts.extraWidth,
     }
-    managedPanelNames[frameName] = true
     -- Escape-key support — mirror every Blizzard panel.
     for _, n in ipairs(UISpecialFrames) do
         if n == frameName then return end
@@ -1462,10 +1478,9 @@ end
 -- every ShowUIPanel starts with RepairUIPanelState, which releases slots whose frame is no longer
 -- shown (:156-183, called at :195). A protected frame is never hidden this way.
 -- ⚠ EXCEPT with the Gamepad UI on (see GamepadUIOn above): hiding it under the controller left the arrow on the
--- closed window and no button worked until /reload (owner, 2026-12-11). The combat-start close below normally
--- means no window of ours is open in combat; if one still is (the early close was refused), it stays open and is
--- closed Blizzard's way once combat ends. Blizzard's toggle-UI-focus button (FrameControlsManager.lua:629-706)
--- gives the controller back meanwhile.
+-- closed window and no button worked until /reload (owner, 2026-12-11). So in combat it stays open and is closed
+-- Blizzard's way once combat ends; Blizzard's toggle-UI-focus button (FrameControlsManager.lua:629-706) gives the
+-- controller back meanwhile.
 function VUI.CloseManagedPanel(frame)
     if not frame then return end
     if InCombatLockdown() then
@@ -1490,15 +1505,7 @@ function VUI.CloseManagedPanel(frame)
     end
 end
 
--- Combat starting with the Gamepad UI on: close every window of ours that is open (see GamepadUIOn above).
-local function CloseManagedPanelsForCombat()
-    if not GamepadUIOn() then return end
-    for name in pairs(managedPanelNames) do
-        local frame = _G[name]
-        if type(frame) == "table" and frame.IsShown and frame:IsShown() then VUI.CloseManagedPanel(frame) end
-    end
-end
-VUI._CloseManagedPanelsForCombat = CloseManagedPanelsForCombat
+-- Combat starting: our L1 / R1 tab keys are let go (VUI.PadTabIndicators), while bindings can still change.
 
 local combatStartFrame = CreateFrame("Frame")
 local RESTRICTION = _G.Enum and _G.Enum.AddOnRestrictionType
@@ -1511,7 +1518,7 @@ combatStartFrame:SetScript("OnEvent", function(_, event, kind, state)
     if event == "ADDON_RESTRICTION_STATE_CHANGED" then
         if kind ~= RESTRICTION.Combat or state ~= RESTRICTION_STATE.Activating then return end
     end
-    CloseManagedPanelsForCombat()
+    if VUI._PadTabsCombatStart then VUI._PadTabsCombatStart() end
 end)
 
 -- Blizzard's open and close sounds on one of our windows (owner, 2026-11-06: Character Info, Professions and the
