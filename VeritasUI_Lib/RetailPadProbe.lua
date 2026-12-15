@@ -727,6 +727,50 @@ local function Bindings()
         :format(#out, active, style))
 end
 
+-- Probe 5b (run in Forever, then Retail): GetBinding lists only the default binding context (probe 5: 135 rows, no
+-- GAMEPAD commands), so read the controller mode's own bindings by key: C_KeyBindings.GetBindingByKey(key, context)
+-- (KeyBindingsDocumentation, forever) for every pad key with no / Shift / Ctrl / Ctrl-Shift, in the default context and
+-- in GamepadModeInGameCore, plus GetBindingKey for each Forever controller command (their Bindings.xml files).
+-- Saved per game into VeritasUI_LibDB.padContext[<build>].
+local PAD_ALL = { "PAD1", "PAD2", "PAD3", "PAD4", "PAD5", "PAD6", "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT",
+    "PADLSHOULDER", "PADRSHOULDER", "PADLTRIGGER", "PADRTRIGGER", "PADLSTICK", "PADRSTICK", "PADFORWARD", "PADBACK",
+    "PADSYSTEM", "PADSOCIAL", "PADPADDLE1", "PADPADDLE2", "PADPADDLE3", "PADPADDLE4" }
+local PAD_COMMANDS = { "GAMEPADACTIONBUTTON1", "GAMEPADACTIONBUTTON2", "GAMEPADACTIONBUTTON3", "GAMEPADACTIONBUTTON4",
+    "GAMEPADACTIONBUTTON5", "GAMEPADACTIONBUTTON6", "GAMEPADACTIONBUTTON7", "GAMEPADACTIONBUTTON8", "GAMEPADLEFTMOD",
+    "GAMEPADRIGHTMOD", "GAMEPADLEFTTARGETMODIFIER", "GAMEPADRIGHTTARGETMODIFIER", "INTERACTSOFTTARGET", "OPENRADIAL",
+    "TOGGLEPINGSYSTEM", "TOGGLEUIFOCUS" }
+local function PadContext()
+    local KB = _G.C_KeyBindings
+    local ctx = Enum.BindingContext and Enum.BindingContext.GamepadModeInGameCore
+    local byKey, byCommand, shown = {}, {}, 0
+    for _, key in ipairs(PAD_ALL) do
+        for _, mod in ipairs({ "", "SHIFT-", "CTRL-", "CTRL-SHIFT-", "ALT-" }) do
+            local k = mod .. key
+            local okD, def = pcall(KB.GetBindingByKey, k)
+            local okG, pad = pcall(KB.GetBindingByKey, k, ctx)
+            def = okD and def ~= "" and def or nil
+            pad = okG and pad ~= "" and pad or nil
+            if def or pad then
+                byKey[k] = { def or false, pad or false }
+                shown = shown + 1
+            end
+        end
+    end
+    for _, cmd in ipairs(PAD_COMMANDS) do
+        local keys = { pcall(GetBindingKey, cmd) }
+        table.remove(keys, 1)
+        byCommand[cmd] = #keys > 0 and table.concat(keys, " ") or false
+    end
+    if type(_G.VeritasUI_LibDB) ~= "table" then _G.VeritasUI_LibDB = {} end
+    _G.VeritasUI_LibDB.padContext = _G.VeritasUI_LibDB.padContext or {}
+    local version, build = GetBuildInfo()
+    local _, active = Call("C_KeyBindings.IsBindingContextActive", ctx)
+    _G.VeritasUI_LibDB.padContext[S(version) .. "." .. S(build)] = { contextActive = active, byKey = byKey,
+        byCommand = byCommand }
+    VUI.Print("Gamepad", ("Saved %d pad key bindings (controller mode active=%s). Left modifier: %s. Log out to write.")
+        :format(shown, active, S(byCommand.GAMEPADLEFTMOD)))
+end
+
 function VUI.ProbeRetailPad(arg)
     if arg == "target" then Target()
     elseif arg == "context" then Context()
@@ -736,5 +780,6 @@ function VUI.ProbeRetailPad(arg)
     elseif arg == "art" then Art()
     elseif arg == "atlases" then Atlases()
     elseif arg == "bindings" then Bindings()
+    elseif arg == "padkeys" then PadContext()
     else Report() end
 end
