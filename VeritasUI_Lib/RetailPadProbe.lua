@@ -6,6 +6,8 @@
 --   /vui gamepad          read-only report (also saved to VeritasUI_LibDB.retailPadProbe)
 --   /vui gamepad target   1st use: start Blizzard's controller targeting; 2nd use: end it and report the pick
 --   /vui gamepad context  switch Blizzard's controller binding mode on, read it, switch it back off (out of combat)
+--   /vui gamepad load     probe 2: load Blizzard's Forever-only controller AddOns (a /reload undoes it)
+--   /vui gamepad place    probe 2: put the spell on the cursor into the first controller slot; clear removes it
 -- Blocked or forbidden calls made by this probe are printed as they happen.
 local VUI = _G.VeritasUI
 if not VUI then return end
@@ -142,15 +144,17 @@ end
 -- Blizzard's controller targeting from AddOn code. 1st use starts it (aim with the stick at an enemy), 2nd ends it;
 -- Blizzard's own path is the same pair (Blizzard_GamepadTargeting/TargetLogic.lua:134-155).
 local targeting = false
+local targetBefore
 local function Target()
     local combat = InCombatLockdown() and " (in combat)" or ""
     if not targeting then
+        targetBefore = S(UnitName("target") or "none")
         local filter = Enum.GamepadTargetingFilters and Enum.GamepadTargetingFilters.Hostile
         local okF, f = Call("C_GamepadTargeting.SetFilter", filter)
         local okE, e = Call("C_GamepadTargeting.Enable")
         targeting = okE
         VUI.Print("Gamepad", "Targeting start" .. combat .. ": SetFilter " .. (okF and "ok" or f)
-            .. ", Enable " .. (okE and "ok" or e))
+            .. ", Enable " .. (okE and "ok" or e) .. "  target before: " .. targetBefore)
         if okE then
             VUI.Print("Gamepad", "Aim at an enemy with the stick, then type " .. C.YELLOW
                 .. "/vui gamepad target|r again.")
@@ -159,8 +163,50 @@ local function Target()
         targeting = false
         local okD, d = Call("C_GamepadTargeting.Disable")
         VUI.Print("Gamepad", "Targeting end" .. combat .. ": Disable " .. (okD and ("ok, returned " .. d) or d)
-            .. "  target now: " .. S(UnitName("target") or "none"))
+            .. "  target before: " .. S(targetBefore) .. "  now: " .. S(UnitName("target") or "none"))
     end
+end
+
+-- Probe 2: load Blizzard's four Forever-only controller AddOns in Retail (build 1 read them as loadable=true with no
+-- reason, despite AllowLoadGameType camelot in their TOCs). Dependency order from those TOCs. A /reload undoes it.
+local function Load()
+    if InCombatLockdown() then VUI.Print("Gamepad", "Out of combat only."); return end
+    for _, name in ipairs({ "Blizzard_Gamepad", "Blizzard_GamepadActionBars", "Blizzard_GamepadTargeting",
+        "Blizzard_GamepadInfoHUD" }) do
+        local ok, loaded, reason = pcall(C_AddOns.LoadAddOn, name)
+        VUI.Print("Gamepad", ("Load %s: %s loaded=%s reason=%s  now loaded=%s"):format(name:gsub("^Blizzard_", ""),
+            ok and "ok" or ("error: " .. S(loaded)), S(ok and loaded), S(ok and reason),
+            S(C_AddOns.IsAddOnLoaded(name))))
+    end
+    local bar = _G.GamepadMainActionBarFrame
+    VUI.Print("Gamepad", "GamepadMainActionBarFrame=" .. (bar and ("exists, shown=" .. S(bar:IsShown())) or "absent")
+        .. "  GamepadMode=" .. S(_G.GamepadMode ~= nil) .. "  MainActionBar shown="
+        .. S(_G.MainActionBar and _G.MainActionBar:IsShown()))
+    VUI.Print("Gamepad", C.YELLOW .. "/reload|r undoes this.")
+end
+
+-- Probe 2: can an action be stored in the first controller slot (181 in build 1)? Pick a spell up from the Spellbook
+-- first, then type the command. Persistence: /vui gamepad after a relog shows "1 holding an action".
+local function Place()
+    if InCombatLockdown() then VUI.Print("Gamepad", "Out of combat only."); return end
+    local okF, _, first = Call("C_GamepadUI.GetFirstGamepadActionStorageSlotIndex")
+    if not (okF and type(first) == "number") then VUI.Print("Gamepad", "No controller slot index."); return end
+    local cursor = GetCursorInfo()
+    if not cursor then VUI.Print("Gamepad", "Pick a spell up from the Spellbook first."); return end
+    local okP, p = Call("PlaceAction", first)
+    if GetCursorInfo() then ClearCursor() end
+    local _, info = Call("GetActionInfo", first)
+    VUI.Print("Gamepad", ("Place %s in slot %d: %s  HasAction=%s  info=%s"):format(S(cursor), first,
+        okP and "ok" or p, S(HasAction(first)), info))
+end
+
+local function Clear()
+    if InCombatLockdown() then VUI.Print("Gamepad", "Out of combat only."); return end
+    local okF, _, first = Call("C_GamepadUI.GetFirstGamepadActionStorageSlotIndex")
+    if not (okF and type(first) == "number") then return end
+    Call("PickupAction", first)
+    ClearCursor()
+    VUI.Print("Gamepad", ("Slot %d cleared: HasAction=%s"):format(first, S(HasAction(first))))
 end
 
 -- Blizzard's controller binding mode: on, read, off again in the same call, so nothing is left changed.
@@ -180,5 +226,8 @@ end
 function VUI.ProbeRetailPad(arg)
     if arg == "target" then Target()
     elseif arg == "context" then Context()
+    elseif arg == "load" then Load()
+    elseif arg == "place" then Place()
+    elseif arg == "clear" then Clear()
     else Report() end
 end
