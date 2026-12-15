@@ -968,6 +968,7 @@ local function BuildPickList()
         local a = self.anchor
         if not (a and a:IsVisible()) then self:Close() end
     end)
+    if VUI.AfkRevealFrames then table.insert(VUI.AfkRevealFrames, f) end   -- shown on the AFK screen (Lib)
     VUI.PadFooter(f)   -- Select / Close under the list, as Blizzard's menus have (Menu.lua:1830-1843); our own bar
     return f
 end

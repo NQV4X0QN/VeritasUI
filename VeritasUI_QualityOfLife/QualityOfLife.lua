@@ -1701,6 +1701,13 @@ local function AFK_ScanPanels()
             if f:IsShown() then AFK_Reveal(f) else AFK_Unreveal(f) end
         end
     end
+    -- Unnamed UIParent children of ours (Lib VUI.AfkRevealFrames): our Main Menu radial entries and the AddOns pick
+    -- list were hidden by the blanket like Blizzard's radial (owner-measured 2026-12-14, audit Q14).
+    for _, f in ipairs(VUI.AfkRevealFrames or {}) do
+        if f.IsShown then
+            if f:IsShown() then AFK_Reveal(f) else AFK_Unreveal(f) end
+        end
+    end
 
     -- Chat is driven by the EDIT BOX, not by the chat windows' own state: the
     -- windows are always shown, so keying off IsShown would reveal them for the

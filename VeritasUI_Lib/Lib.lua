@@ -1022,6 +1022,9 @@ end
 -- both on our window the same way, inside securecallfunction (FrameControlsManager.lua:47, :106, :651, :688;
 -- SecureHelper.lua:210-217), so the bar shows exactly when the controller is on the window. Only our own frames are
 -- touched; Blizzard's tables are only read.
+-- Unnamed UIParent children of ours that Quality of Life's AFK screen must bring back while they are shown, as it
+-- does Blizzard's own (QualityOfLife.lua AFK_ScanPanels; audit Q14): the radial overlay, the pick list.
+VUI.AfkRevealFrames = VUI.AfkRevealFrames or {}
 local PAD_ICON_NORMAL, PAD_ICON_DISABLED = 1, 5   -- InputIconTextureState (a local in InputIconTexture.lua:25-31)
 local function PadIconAtlas(key, state)
     local u = _G.InputIconTextureSetUtility

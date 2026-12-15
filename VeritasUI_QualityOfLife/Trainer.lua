@@ -1275,6 +1275,7 @@ end
 
 local function BuildRadialUI(radial)
     local ui = CreateFrame("Frame", nil, UIParent)
+    if VUI.AfkRevealFrames then table.insert(VUI.AfkRevealFrames, ui) end   -- shown on the AFK screen (audit Q14)
     ui:SetFrameStrata("DIALOG")
     ui:EnableMouse(false)
     ui:Hide()
