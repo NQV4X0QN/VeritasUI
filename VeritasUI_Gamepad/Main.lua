@@ -50,7 +50,8 @@ local function Debug()
     if pu and pu.ModifierIcons then
         local shown = {}
         for _, icon in pairs(pu.ModifierIcons) do shown[#shown + 1] = tostring(icon:IsShown()) end
-        VUI.Print(TAG, "modifier labels shown: " .. table.concat(shown, " ") .. "  bar shown=" .. tostring(bar:IsShown()))
+        VUI.Print(TAG, "modifier labels shown: " .. table.concat(shown, " ") .. "  bar shown="
+            .. tostring(bar:IsShown()))
     end
     local fcm = VUIGP_GamepadMode and VUIGP_GamepadMode.FrameControlsManager
     VUI.Print(TAG, "UI focused=" .. tostring(fcm and fcm.isUIFocused) .. "  focused frame="
