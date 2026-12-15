@@ -1,6 +1,7 @@
 -- PORTED from WoW Forever (Gethe wow-ui-source forever) by port_forever.py; see VeritasUI_Gamepad/PORT.md.
 local _, NS = ...
 local VUIGP_SetAtlas = NS.SetAtlas
+local VUIGP_SetButtonAtlas = NS.SetButtonAtlas
 local LEGEND_BACKGROUND_PADDING = 10;   -- Spacing between the prompts and the background border.
 local BORDER_MERGE_OFFSEET = -6;		--[[ Offset applied to the prompt container group that shifts it to the left so that
 											 the border of the prompt container overlaps that of the modifier section's border ]]

@@ -1,6 +1,7 @@
 -- PORTED from WoW Forever (Gethe wow-ui-source forever) by port_forever.py; see VeritasUI_Gamepad/PORT.md.
 local _, NS = ...
 local VUIGP_SetAtlas = NS.SetAtlas
+local VUIGP_SetButtonAtlas = NS.SetButtonAtlas
 local ACTIVE_INPUT_DEVICE_ICON_SET_UPDATED_EVENT = "ACTIVE_INPUT_DEVICE_ICON_SET_UPDATED";
 
 local INPUT_DEVICE_ICON_SET_MANAGER_EVENTS =

@@ -1,6 +1,7 @@
 -- PORTED from WoW Forever (Gethe wow-ui-source forever) by port_forever.py; see VeritasUI_Gamepad/PORT.md.
 local _, NS = ...
 local VUIGP_SetAtlas = NS.SetAtlas
+local VUIGP_SetButtonAtlas = NS.SetButtonAtlas
 --[[
 	The VUIGP_GamepadOverrideBarMixin holds the shared logic between all gamepad
 	action bars that can override the standard gamepad action bars

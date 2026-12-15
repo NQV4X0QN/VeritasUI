@@ -1,6 +1,7 @@
 -- PORTED from WoW Forever (Gethe wow-ui-source forever) by port_forever.py; see VeritasUI_Gamepad/PORT.md.
 local _, NS = ...
 local VUIGP_SetAtlas = NS.SetAtlas
+local VUIGP_SetButtonAtlas = NS.SetButtonAtlas
 VUIGP_GamepadIconIntroTrackerMixin = {};
 
 local PAGE_UNIT_SLOT_ID_PUSH_ORDER = {

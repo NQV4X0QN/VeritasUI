@@ -1,6 +1,7 @@
 -- PORTED from WoW Forever (Gethe wow-ui-source forever) by port_forever.py; see VeritasUI_Gamepad/PORT.md.
 local _, NS = ...
 local VUIGP_SetAtlas = NS.SetAtlas
+local VUIGP_SetButtonAtlas = NS.SetButtonAtlas
 local InputDeviceActionButtonTextureSetMixin = {};
 
 function InputDeviceActionButtonTextureSetMixin:Init()
@@ -249,10 +250,10 @@ function VUIGP_GamepadActionBarButtonMixin:SetShapeToCircle()
 	self:UpdateEmptySlotBackgroundTexture();
 
 	-- Change the border and highlight textures to circle versions.
-	self:SetNormalAtlas(CIRCLE_NORMAL_FRAME_ATLAS);
-	self:SetPushedAtlas(CIRCLE_PUSHED_FRAME_ATLAS);
+	VUIGP_SetButtonAtlas(self, "SetNormalAtlas", CIRCLE_NORMAL_FRAME_ATLAS);
+	VUIGP_SetButtonAtlas(self, "SetPushedAtlas", CIRCLE_PUSHED_FRAME_ATLAS);
 	VUIGP_SetAtlas(self.HighlightTexture, CIRCLE_HIGHLIGHT_FRAME_ATLAS);
-	self:SetCheckedTexture(CIRCLE_CHECKED_FRAME_ATLAS);
+	VUIGP_SetButtonAtlas(self, "SetCheckedTexture", CIRCLE_CHECKED_FRAME_ATLAS);
 	self.cooldown:SetSwipeTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask");
 	VUIGP_SetAtlas(self.SpellHighlightTexture, CIRCLE_SPELL_HIGHLIGHT_ATLAS);
 	VUIGP_SetAtlas(self.Border, CIRCLE_ICON_FRAME_BORDER);
@@ -304,10 +305,10 @@ function VUIGP_GamepadActionBarButtonMixin:SetShapeToSquare()
 	self:UpdateEmptySlotBackgroundTexture();
 
 	-- Change the border and highlight textures to square versions.
-	self:SetNormalAtlas(SQUARE_NORMAL_FRAME_ATLAS);
-	self:SetPushedAtlas(SQUARE_PUSHED_FRAME_ATLAS);
+	VUIGP_SetButtonAtlas(self, "SetNormalAtlas", SQUARE_NORMAL_FRAME_ATLAS);
+	VUIGP_SetButtonAtlas(self, "SetPushedAtlas", SQUARE_PUSHED_FRAME_ATLAS);
 	VUIGP_SetAtlas(self.HighlightTexture, SQUARE_HIGHLIGHT_FRAME_ATLAS);
-	self:SetCheckedTexture(SQUARE_CHECKED_TEXTURE_ATLAS);
+	VUIGP_SetButtonAtlas(self, "SetCheckedTexture", SQUARE_CHECKED_TEXTURE_ATLAS);
 	VUIGP_SetAtlas(self.SpellHighlightTexture, SQUARE_SPELL_HIGHLIGHT_ATLAS);
 	VUIGP_SetAtlas(self.Border, SQUARE_ICON_FRAME_BORDER);
 

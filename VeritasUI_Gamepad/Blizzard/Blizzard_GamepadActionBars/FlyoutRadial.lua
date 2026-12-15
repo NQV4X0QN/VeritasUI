@@ -1,6 +1,7 @@
 -- PORTED from WoW Forever (Gethe wow-ui-source forever) by port_forever.py; see VeritasUI_Gamepad/PORT.md.
 local _, NS = ...
 local VUIGP_SetAtlas = NS.SetAtlas
+local VUIGP_SetButtonAtlas = NS.SetButtonAtlas
 local RADIAN_FULL_CIRCLE = 2 * math.pi;
 local RADIAN_HALF_CIRCLE = RADIAN_FULL_CIRCLE * 0.5;
 local RADIAN_QUARTER_CIRCLE = RADIAN_FULL_CIRCLE * 0.25;

@@ -22,6 +22,23 @@ function NS.GetAtlas(tex)
     return tex.vuiAtlas or tex:GetAtlas()
 end
 
+-- Button state textures (method = "SetNormalAtlas", "SetCheckedTexture", ...). A Forever atlas goes on the button's
+-- own state texture (created by the button's Set<State>Texture if it has none); anything else (a Retail atlas, a
+-- file path, nil) goes to the button's own method unchanged.
+function NS.SetButtonAtlas(button, method, name, ...)
+    local a = type(name) == "string" and ATLAS[name]
+    if not a then
+        return button[method](button, name, ...)
+    end
+    local state = method:match("^Set(%a-)Atlas$") or method:match("^Set(%a-)Texture$")
+    local tex = button["Get" .. state .. "Texture"](button)
+    if not tex then
+        button["Set" .. state .. "Texture"](button, PATH .. a[1])
+        tex = button["Get" .. state .. "Texture"](button)
+    end
+    return NS.SetAtlas(tex, name)
+end
+
 function NS.GetAtlasInfo(name)
     local a = ATLAS[name]
     if not a then return C_Texture.GetAtlasInfo(name) end

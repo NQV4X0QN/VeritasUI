@@ -1,6 +1,7 @@
 -- PORTED from WoW Forever (Gethe wow-ui-source forever) by port_forever.py; see VeritasUI_Gamepad/PORT.md.
 local _, NS = ...
 local VUIGP_SetAtlas = NS.SetAtlas
+local VUIGP_SetButtonAtlas = NS.SetButtonAtlas
 local FLYOUTS = {
 	DRUID = { id = 262, button = "LeftClassAction" },
 	PALADIN = { id = 270, button = "LeftClassAction" },

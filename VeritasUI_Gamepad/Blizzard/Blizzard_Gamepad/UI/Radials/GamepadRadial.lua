@@ -1,6 +1,7 @@
 -- PORTED from WoW Forever (Gethe wow-ui-source forever) by port_forever.py; see VeritasUI_Gamepad/PORT.md.
 local _, NS = ...
 local VUIGP_SetAtlas = NS.SetAtlas
+local VUIGP_SetButtonAtlas = NS.SetButtonAtlas
 local HIGHLIGHT_ROTATION_CORRECTION = 270;
 local SEGMENT_COUNT = 8;
 local SEGMENT_ANGLE = 360 / SEGMENT_COUNT;
