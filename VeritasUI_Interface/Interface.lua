@@ -1756,12 +1756,21 @@ local otHooked = false
 local function SectionOpacity(sec) return db and tonumber(db["otOpacity_" .. sec.id]) or (sec.full and 1 or 0) end
 
 local otEncounter = false   -- a boss fight is on (ENCOUNTER_START .. ENCOUNTER_END)
+-- The events alone miss a fight already on at a /reload or reconnect (audit 2026-12-11 C8), so the game is asked
+-- too: C_InstanceEncounter.IsEncounterInProgress (InstanceEncounterDocumentation.lua, both games).
+local function EncounterOn()
+    if otEncounter then return true end
+    local ie = _G.C_InstanceEncounter
+    if not (ie and ie.IsEncounterInProgress) then return false end
+    local ok, on = pcall(ie.IsEncounterInProgress)
+    return ok and not IsSecret(on) and on == true
+end
 local function OTRaidHidden()
     local mode = db and db.fadeObjectiveTrackerRaid or "normal"
     if mode == "normal" then return false end
     local ok, inInstance, kind = pcall(IsInInstance)
     if not (ok and inInstance and kind == "raid") then return false end
-    return mode == "raid" or otEncounter
+    return mode == "raid" or EncounterOn()
 end
 
 local function SetupObjectiveTrackerFade()
@@ -2259,7 +2268,7 @@ local function SetupAuraFade()
     -- seconds after the fight (the owner's trace: buttons holding short buffs read as no time at +0.0, right at
     -- the next UNIT_AURA +0.2). So PLAYER_REGEN_ENABLED re-reads, and again every 0.25 s for 3 s while any time is
     -- still unreadable (when the game lifts the restriction is UNMEASURED); and an icon whose own time is secret
-    -- is judged by this fresh read, by auraInstanceID (Forever) or aura index (Retail buttonInfo.index).
+    -- is judged by this fresh read, by auraInstanceID or, failing that, aura index (buttonInfo.index; both games).
     local freshByIndex, freshByIID = {}, {}
     local function Collect()
         for i = #expiries, 1, -1 do expiries[i] = nil end
@@ -2373,8 +2382,9 @@ local function SetupAuraFade()
         touched = false
     end
     -- Shown buffs first (header). pins[key] = true from the moment an icon is shown while faded until its buff
-    -- ends. A button's key: the aura's auraInstanceID (Forever's buttonInfo carries it, BuffFrame.lua:744-756) or,
-    -- where it is absent (Retail, weapon enchants), its type, icon and expiration time -- fixed for one aura.
+    -- ends. A button's key: the aura's auraInstanceID (both games' buttonInfo carry it for a buff, BuffFrame.lua:
+    -- 744-756 forever and live) or, where it is absent (weapon enchants), its type, icon and expiration time --
+    -- fixed for one aura (audit 2026-12-11 C11: this said Retail had no auraInstanceID; it has).
     local pins = {}
     local ordered = false        -- the icons are laid out in our order, not Blizzard's
     local laidInfo, laidOrder    -- the layout and order applied last (skip a repeat)
@@ -2464,6 +2474,11 @@ local function SetupAuraFade()
                     end
                 end
                 SetPieces(buffs.CollapseAndExpandButton, faded)
+                -- Blizzard's consolidated-buffs icon (Buff Consolidation on) is a button beside the icons, not one
+                -- of auraFrames (BuffFrame.xml ConsolidatedBuffs, BuffFrame.lua:593-596, both games): faded with
+                -- the long icons (audit 2026-12-11 C9).
+                local cons = buffs.ConsolidatedBuffs
+                if type(cons) == "table" and cons.GetRegions then SetPieces(cons, faded) end
                 touched = true
             end
         elseif touched and ShownAnyway() then
@@ -3381,10 +3396,18 @@ local function InitializeOptions()
                 if s then pcall(s.SetValue, s, value) else db[k] = value end
             end
         end)
+        -- Only the sections this game has (audit 2026-12-11 C10: Forever has no Scenario or Bonus Objectives).
+        local fullNames = {}
+        for _, sec in ipairs(OT_SECTIONS) do
+            if sec.full and not (sec.retailOnly and VUI.IS_FOREVER) then fullNames[#fullNames + 1] = sec.label end
+        end
+        local fullText = #fullNames > 0 and table.concat(fullNames, ", ", 1, math.max(#fullNames - 1, 1)) or ""
+        if #fullNames > 1 then fullText = fullText .. " and " .. fullNames[#fullNames] end
         local baseInit = Settings.CreateSlider(category, setting, OpacitySliderOptions(), TipWithReason(
             "Sets every Faded Opacity slider on this page to this value at once, as a starting point. You can "
-            .. "still change each one on its own afterwards. The objective tracker's Scenario, Event Objectives "
-            .. "and Bonus Objectives sections are left as they are. Applies at once.", "fadeOpacityBaseline"))
+            .. "still change each one on its own afterwards. The objective tracker's " .. fullText
+            .. (#fullNames > 1 and " sections are" or " section is") .. " left as "
+            .. (#fullNames > 1 and "they are" or "it is") .. ". Applies at once.", "fadeOpacityBaseline"))
         GreyIfUnavailable(baseInit, "fadeOpacityBaseline")
     end
 
@@ -3940,6 +3963,12 @@ SlashCmdList["VERITASUI_INTERFACE"] = function(msg)
     end
     -- Guard against nil (options init not yet run, or failed) — same
     -- "still loading" pattern as PriorityRotation / ZoneQuests / AH.
+    -- In combat Blizzard refuses to open Options for an AddOn ("Interface action failed", owner-measured for
+    -- Priority Rotation, audit 2026-12-11 P7): the same refusal as /pr settings (C7).
+    if InCombatLockdown() then
+        VUI.Print("Interface", VUI.COL.RED .. "Can't open Options in combat.|r")
+        return
+    end
     if settingsCategoryID then
         Settings.OpenToCategory(settingsCategoryID)
     else
@@ -3949,8 +3978,7 @@ SlashCmdList["VERITASUI_INTERFACE"] = function(msg)
 end
 
 -- ── Addon Compartment (minimap dropdown) ────────────────────
+-- Through the slash command, so the combat refusal applies here too (C7), as Priority Rotation's entry does.
 function VeritasUI_Interface_OnAddonCompartmentClick()
-    C_Timer.After(0, function()
-        if settingsCategoryID then Settings.OpenToCategory(settingsCategoryID) end
-    end)
+    C_Timer.After(0, function() SlashCmdList["VERITASUI_INTERFACE"]("") end)
 end
