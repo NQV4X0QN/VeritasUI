@@ -191,8 +191,10 @@ function VUIGP_GamepadFrameControlsManagerMixin:Init()
 	self.gamepadFallthroughCatcherBindings = VUIGP_GamepadMode.CreateBindingGroup("FrameControlsManagerFallthroughCatcherBindings");
 	self.gamepadFallthroughCatcherBindings:BlockDpadAndFaceButtons();
 
-	-- Capture UI panel show and hide events so the frame controls manager automatically works with most frames.
-	if (not InGlue()) then
+	-- VeritasUI: not attached to Blizzard's windows yet. Focusing a Retail window calls its own gamepad functions
+	-- (e.g. ContainerFrame needs the gamepadFooter Retail builds only on a real Gamepad UI switch: Lua error) and
+	-- drives Retail's SmartNavigation highlight over it. Window navigation is a separate, measured step.
+	if false then
 		EventRegistry:RegisterCallback("UIParentPanelManager.ShowUIPanel", function(_, frame)
 			if (not frame) then
 				return;
