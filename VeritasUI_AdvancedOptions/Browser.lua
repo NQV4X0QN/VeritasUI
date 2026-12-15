@@ -1,8 +1,8 @@
 -- VeritasUI_AdvancedOptions / Browser.lua
 -- Full CVar browser: searchable, sortable list with inline editing.
 --
--- Uses Blizzard's ScrollBox + MinimalScrollBar for native virtual
--- scrolling — same system as Talents, Professions, Housing.
+-- A native ScrollFrame (Lib VUI.CreateScrollList) + Blizzard's MinimalScrollBar, so the controller can scroll it
+-- (audit 2026-12-11 A1, landmine 216; it was a ScrollBox until then).
 
 local _, AO = ...
 local VUI = _G.VeritasUI
@@ -612,12 +612,12 @@ StaticPopupDialogs["VERITASUI_AO_SUITE_RESET"] = {
 }
 
 ----------------------------------------------------------------
---  Browser UI — Blizzard ScrollBox + MinimalScrollBar
+--  Browser UI — native ScrollFrame list + MinimalScrollBar
 --
 --  Layout:
 --    Search box at top
 --    Column headers (★ | Name | Value | Default)
---    Native ScrollBox list of rows
+--    Native ScrollFrame list of rows (Lib VUI.CreateScrollList)
 --    Left-click row  → inline edit box positioned over the Value column
 --                      (Enter applies, Esc cancels, left-click again closes)
 --    Right-click row → reset that CVar to its default
@@ -771,12 +771,21 @@ function AO:BuildBrowserContent(parent, buttonBar)
     divider:SetPoint("TOPRIGHT", headerFrame, "BOTTOMRIGHT", 0, -2)
     divider:SetColorTexture(0.35, 0.35, 0.35, 0.8)
 
-    -- ── ScrollBox + MinimalScrollBar ────────────────────────
-    local scrollBox = CreateFrame("Frame", nil, parent, "WowScrollBoxList")
+    -- ── Native ScrollFrame list + MinimalScrollBar ──────────
+    -- ⚠ Not a ScrollBox (audit 2026-12-11 A1, landmine 216, owner-measured on AH Upgrades): the controller scrolls a
+    -- ScrollBox by running its Lua on state our code wrote, and Blizzard's controller code then refuses ("Interface
+    -- action failed", forever SmartNavigation.lua:1087-1171). Lib's VUI.CreateScrollList is a native ScrollFrame,
+    -- scrolled with the client's own methods (:1100-1109), one Button per row, made as needed and reused. The rows
+    -- are bound by InitRow below, the same code the ScrollBox's initializer ran.
+    local scrollBar = CreateFrame("EventFrame", nil, parent, "MinimalScrollBar")
+    local InitRow   -- defined with the row code below; the list calls it on every bind
+    local rowList = VUI.CreateScrollList(parent, scrollBar, {
+        extent = ROW_H, wheelRows = 3,
+        init = function(row, entry) InitRow(row, entry) end,
+    })
+    local scrollBox = rowList.scroll
     scrollBox:SetPoint("TOPLEFT",     divider,  "BOTTOMLEFT",  0, -2)
     scrollBox:SetPoint("BOTTOMRIGHT", parent,   "BOTTOMRIGHT", -SB_INSET, 4)
-
-    local scrollBar = CreateFrame("EventFrame", nil, parent, "MinimalScrollBar")
     scrollBar:SetPoint("TOPLEFT",    scrollBox, "TOPRIGHT",    4, 0)
     scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 4, 0)
 
@@ -1005,22 +1014,11 @@ function AO:BuildBrowserContent(parent, buttonBar)
         CloseInlineEdit()
     end)
 
-    -- ── ScrollBox view + element initializer ────────────────
-    -- Each element is a data entry from filteredList. The view
-    -- recycles row frames automatically — no manual pool needed.
-    local view = CreateScrollBoxListLinearView()
-
-    -- Element extent: fixed height for all rows. The inline editor is
-    -- parented to the clicked row and floats over its Value column at a
-    -- higher frame level, so the row itself never changes height and no
-    -- variable extent is needed.
-    view:SetElementExtentCalculator(function(dataIndex, elementData)
-        return ROW_H
-    end)
-
+    -- ── Row binding (was the ScrollBox's element initializer) ──
+    -- Every row has the same height (ROW_H): the inline editor floats over the Value column of the clicked row.
     -- Initializer — called when a row frame is acquired from the pool.
     -- Sets up the frame's child regions on first use, then binds data.
-    view:SetElementInitializer("Button", function(row, elementData)
+    InitRow = function(row, elementData)
         -- ── One-time setup (first acquisition) ──────────────
         if not row._nameFs then
             row:SetHeight(ROW_H)
@@ -1104,6 +1102,45 @@ function AO:BuildBrowserContent(parent, buttonBar)
                 end
             end)
 
+            -- With the controller there is no right-click and no typing (audit 2026-12-11 A4: SmartNavigation binds
+            -- only the D-pad, A = click and B = close, forever SmartNavigation.lua:230-244). A on a row opens Lib's
+            -- pick list (Blizzard's menu look) with what the mouse can do here: On / Off for a 0-or-1 setting, Reset
+            -- to Default, and the favourite star (owner's choice, 2026-12-14). Any other value stays mouse and
+            -- keyboard only. SmartNavigation asks OnSmartNavClick first (:1646-1652); the mouse keeps its clicks.
+            row.OnSmartNavClick = function(self)
+                local e = self._entry
+                if not (e and VUI.GamepadUIOn and VUI.GamepadUIOn() and VUI.OpenPickList) then return false end
+                if InCombatLockdown() then
+                    local err = _G.UIErrorsFrame
+                    if err then err:AddMessage(_G.ERR_NOT_IN_COMBAT or "Not in combat.", 1, 0.1, 0.1, 1) end
+                    return true
+                end
+                local function Show()
+                    RefreshEntry(e)
+                    self._valFs:SetText(e.value)
+                    PaintValue(self._valFs, e)
+                end
+                local items = {}
+                local isBool = (e.value == "0" or e.value == "1") and (e.default == "0" or e.default == "1")
+                if isBool then
+                    for _, v in ipairs({ "1", "0" }) do
+                        items[#items + 1] = { label = (v == "1") and "On" or "Off",
+                            disabled = function() return e.locked end,
+                            picked = function() return e.value == v end,
+                            pick = function() AO:SetCVar(e.name, v); Show() end }
+                    end
+                    items[#items + 1] = { spacer = true }
+                end
+                items[#items + 1] = { label = _G.RESET_TO_DEFAULT or "Reset to Default", button = true,
+                    disabled = function() return e.locked or e.value == e.default end,
+                    pick = function() AO:ResetCVar(e.name); Show() end }
+                local fav = AO:IsFavorite(e.name)
+                items[#items + 1] = { label = fav and "Remove from Favorites" or "Add to Favorites", button = true,
+                    pick = function() AO:ToggleFavorite(e.name); AO:RefreshBrowser() end }
+                VUI.OpenPickList(self, items)
+                return true
+            end
+
             row:SetScript("OnEnter", function(self)
                 local e = self._entry
                 if e and e.help and e.help ~= "" then
@@ -1159,17 +1196,13 @@ function AO:BuildBrowserContent(parent, buttonBar)
         end
         -- Ensure value fontstring is visible on rebind
         row._valFs:Show()
-    end)
-
-    -- ── Wire ScrollBox + ScrollBar ──────────────────────────
-    ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
+    end
 
     -- ── Data provider refresh ───────────────────────────────
     local function FullRefresh()
         EnumerateCVars()
         ApplyFilter(searchBox:GetText() or "")
 
-        local dataProvider = CreateDataProvider()
         for i, entry in ipairs(filteredList) do
             -- Stamp the visible row position for the striping in the initializer.
             -- It must be stamped here, in the same pass that inserts into the
@@ -1179,9 +1212,8 @@ function AO:BuildBrowserContent(parent, buttonBar)
             -- of the view. The ScrollBox cannot supply this — the initializer
             -- signature in use is (row, elementData), with no index.
             entry.rowIndex = i
-            dataProvider:Insert(entry)
         end
-        scrollBox:SetDataProvider(dataProvider)
+        rowList:SetData(filteredList)
         LayoutTop()
         UpdateFooter(#filteredList)
     end

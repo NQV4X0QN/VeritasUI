@@ -464,32 +464,23 @@ function AO:CreateSlider(parent, cfg)
     label:SetJustifyH("LEFT")
     label:SetText(cfg.label)
 
-    local slider = CreateFrame("Slider", nil, row, "OptionsSliderTemplate")
-    slider:SetWidth(140)
-    slider:SetHeight(16)
-    slider:SetPoint("LEFT", label, "RIGHT", 8, -2)
-    slider:SetMinMaxValues(cfg.min, cfg.max)
-    slider:SetValueStep(cfg.step or 1)
-    slider:SetObeyStepOnDrag(true)
-
-    -- Hide the built-in Low/High/Text labels from OptionsSliderTemplate.
-    -- The slider is deliberately created unnamed (see CreateFrame above), so the
-    -- original _G[sliderName .. "Low"] lookup could never resolve and the labels
-    -- rendered anyway. Prefer the template's parentKey references, and keep the
-    -- name-based path as a fallback for a named slider. Both are optional: if a
-    -- future template drops a key we silently leave it alone rather than error.
-    local sliderName = slider:GetName()
-    local function ClearLabel(key)
-        local fs = slider[key] or (sliderName and _G[sliderName .. key])
-        if fs and fs.SetText then fs:SetText("") end
-    end
-    ClearLabel("Low")
-    ClearLabel("High")
-    ClearLabel("Text")
+    -- Blizzard's Options slider: MinimalSliderWithSteppersTemplate (Blizzard_SettingControls.lua:713; MinimalSlider.xml
+    -- :34-65, both games), its bar with the left / right stepper buttons. Audit 2026-12-11 A3: OptionsSliderTemplate is
+    -- deprecated (DeprecatedTemplates.xml:37, both trees) and the controller cannot select it -- a plain Slider with no
+    -- mouse scripts is not focusable (forever Blizzard_GamepadSmartNavigation/Utility.lua:263-277); the steppers are
+    -- Buttons and this bar has OnMouseDown/Up, so the D-pad reaches all three and A steps the value.
+    local stepper = CreateFrame("Frame", nil, row, "MinimalSliderWithSteppersTemplate")
+    stepper:SetSize(140 + 38, 20)   -- the bar keeps its 140 px; 19 px each side for the steppers (the template's)
+    stepper:SetPoint("LEFT", label, "RIGHT", 8 - 19, -2)
+    local slider = stepper.Slider
+    local step = cfg.step or 1
+    local steps = math_max(1, math_floor((cfg.max - cfg.min) / step + 0.5))
+    stepper:Init(cfg.min, cfg.min, cfg.max, steps)
+    if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
 
     -- Value display
     local valText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    valText:SetPoint("LEFT", slider, "RIGHT", 8, 0)
+    valText:SetPoint("LEFT", stepper, "RIGHT", 4, 0)
     valText:SetWidth(50)
     valText:SetJustifyH("LEFT")
 
@@ -503,6 +494,7 @@ function AO:CreateSlider(parent, cfg)
 
     -- Declared BEFORE Refresh so Refresh can capture it as an upvalue.
     local pendingWrite
+    local refreshing = false   -- the template's value event fires for our own SetValue too (MinimalSlider.lua:135-139)
 
     local function Refresh()
         -- Cancel any in-flight debounced drag write: Refresh reflects the
@@ -513,20 +505,21 @@ function AO:CreateSlider(parent, cfg)
         local raw = AO:GetCVar(cfg.cvar)
         local val = tonumber(raw) or cfg.min
         val = math_max(cfg.min, math_min(cfg.max, val))
-        slider:SetValue(val)
+        refreshing = true
+        stepper:SetValue(val)
+        refreshing = false
         valText:SetText(FormatValue(val))
     end
     Refresh()
 
-    slider:SetScript("OnValueChanged", function(self, value, userInput)
+    stepper:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
         -- Snap to step
-        local step = cfg.step or 1
         if step > 0 then
-            value = math_floor(value / step + 0.5) * step
+            value = cfg.min + math_floor((value - cfg.min) / step + 0.5) * step
         end
         valText:SetText(FormatValue(value))
-        -- Skip programmatic SetValue calls (e.g. from Refresh); only write on user drag.
-        if not userInput then return end
+        -- Our own SetValue (Refresh): shown, not written. A drag or a stepper press: written.
+        if refreshing then return end
         -- Debounce: commit after drag settles instead of on every intermediate step.
         if pendingWrite then pendingWrite:Cancel() end
         pendingWrite = C_Timer.NewTimer(0.15, function()
@@ -534,9 +527,27 @@ function AO:CreateSlider(parent, cfg)
             AO:SetCVar(cfg.cvar, tostring(value))
             Changed(cfg)
         end)
-    end)
+    end, stepper)
 
     return FinishRow(row, cfg, Refresh, SLIDER_RESET_RAISE)
+end
+
+-- ── With the controller, a dropdown opens Lib's pick list, not Blizzard's menu (audit 2026-12-11 A2) ──
+-- Blizzard's Menu opened from a dropdown of ours under the controller gives the "blocked from an action only available
+-- to the Blizzard UI" popup (landmine 217, owner-measured: DropdownButtonMixin:GenerateMenu reads the generator our
+-- SetupMenu stored, forever Blizzard_Menu/DropdownButton.lua:255-263). SmartNavigation asks a button's OnSmartNavClick
+-- first and skips the click when it returns true (SmartNavigation.lua:1646-1652); the mouse keeps Blizzard's menu.
+-- The pick list is controller-only and refuses in combat (SettingsCoverDropdown.lua), so in combat the press is taken
+-- (no Blizzard menu) and the game's own "not in combat" line says why.
+local function PadPick(anchor, items)
+    if not (VUI.GamepadUIOn and VUI.GamepadUIOn() and VUI.OpenPickList) then return false end
+    if InCombatLockdown() then
+        local err = _G.UIErrorsFrame
+        if err then err:AddMessage(_G.ERR_NOT_IN_COMBAT or "Not in combat.", 1, 0.1, 0.1, 1) end
+        return true
+    end
+    VUI.OpenPickList(anchor, items)
+    return true
 end
 
 ----------------------------------------------------------------
@@ -641,6 +652,23 @@ function AO:CreateDropdown(parent, cfg)
             )
         end
     end)
+    -- The controller's list: the same choices and the same write (A2, above).
+    dropdown.OnSmartNavClick = function(self)
+        local items = {}
+        for _, opt in ipairs(cfg.options) do
+            items[#items + 1] = { label = opt.text,
+                picked = function()
+                    local cur = AO:GetCVar(cfg.cvar)
+                    return cur ~= nil and tostring(cur) == tostring(opt.value)
+                end,
+                pick = function()
+                    AO:SetCVar(cfg.cvar, opt.value)
+                    Changed(cfg)
+                    Refresh()
+                end }
+        end
+        return PadPick(self, items)
+    end
     Refresh()
 
     return FinishRow(row, cfg, Refresh)
@@ -762,6 +790,31 @@ function AO:CreateMultiSelect(parent, cfg)
             if cb and cb.SetEnabled then cb:SetEnabled(MasterOn) end
         end
     end)
+    -- The controller's list (A2, above): None, All and each option as tick rows that keep the list open, greyed
+    -- while the master is off, as the menu's rows are.
+    dropdown.OnSmartNavClick = function(self)
+        local function Count()
+            local n = 0
+            for _, o in ipairs(options) do if IsOn(o) then n = n + 1 end end
+            return n
+        end
+        local function Off() return not MasterOn() end
+        local items = {
+            { label = _G.NONE or "None", checkbox = true, disabled = Off, picked = function() return Count() == 0 end,
+              pick = function() for _, o in ipairs(options) do if IsOn(o) then Toggle(o) end end end },
+            { label = _G.ALL or "All", checkbox = true, disabled = Off,
+              picked = function() return Count() == #options end,
+              pick = function()
+                  local on = Count() < #options
+                  for _, o in ipairs(options) do if IsOn(o) ~= on then Toggle(o) end end
+              end },
+        }
+        for _, opt in ipairs(options) do
+            items[#items + 1] = { label = opt.text, checkbox = true, disabled = Off,
+                picked = function() return IsOn(opt) end, pick = function() Toggle(opt) end }
+        end
+        return PadPick(self, items)
+    end
     Refresh()
 
     return FinishRow(row, cfg, Refresh, nil, names)

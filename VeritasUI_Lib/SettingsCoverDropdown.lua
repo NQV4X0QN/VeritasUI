@@ -768,6 +768,9 @@ end
 -- items: { title = "..." } | { spacer = true } | { label, checkbox = bool, picked = fn(), pick = fn() }
 --        | { label, button = true, pick = fn() }. A radio or button pick closes the list, a checkbox pick keeps it
 -- open, as Blizzard's menus do. Used only with the Gamepad UI on.
+-- Any row may carry disabled = fn(): true greys it and ignores its pick, as Blizzard's menu does with a description's
+-- SetEnabled(false) (text DISABLED_FONT_COLOR, box desaturated: MenuTemplates.lua / MenuUtil, both trees) -- used by
+-- AdvancedOptions' Combat Text list while its master is off (audit 2026-12-11 A2).
 local MENU_INSET_L, MENU_INSET_T, MENU_INSET_R, MENU_INSET_B = 8, 8, 8, 15
 local MENU_PAD_W, MENU_ROW_H, MENU_SPACER = 20, 20, 10
 local MENU_SCROLLBAR_PAD = 10   -- MenuProxyMixin:InitScrollLayout scrollBarPad (Menu.lua:1867)
@@ -791,12 +794,15 @@ end
 -- Returns the width the row needs, as the menu measures it.
 local function SetupPickRow(b, it)
     b.item = it
+    local off = type(it.disabled) == "function" and it.disabled() and true or false
+    local textColor = off and DISABLED_FONT_COLOR or HIGHLIGHT_FONT_COLOR
+    b.box:SetDesaturated(off); b.tick:SetDesaturated(off)
     b.box:ClearAllPoints(); b.tick:ClearAllPoints(); b.label:ClearAllPoints()
     if it.button then
         b.box:Hide(); b.tick:Hide()
         b.label:SetPoint("LEFT")
         b.label:SetText(it.label or "")
-        b.label:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+        b.label:SetTextColor(textColor:GetRGB())
         b:Show()
         return b.label:GetStringWidth() or 0
     end
@@ -817,7 +823,7 @@ local function SetupPickRow(b, it)
     end
     b.tick:SetShown(picked)
     b.label:SetText(it.label or "")
-    b.label:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+    b.label:SetTextColor(textColor:GetRGB())
     b:Show()
     local boxW = b.box:GetWidth() or 0
     return (it.checkbox and (boxW + 7) or (boxW - 3 + 1)) + (b.label:GetStringWidth() or 0)
@@ -826,6 +832,7 @@ end
 local function PickListClick(b)
     local it = b.item
     if not it then return end
+    if type(it.disabled) == "function" and it.disabled() then return end
     it.pick()
     if it.checkbox then
         PlaySound(it.picked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)

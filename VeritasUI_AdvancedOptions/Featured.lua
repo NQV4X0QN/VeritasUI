@@ -533,9 +533,18 @@ function AO:BuildFeaturedContent(parent, buttonBar)
     -- ── ScrollBox + MinimalScrollBar ────────────────────────
     local SB_INSET = AO.SB_INSET   -- shared with Browser tab for visual alignment
 
-    local scrollBox = CreateFrame("Frame", nil, parent, "WowScrollBoxList")
+    -- ⚠ A NATIVE ScrollFrame, not a ScrollBox (audit 2026-12-11 A1, landmine 216, owner-measured on AH Upgrades):
+    -- the controller scrolls a ScrollBox by running the ScrollBox's own Lua on state our code wrote, and Blizzard's
+    -- controller code then refuses ("Interface action failed", forever SmartNavigation.lua:1087-1171, :74-88). A
+    -- ScrollFrame is scrolled with the client's own methods (:1100-1109). Every row of this tab is a cached control
+    -- (about 45), so they are simply stacked in the scroll child at their heights -- no pool frames.
+    local scrollBox = CreateFrame("ScrollFrame", nil, parent)
     scrollBox:SetPoint("TOPLEFT",     parent, "TOPLEFT",      0, 0)
     scrollBox:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -SB_INSET, 0)
+    local content = CreateFrame("Frame", nil, scrollBox)
+    content:SetSize(1, 1)
+    scrollBox:SetScrollChild(content)
+    scrollBox:SetScript("OnSizeChanged", function(_, w) if w and w > 0 then content:SetWidth(w) end end)
 
     local scrollBar = CreateFrame("EventFrame", nil, parent, "MinimalScrollBar")
     scrollBar:SetPoint("TOPLEFT",    scrollBox, "TOPRIGHT",    4, 0)
@@ -608,28 +617,12 @@ function AO:BuildFeaturedContent(parent, buttonBar)
     AO.reloadButton = reloadBtn
     function AO:ReloadNeeded() reloadBtn:Show() end
 
-    -- ── Refresh: rebuild DataProvider ────────────────────────
+    -- ── Refresh: lay the rows out again ─────────────────────
+    -- Forward-declared: the header click and Expand All call it, and Layout (below) builds the headers.
+    local Layout
     local function Refresh()
         UpdateAllButton()
-        local dp = CreateDataProvider()
-        for _, elem in ipairs(BuildDataList()) do
-            dp:Insert(elem)
-        end
-        -- retainScrollPosition = true. Without it, ScrollBoxListMixin:SetDataProvider calls
-        -- ScrollToBegin (ScrollBox.lua:711-713), so collapsing or expanding ANY category threw
-        -- you back to the top of the list -- worst near the bottom, where you then had to scroll
-        -- all the way down again to expand what you had just collapsed.
-        --
-        -- Safe when the list SHRINKS, which is what a collapse does: FullUpdateInternal
-        -- (ScrollBox.lua:154-184) captures the offset before recalculating extents and corrects
-        -- the position afterwards "so that the contents do not appear displaced as result of
-        -- additions or removals in the data provider", falling back to ScrollToBegin only when
-        -- the scroll range collapses to zero. So retaining does not leave the view past the end.
-        --
-        -- Callers: the header OnClick and Expand All / Collapse All (where retaining is the point),
-        -- and the one-time initial populate (where there is no position to retain). Tab switches never
-        -- rebuild the provider at all -- OnShow is wired to RefreshValues, values only.
-        scrollBox:SetDataProvider(dp, true)
+        Layout()
     end
 
     allBtn:SetScript("OnClick", function()
@@ -660,167 +653,117 @@ function AO:BuildFeaturedContent(parent, buttonBar)
     -- After a UI Replacements reset (ElvUIChanges.lua / EllesmereUIChanges.lua): the rows it touched follow.
     function AO:RefreshFeaturedValues() RefreshValues() end
 
-    -- ── View setup ──────────────────────────────────────────
-    local view = CreateScrollBoxListLinearView()
-
-    -- Element heights
-    view:SetElementExtentCalculator(function(dataIndex, elementData)
+    -- ── Layout ──────────────────────────────────────────────
+    -- Row heights: unchanged from the ScrollBox's extent calculator (v1.6.26: AO.CONTROL_HEIGHTS is the one
+    -- definition of control heights).
+    local function Extent(elementData)
         if elementData.type == "header" then return HEADER_H end
         if elementData.type == "gap"    then return elementData.height or SECTION_GAP end
-        -- Fallback references the table instead of restating its value: v1.6.26 made
-        -- AO.CONTROL_HEIGHTS the single definition of control heights, and a bare 26
-        -- here would silently disagree with it the day ROW_HEIGHT moves. Unreachable
-        -- today, since cfg.type is always one of the table's three keys, and kept only
-        -- because this is a scroll-box extent callback: arithmetic on a nil would blank
-        -- the whole panel rather than fail anywhere useful.
         return (AO.CONTROL_HEIGHTS[elementData.cfg.type] or AO.CONTROL_HEIGHTS.checkbox) + GAP
             + (elementData.dropBelowHeader or 0) - (elementData.tighten or 0)
-    end)
+    end
 
-    -- Element initializer — creates or retrieves cached UI, reparents
-    view:SetElementInitializer("Frame", function(frame, elementData)
-        -- Detach the cached child this pool frame is displaying -- but ONLY if it still owns it.
-        --
-        -- ⚠ THE OWNERSHIP GUARD IS LOAD-BEARING (v1.14.3). Controls and headers are created once
-        -- and cached, then reparented into whichever pool frame the ScrollBox assigns on each
-        -- layout pass. `_attached` used to be the only record of that, and it is written on the
-        -- INCOMING frame only -- nothing mapped a cached control back to the frame currently
-        -- showing it. So a collapse, which rebuilds the DataProvider and reassigns elements to
-        -- different pool frames, left the OLD frame holding a stale `_attached` pointer. The next
-        -- time that old frame was recycled for any other element, this block ran
-        -- ClearAllPoints/SetParent(nil)/Hide() on a control a DIFFERENT frame was legitimately
-        -- displaying.
-        --
-        -- Observable before the fix: collapse Nameplates and Combat Text vanishes; expand
-        -- Nameplates and several Combat Text checkboxes are still missing until Combat Text is
-        -- itself collapsed, which then breaks the category below it. Headers are affected too
-        -- (see the `_owner` write on h.btn), which is why a whole title could disappear.
-        --
-        -- `_owner` lives on the CHILD and always names the frame that last attached it, so the
-        -- test below is "am I still the owner?". Do NOT weaken this to "never detach": a frame
-        -- that genuinely still owns its child MUST release it, or controls leak across rows.
-        -- ao_featured_test case 4 covers that direction specifically.
-        if frame._attached and frame._attached._owner == frame then
-            frame._attached:ClearAllPoints()
-            frame._attached:SetParent(nil)
-            frame._attached:Hide()
-            frame._attached._owner = nil
-        end
-        frame._attached = nil
+    local function Place(f, y)
+        f:SetParent(content)
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT",  content, "TOPLEFT",  PAD_X, -y)
+        f:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD_X, -y)
+        f:Show()
+    end
 
-        if elementData.type == "gap" then
-            -- Empty spacer — nothing to render
-            return
-        end
+    Layout = function()
+        -- Everything cached starts hidden; what this pass lists is shown at its place. A folded category's
+        -- controls stay hidden, the rest move up.
+        for _, h in pairs(headerCache) do h.btn:Hide() end
+        for _, c in pairs(controlCache) do c:Hide() end
+        local w = scrollBox:GetWidth()
+        if w and w > 0 then content:SetWidth(w) end
+        local y = 0
+        for _, elementData in ipairs(BuildDataList()) do
+            if elementData.type == "header" then
+                local catIdx = elementData.catIdx
+                local cat    = self.FEATURED_CATEGORIES[catIdx]
+                if not headerCache[catIdx] then
+                    local h = {}
+                    local okT, sec = pcall(CreateFrame, "EventFrame", nil, content, "SettingsExpandableSectionTemplate")
+                    if okT and sec and sec.Button then
+                        h.btn, h.clicker, h.right = sec, sec.Button, sec.Button.Right
+                        if sec.Button.Text then sec.Button.Text:SetText(cat.title) end
+                    else
+                        h.btn = CreateFrame("Button", nil, content)
+                        h.btn:SetHeight(20)
+                        h.clicker = h.btn
+                        local text = h.btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+                        text:SetPoint("LEFT", h.btn, "LEFT", 4, 0)
+                        text:SetText(cat.title)
+                    end
 
-        if elementData.type == "header" then
-            local catIdx = elementData.catIdx
-            local cat    = self.FEATURED_CATEGORIES[catIdx]
+                    h.clicker:SetScript("OnClick", function()
+                        self:ToggleCollapsed(cat.key)
+                        Refresh()
+                    end)
 
-            -- Create header on first encounter, cache thereafter.
-            -- ⚠ Blizzard's own collapsible section bar, the one Options -> Keybindings uses
-            -- (SettingsExpandableSectionTemplate, Blizzard_SettingControls.xml:192-233; open/closed
-            -- art swapped on Button.Right, Blizzard_Keybindings.lua:119-128). Audit O2: until
-            -- v1.35.7 these were hand-drawn arrows, gold text and a 1 px line. The template's own
-            -- OnClick reads scroll-box element data from Blizzard's settings list, which this list
-            -- does not have, so the click is replaced. Plain button only if the template is missing.
-            if not headerCache[catIdx] then
-                local h = {}
-                local okT, sec = pcall(CreateFrame, "EventFrame", nil, frame, "SettingsExpandableSectionTemplate")
-                if okT and sec and sec.Button then
-                    h.btn, h.clicker, h.right = sec, sec.Button, sec.Button.Right
-                    if sec.Button.Text then sec.Button.Text:SetText(cat.title) end
-                else
-                    h.btn = CreateFrame("Button", nil, frame)
-                    h.btn:SetHeight(20)
-                    h.clicker = h.btn
-                    local text = h.btn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-                    text:SetPoint("LEFT", h.btn, "LEFT", 4, 0)
-                    text:SetText(cat.title)
+                    headerCache[catIdx] = h
+                    VUI.AnnounceFrame("AdvancedOptions.FeaturedHeader", h.btn)
                 end
-
-                h.clicker:SetScript("OnClick", function()
-                    self:ToggleCollapsed(cat.key)
-                    Refresh()
-                end)
-
-                headerCache[catIdx] = h
-                VUI.AnnounceFrame("AdvancedOptions.FeaturedHeader", h.btn)
-            end
-
-            local h        = headerCache[catIdx]
-            local collapsed = self:IsCollapsed(cat.key)
-
-            -- Reparent into the current pool frame
-            h.btn:SetParent(frame)
-            h.btn:ClearAllPoints()
-            h.btn:SetPoint("TOPLEFT",  frame, "TOPLEFT",  PAD_X, 0)
-            h.btn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD_X, 0)
-            h.btn:Show()
-
-            if h.right then
-                h.right:SetAtlas(collapsed and "Options_ListExpand_Right" or "Options_ListExpand_Right_Expanded", true)
-            end
-
-            h.btn._owner    = frame
-            frame._attached = h.btn
-
-        elseif elementData.type == "control" then
-            local key = elementData.catIdx .. "-" .. elementData.ctrlIdx
-            local cfg = elementData.cfg
-
-            -- Create control on first encounter via factory, cache thereafter
-            if not controlCache[key] then
-                -- Pass the real container as the factory parent. The factories only
-                -- read parent:GetWidth() (and fall back to 400 when it is zero), and
-                -- the reparent+anchor block below overrides the row's width outright,
-                -- so the throwaway sizing frame this used to create per control was
-                -- computing a value that was immediately discarded — while orphaning
-                -- one permanent frame each, since WoW frames cannot be destroyed.
-                -- The control is only a child of `parent` until the reparent below.
-                local ctrl
-                if cfg.type == "checkbox" then
-                    ctrl = self:CreateCheckbox(parent, cfg)
-                elseif cfg.type == "slider" then
-                    ctrl = self:CreateSlider(parent, cfg)
-                elseif cfg.type == "dropdown" then
-                    ctrl = self:CreateDropdown(parent, cfg)
-                elseif cfg.type == "multiselect" then
-                    ctrl = self:CreateMultiSelect(parent, cfg)
-                elseif cfg.type == "button" then
-                    ctrl = self:CreateButtonRow(parent, cfg)
+                local h = headerCache[catIdx]
+                Place(h.btn, y)
+                if h.right then
+                    h.right:SetAtlas(self:IsCollapsed(cat.key) and "Options_ListExpand_Right"
+                        or "Options_ListExpand_Right_Expanded", true)
                 end
-                if ctrl then
-                    controlCache[key] = ctrl
-                elseif not warnedControls[key] then
-                    -- Unrecognised cfg.type: nothing gets cached, so this branch runs
-                    -- again on every layout pass while the row renders empty. Say it
-                    -- once rather than failing silently.
-                    warnedControls[key] = true
-                    VUI.Print("Advanced Options",
-                        "unknown control type '" .. tostring(cfg.type)
-                        .. "' for " .. tostring(cfg.cvar) .. " — row left empty.")
+            elseif elementData.type == "control" then
+                local key = elementData.catIdx .. "-" .. elementData.ctrlIdx
+                local cfg = elementData.cfg
+                if not controlCache[key] then
+                    -- Pass the real container as the factory parent. The factories only
+                    -- read parent:GetWidth() (and fall back to 400 when it is zero), and
+                    -- the reparent+anchor block below overrides the row's width outright,
+                    -- so the throwaway sizing frame this used to create per control was
+                    -- computing a value that was immediately discarded — while orphaning
+                    -- one permanent frame each, since WoW frames cannot be destroyed.
+                    -- The control is only a child of `parent` until the reparent below.
+                    local ctrl
+                    if cfg.type == "checkbox" then
+                        ctrl = self:CreateCheckbox(content, cfg)
+                    elseif cfg.type == "slider" then
+                        ctrl = self:CreateSlider(content, cfg)
+                    elseif cfg.type == "dropdown" then
+                        ctrl = self:CreateDropdown(content, cfg)
+                    elseif cfg.type == "multiselect" then
+                        ctrl = self:CreateMultiSelect(content, cfg)
+                    elseif cfg.type == "button" then
+                        ctrl = self:CreateButtonRow(content, cfg)
+                    end
+                    if ctrl then
+                        controlCache[key] = ctrl
+                    elseif not warnedControls[key] then
+                        -- Unrecognised cfg.type: nothing gets cached, so this branch runs
+                        -- again on every layout pass while the row renders empty. Say it
+                        -- once rather than failing silently.
+                        warnedControls[key] = true
+                        VUI.Print("Advanced Options",
+                            "unknown control type '" .. tostring(cfg.type)
+                            .. "' for " .. tostring(cfg.cvar) .. " — row left empty.")
+                    end
                 end
+                local ctrl = controlCache[key]
+                if ctrl then Place(ctrl, y + (elementData.dropBelowHeader or 0)) end
             end
-
-            local ctrl = controlCache[key]
-            if ctrl then
-                ctrl:SetParent(frame)
-                ctrl:ClearAllPoints()
-                local drop = elementData.dropBelowHeader or 0
-                ctrl:SetPoint("TOPLEFT",  frame, "TOPLEFT",  PAD_X, -drop)
-                ctrl:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -PAD_X, -drop)
-                ctrl:Show()
-                -- Ownership must be recorded on BOTH attach paths. Recording it only for headers
-                -- would leave every control still vulnerable to the stale-pointer detach above.
-                ctrl._owner     = frame
-                frame._attached = ctrl
-            end
+            y = y + Extent(elementData)
         end
-    end)
+        content:SetHeight(math.max(1, y))
+        -- Folding shrinks the list: keep the place, but never past the new end (the ScrollBox did this itself).
+        local range = scrollBox:GetVerticalScrollRange() or 0
+        if (scrollBox:GetVerticalScroll() or 0) > range then scrollBox:SetVerticalScroll(range) end
+    end
 
-    -- ── Wire ScrollBox + ScrollBar ──────────────────────────
-    ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
+    AO._featuredTest = { list = BuildDataList, extent = Extent, headers = headerCache, controls = controlCache,
+                         content = content }   -- for ao_featured_test
+
+    -- ── Wire ScrollFrame + ScrollBar (Blizzard's way for a ScrollFrame, also the mouse wheel) ──
+    ScrollUtil.InitScrollFrameWithScrollBar(scrollBox, scrollBar)
+    if scrollBox.SetPanExtent then scrollBox:SetPanExtent(AO.CONTROL_HEIGHTS.checkbox + GAP) end
 
     -- Re-read every control's CVar whenever the tab becomes visible.
     -- Mirrors Browser.lua's OnShow → FullRefresh wiring; fires on both window
