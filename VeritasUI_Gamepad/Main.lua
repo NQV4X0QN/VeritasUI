@@ -82,6 +82,7 @@ end
 -- the controller UI is on. Two suspects: the GamepadModeInGameCore binding context Core.lua activates (ctx toggles
 -- it), and SharedUtility's stick listener frame, which takes stick input while enabled (axis turns it off).
 local ctxOff = false
+-- luacheck: globals C_KeyBindings C_GamePad GetBindingAction
 local function Sticks(sub)
     local listener = _G.inputBindingAxisListener
     if sub == "ctx" then
@@ -109,7 +110,8 @@ local function Sticks(sub)
     if st and st.sticks then
         for i = 1, st.stickCount do
             local s = st.sticks[i]
-            VUI.Print(TAG, ("stick %d %s x=%.2f y=%.2f len=%.2f"):format(i, tostring(C_GamePad.StickIndexToConfigName(i - 1)),
+            local name = C_GamePad.StickIndexToConfigName(i - 1)
+            VUI.Print(TAG, ("stick %d %s x=%.2f y=%.2f len=%.2f"):format(i, tostring(name),
                 s.x or 0, s.y or 0, s.len or 0))
         end
     else
