@@ -218,12 +218,16 @@ end
 -- The controller measures a frame from its centre unless it has a cursor anchor, and only reaches 45 degrees off the
 -- pressed direction (forever SmartNavigation.lua:9, :1261-1306; landmine 215). Every Blizzard Options control is
 -- measured from 30 right of its row's left edge (SettingsListElementMixin:SetSmartNavCursorAnchor,
--- Blizzard_SettingControls.lua:472-475); ours now are too, headers included, so Down walks the rows in order. Written
--- on our own frames only, out of combat (SecureHelper refuses it in combat), with the Gamepad UI on.
+-- Blizzard_SettingControls.lua:472-475), which is where the controller's arrow points: just before the setting's
+-- name, the checkbox being on the right there. Ours have the checkbox at the row's left edge, so the arrow points at
+-- the row's left edge, just before the checkbox (owner, 2026-12-14: at +30 it covered the box and sat on the name).
+-- Every control and header shares that point, so Down walks the rows in order. Written on our own frames only, out
+-- of combat (SecureHelper refuses it in combat), with the Gamepad UI on.
+local NAV_X = -2
 local function NavAnchor(control, row)
     if not (control and row and VUI.GamepadUIOn and VUI.GamepadUIOn()) or InCombatLockdown() then return end
     local set, mk = _G.SmartNavigation_SetCustomCursorAnchorPointForFrame, _G.CreateAnchor
-    if set and mk then pcall(set, control, mk("RIGHT", row, "LEFT", 30)) end
+    if set and mk then pcall(set, control, mk("RIGHT", row, "LEFT", NAV_X)) end
 end
 AO.NavAnchor = NavAnchor   -- Featured.lua's section headers
 
@@ -327,7 +331,12 @@ local function AttachRowTooltip(row, showTip, controls, lineY)
     local isControl = {}
     for _, c in ipairs(controls or {}) do
         isControl[c] = true
-        c:HookScript("OnEnter", function(self) Light(); showTip(self, 0) end)
+        -- With the controller the arrow sits left of the row, so the tooltip opens where it does for the mouse on
+        -- the name (right of the name), not over the control and the row above it (owner, 2026-12-14).
+        c:HookScript("OnEnter", function(self)
+            Light()
+            if PadUI() then showTip(zone, -10) else showTip(self, 0) end
+        end)
         c:HookScript("OnLeave", function() GameTooltip:Hide(); PadLeave() end)
     end
     -- Every other frame in the row (the reset button, a slider's arrows, an action button): the band only; each
