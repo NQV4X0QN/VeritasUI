@@ -32,10 +32,36 @@ events:SetScript("OnEvent", function(_, event, name)
     end
 end)
 
+-- /gamepad debug (temporary, test branch): what the ported code thinks is going on, read only. The modifier labels
+-- (L2 / R2 / L2 + R2) show only while Blizzard's binding stack holds core sets alone (MainActionBarFrame.lua
+-- AreActionBarsUsable -> InputBindingManager:IsOnlyCoreBindingSetActive), so the stack is the first thing to read.
+local function Debug()
+    local mgr = VUIGP_GamepadSharedUtility and VUIGP_GamepadSharedUtility.InputBindingManager
+    if not mgr then VUI.Print(TAG, "Binding manager not loaded."); return end
+    local parts = {}
+    for i, set in ipairs(mgr.bindingSetStack or {}) do
+        parts[#parts + 1] = i .. ":" .. tostring(set.name) .. (set.treatBindsAsCore and "(core)" or "")
+    end
+    VUI.Print(TAG, "style=" .. tostring(VUIGP_InputUtil.GetCurrentInterfaceStyle()) .. "  onlyCore="
+        .. tostring(mgr:IsOnlyCoreBindingSetActive()) .. "  assume=" .. tostring(mgr.assumeCoreBindingsUsable))
+    VUI.Print(TAG, "stack (" .. #parts .. "): " .. (#parts > 0 and table.concat(parts, "  ") or "empty"))
+    local bar = _G.VUIGP_GamepadMainActionBarFrame
+    local pu = bar and bar.PageUnit
+    if pu and pu.ModifierIcons then
+        local shown = {}
+        for _, icon in pairs(pu.ModifierIcons) do shown[#shown + 1] = tostring(icon:IsShown()) end
+        VUI.Print(TAG, "modifier labels shown: " .. table.concat(shown, " ") .. "  bar shown=" .. tostring(bar:IsShown()))
+    end
+    local fcm = VUIGP_GamepadMode and VUIGP_GamepadMode.FrameControlsManager
+    VUI.Print(TAG, "UI focused=" .. tostring(fcm and fcm.isUIFocused) .. "  focused frame="
+        .. tostring(fcm and fcm.focusedFrame and (fcm.focusedFrame.GetName and fcm.focusedFrame:GetName()) or "none"))
+end
+
 SLASH_VERITASUIGAMEPAD1 = "/gamepad"
 SLASH_VERITASUIGAMEPAD2 = "/gp"
-SlashCmdList["VERITASUIGAMEPAD"] = function()
+SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     if not db then return end
+    if (msg or ""):lower():match("^%s*debug") then Debug(); return end
     if VUI.IS_FOREVER then
         VUI.Print(TAG, "WoW Forever has Blizzard's own: Options > Gameplay > Gamepad.")
         return
