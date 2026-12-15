@@ -1,15 +1,16 @@
 -- The press path. Forever drives its bar from Blizzard bindings (Blizzard_GamepadActionBars/Bindings.xml:
 -- GAMEPADACTIONBUTTON1-8 -> GamepadMainActionBarFrame:PressActionButton -> actionButton:Click), which Retail does
 -- not have; from AddOn code that Click is blocked in combat. Here every pad key is an override binding onto a secure
--- proxy button (type "click") for the matching button of the bar Forever would make active (top / L2 / R2 /
--- L2+R2, PageUnit.lua ActionBarModKeyDownStateCheck); a secure header rebinds the keys when a trigger changes and
--- puts the top bar's Jump / Interact / Back keys on Blizzard's own commands. All of it runs in the restricted
--- environment, so it keeps working in combat.
+-- proxy button that uses the action slot of the matching button of the bar Forever would make active (top / L2 /
+-- R2 / L2+R2, PageUnit.lua ActionBarModKeyDownStateCheck); a secure header rebinds the keys when a trigger changes
+-- and puts the top bar's Jump / Interact / Back / Inspect keys on Blizzard's own commands. All of it runs in the
+-- restricted environment, so it keeps working in combat.
 --
 -- Triggers: a trigger the player emulates as a modifier (CVar GamePadEmulateShift/Ctrl/Alt) arrives as that
 -- modifier, so a state driver ([mod:shift] etc.) reads it; a trigger that is not emulated is a key, bound to a
 -- secure button whose wrapped OnClick sees down and up.
 local _, NS = ...
+-- luacheck: globals TargetFrame_OpenMenu TargetFrame
 
 -- GAMEPADACTIONBUTTON1-8 (probe 5b): D-pad left/up/right/down, then X/Y/B/A (PAD3/PAD4/PAD2/PAD1).
 local KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
@@ -18,19 +19,21 @@ local MODS = { "", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-S
 local TRIGGERS = { L = "PADLTRIGGER", R = "PADRTRIGGER" }
 
 local header = CreateFrame("Frame", "VUIGP_PressHeader", UIParent, "SecureHandlerStateTemplate")
--- One proxy per bar state (0 top, 1 L2, 2 R2, 3 L2+R2) and key, each pointing at its bar button for good. The
--- restricted code only rebinds the keys to the proxies of the active state: a "clickbutton" set from restricted
--- code holds a frame handle, which SecureTemplates' click action cannot use (measured 2026-12-15, Lua error at
--- SecureTemplates.lua:561), so clickbutton is set once, out of combat, to the real button.
+
+-- One proxy per bar state (0 top, 1 L2, 2 R2, 3 L2+R2) and key; the restricted code only rebinds the keys to the
+-- proxies of the active state. A proxy USES its bar button's action slot itself (type "action"); it does not click
+-- the bar button. Two measured dead ends (2026-12-15): a "clickbutton" set from restricted code holds a frame
+-- handle that SecureTemplates' click action cannot call (Lua error, SecureTemplates.lua:561); and clicking the bar
+-- button runs Forever's TriggerSecureClick / ApplyPressedStyle, AddOn code that resizes a protected button, so in
+-- combat the press was blocked and the spell never cast (ActionBarStyles.lua:156-158). The slots are set out of
+-- combat, and again after a page change once combat ends.
 local proxies = {}
 for s = 0, 3 do
     proxies[s] = {}
     for i = 1, #KEYS do
         local p = CreateFrame("Button", ("VUIGP_Press%d_%d"):format(s, i), header, "SecureActionButtonTemplate")
-        -- Down only: SecureTemplates' click action forwards Click(button) without the down flag, so an up would
-        -- fire the action a second time.
         p:RegisterForClicks("AnyDown")
-        p:SetAttribute("type", "click")
+        p:SetAttribute("type", "action")
         proxies[s][i] = p
     end
 end
@@ -41,6 +44,13 @@ local back = CreateFrame("Button", "VUIGP_PressBack", header, "SecureActionButto
 back:RegisterForClicks("AnyDown")
 back:SetAttribute("type", "macro")
 back:SetAttribute("macrotext", "/stopcasting\n/stopspelltarget\n/cleartarget")
+
+-- Forever's Inspect (MainActionBarFrame.lua SetupNonBindableInspect): the target's menu, on release. Nothing
+-- protected, so a plain button (Forever's own would run its pressed style on a protected frame).
+local inspect = CreateFrame("Button", "VUIGP_PressInspect", header)
+inspect:SetScript("OnClick", function()
+    if UnitExists("target") then TargetFrame_OpenMenu(TargetFrame) end
+end)
 
 local modButtons = {}
 for side in pairs(TRIGGERS) do
@@ -67,6 +77,7 @@ header:SetAttribute("apply", [[
         end
         if s == 0 then
             self:SetBinding(true, m .. "PAD3", "INTERACTTARGET")
+            self:SetBindingClick(true, m .. "PAD4", "VUIGP_PressInspect", "LeftButton")
             self:SetBindingClick(true, m .. "PAD2", "VUIGP_PressBack", "LeftButton")
             self:SetBinding(true, m .. "PAD1", "JUMP")
         end
@@ -116,6 +127,39 @@ local function BarButton(bar, i)
     return bar.Right["ActionButton" .. (i - 4)]
 end
 
+local active, syncPending = false, false
+
+-- Point every proxy at its bar button's current action slot (ActionButton's self.action, from the button's ID
+-- and the page: ActionBarButton.lua UpdateWithStorageId). Out of combat only: SetAttribute on a protected frame.
+local function SyncSlots()
+    if not active then return end
+    if InCombatLockdown() then syncPending = true; return end
+    syncPending = false
+    local frame = _G.VUIGP_GamepadMainActionBarFrame
+    local bars = frame and frame.PageUnit and frame.PageUnit.actionBars
+    if not bars then return end
+    local order = { bars.topBar, bars.leftBar, bars.rightBar, bars.bottomBar }   -- barstate 0-3
+    for s, bar in ipairs(order) do
+        for i = 1, #KEYS do
+            local b = BarButton(bar, i)
+            proxies[s - 1][i]:SetAttribute("action", b and b.action or nil)
+        end
+    end
+end
+NS.SyncPressSlots = SyncSlots
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:SetScript("OnEvent", function() if syncPending then SyncSlots() end end)
+
+local hookedPages = false
+local function HookPageChanges()
+    local pu = _G.VUIGP_GamepadMainActionBarFrame and _G.VUIGP_GamepadMainActionBarFrame.PageUnit
+    if hookedPages or not pu then return end
+    hookedPages = true
+    hooksecurefunc(pu, "SetCurrentPage", SyncSlots)
+end
+
 -- on: bind every pad key and trigger. Out of combat only (Main.lua defers the switch until combat ends).
 function NS.SetPressPath(on)
     ClearOverrideBindings(header)
@@ -123,18 +167,16 @@ function NS.SetPressPath(on)
     UnregisterStateDriver(header, "rmod")
     header:SetAttribute("ldown", 0)
     header:SetAttribute("rdown", 0)
+    active = on and true or false
     if not on then
         header:SetAttribute("barstate", 0)
         return
     end
     local frame = _G.VUIGP_GamepadMainActionBarFrame
-    local bars = frame and frame.PageUnit and frame.PageUnit.actionBars
-    if not bars then return end
+    if not (frame and frame.PageUnit and frame.PageUnit.actionBars) then return end
     HookModifierQuery()
-    local order = { bars.topBar, bars.leftBar, bars.rightBar, bars.bottomBar }   -- barstate 0-3
-    for s, bar in ipairs(order) do
-        for i = 1, #KEYS do proxies[s - 1][i]:SetAttribute("clickbutton", BarButton(bar, i)) end
-    end
+    HookPageChanges()
+    SyncSlots()
     for side, key in pairs(TRIGGERS) do
         local mod = EmulatedModifier(key)
         if mod then

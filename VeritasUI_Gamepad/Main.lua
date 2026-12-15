@@ -92,12 +92,16 @@ local function Debug()
     VUI.Print(TAG, "stack (" .. #parts .. "): " .. (#parts > 0 and table.concat(parts, "  ") or "empty"))
     local ph = _G.VUIGP_PressHeader
     if ph then
-        local p1 = _G.VUIGP_Press0_1 and _G.VUIGP_Press0_1:GetAttribute("clickbutton")
-        VUI.Print(TAG, ("press: barstate=%s  PADDLEFT=%s  PAD1=%s  PADRTRIGGER=%s  proxy1->%s"
+        local slots = {}
+        for s = 0, 3 do
+            local p = _G["VUIGP_Press" .. s .. "_1"]
+            slots[#slots + 1] = tostring(p and p:GetAttribute("action"))
+        end
+        VUI.Print(TAG, ("press: barstate=%s  PADDLEFT=%s  PAD1=%s  PADRTRIGGER=%s  D-left slots=%s"
             .. "  emulate shift=%s ctrl=%s alt=%s")
             :format(tostring(ph:GetAttribute("barstate")), tostring(GetBindingAction("PADDLEFT", true)),
             tostring(GetBindingAction("PAD1", true)), tostring(GetBindingAction("PADRTRIGGER", true)),
-            tostring(p1 and p1:GetDebugName()), GetCVar("GamePadEmulateShift"), GetCVar("GamePadEmulateCtrl"),
+            table.concat(slots, "/"), GetCVar("GamePadEmulateShift"), GetCVar("GamePadEmulateCtrl"),
             GetCVar("GamePadEmulateAlt")))
     end
     local bar = _G.VUIGP_GamepadMainActionBarFrame
