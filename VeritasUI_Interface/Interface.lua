@@ -771,11 +771,32 @@ local function HideMacroNames()
         hooksecurefunc(fs, "Show",    function(self) self:SetAlpha(0) end)
     end
 
+    -- Forever's controller action bars (audit 2026-12-11 C2, owner-measured: names showed there). Their buttons
+    -- inherit ActionBarButtonTemplate, so they carry the same Name the keyboard bars do (Blizzard_ActionBar
+    -- Mainline/ActionButtonTemplate.xml:43, text set by Shared/ActionButton.lua:622-630), but they sit deep under
+    -- GamepadMainActionBarFrame (Blizzard_GamepadActionBars MainActionBarFrame.xml, ActionBarTemplates.xml:147-375,
+    -- 597-720: page unit -> anchor -> bar -> unnamed Left/Right), so they are found by walking that frame, not by a
+    -- name prefix. Their HotKey is Blizzard's to hide (ActionBar.lua:28-32) and is left alone.
+    local function ScanController(parent, depth)
+        if depth > 8 then return end
+        for _, child in ipairs({ parent:GetChildren() }) do
+            if type(child) == "table" then
+                if type(child.Name) == "table" and type(child.HotKey) == "table"
+                   and child.IsObjectType and child:IsObjectType("CheckButton") then
+                    HideOnButton(child)
+                end
+                if child.GetChildren then ScanController(child, depth + 1) end
+            end
+        end
+    end
+
     local function ScanAll()
         for _, prefix in ipairs(BAR_PREFIXES) do
             for i = 1, 12 do HideOnButton(_G[prefix .. i]) end
         end
         for i = 1, 10 do HideOnButton(_G["PetActionButton" .. i]) end
+        local pad = _G.GamepadMainActionBarFrame
+        if type(pad) == "table" and pad.GetChildren then pcall(ScanController, pad, 0) end
     end
 
     ScanAll()
