@@ -20,6 +20,7 @@ Blizzard\ForeverStrings.lua
 Blizzard\Blizzard_InputIcons\InputDeviceIconSetManager.lua
 Blizzard\Blizzard_InputIcons\InputIconTexture.lua
 Blizzard\Blizzard_InputIcons\InputIconTexture.xml
+Blizzard\Blizzard_StaticPopupGamepad\StaticPopupGamepad.lua
 Blizzard\Blizzard_GamepadSharedUtility\GamepadSharedUtility.lua
 Blizzard\Blizzard_GamepadSharedUtility\InputPrompts\InputPrompts.lua
 Blizzard\Blizzard_GamepadSharedUtility\InputPrompts\InputPrompts.xml

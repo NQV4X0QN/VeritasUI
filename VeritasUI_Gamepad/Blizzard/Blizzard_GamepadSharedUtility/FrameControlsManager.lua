@@ -167,7 +167,7 @@ function VUIGP_GamepadFrameControlsManagerMixin:ResetVars()
 end
 
 function VUIGP_GamepadFrameControlsManagerMixin:Init()
-	GamepadPopupHandler:Init();
+	VUIGP_GamepadPopupHandler:Init();
 
 	self:ResetVars();
 
