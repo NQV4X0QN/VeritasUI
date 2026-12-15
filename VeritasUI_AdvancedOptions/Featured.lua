@@ -704,6 +704,7 @@ function AO:BuildFeaturedContent(parent, buttonBar)
                     end)
 
                     headerCache[catIdx] = h
+                    if AO.NavAnchor then AO.NavAnchor(h.clicker, h.btn) end   -- measured like the rows (Controls.lua)
                     VUI.AnnounceFrame("AdvancedOptions.FeaturedHeader", h.btn)
                 end
                 local h = headerCache[catIdx]

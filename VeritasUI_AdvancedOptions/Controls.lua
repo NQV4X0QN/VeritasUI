@@ -213,6 +213,20 @@ end
 
 -- Full-width row frame. The 400 fallback covers the first control created
 -- before its parent has been laid out (GetWidth() == 0).
+-- ── Where the controller measures a row's control from (audit 2026-12-11 A1 follow-up, owner 2026-12-14: the D-pad
+-- went header to header and never reached a checkbox) ──
+-- The controller measures a frame from its centre unless it has a cursor anchor, and only reaches 45 degrees off the
+-- pressed direction (forever SmartNavigation.lua:9, :1261-1306; landmine 215). Every Blizzard Options control is
+-- measured from 30 right of its row's left edge (SettingsListElementMixin:SetSmartNavCursorAnchor,
+-- Blizzard_SettingControls.lua:472-475); ours now are too, headers included, so Down walks the rows in order. Written
+-- on our own frames only, out of combat (SecureHelper refuses it in combat), with the Gamepad UI on.
+local function NavAnchor(control, row)
+    if not (control and row and VUI.GamepadUIOn and VUI.GamepadUIOn()) or InCombatLockdown() then return end
+    local set, mk = _G.SmartNavigation_SetCustomCursorAnchorPointForFrame, _G.CreateAnchor
+    if set and mk then pcall(set, control, mk("RIGHT", row, "LEFT", 30)) end
+end
+AO.NavAnchor = NavAnchor   -- Featured.lua's section headers
+
 local function CreateRow(parent, height)
     local row = CreateFrame("Frame", nil, parent)
     local rowW = parent:GetWidth(); rowW = (rowW > 0) and rowW or 400
@@ -403,6 +417,7 @@ function AO:CreateCheckbox(parent, cfg)
     local cb = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
     cb:SetSize(22, 22)
     cb:SetPoint("LEFT", row, "LEFT", 0, 0)
+    NavAnchor(cb, row)
 
     local label = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     label:SetPoint("LEFT", cb, "RIGHT", 4, 0)
@@ -473,6 +488,7 @@ function AO:CreateSlider(parent, cfg)
     stepper:SetSize(140 + 38, 20)   -- the bar keeps its 140 px; 19 px each side for the steppers (the template's)
     stepper:SetPoint("LEFT", label, "RIGHT", 8 - 19, -2)
     local slider = stepper.Slider
+    NavAnchor(stepper.Back, row)   -- the row's first stop; Right reaches the bar and the other stepper
     local step = cfg.step or 1
     local steps = math_max(1, math_floor((cfg.max - cfg.min) / step + 0.5))
     stepper:Init(cfg.min, cfg.min, cfg.max, steps)
@@ -594,6 +610,7 @@ function AO:CreateDropdown(parent, cfg)
 
     dropdown:SetPoint("LEFT", label, "RIGHT", 4, 0)
     dropdown:SetWidth(150)
+    NavAnchor(dropdown, row)
 
     local function CurrentText()
         local cur = AO:GetCVar(cfg.cvar)
@@ -694,6 +711,7 @@ function AO:CreateMultiSelect(parent, cfg)
     local row = CreateRow(parent, ROW_HEIGHT + 4)
 
     local master = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+    NavAnchor(master, row)   -- the row's first stop; Right reaches its list
     master:SetSize(22, 22)
     master:SetPoint("LEFT", row, "LEFT", 0, 0)
 
@@ -841,6 +859,7 @@ function AO:CreateButtonRow(parent, cfg)
     label:SetText(cfg.label)
 
     local btn = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+    NavAnchor(btn, row)
     btn:SetSize(140, 22)
     btn:SetPoint("RIGHT", row, "RIGHT", 8, 0)
     btn:SetText(cfg.buttonText)
