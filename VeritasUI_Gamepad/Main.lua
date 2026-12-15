@@ -12,7 +12,9 @@ local db
 
 local function Apply()
     if VUI.IS_FOREVER then return end      -- Forever has Blizzard's own; this module is for Retail only
+    if not db.enabled then NS.SetPressPath(false) end
     VUIGP_InputUtil.SetGamepadUI(db.enabled)
+    if db.enabled then NS.SetPressPath(true) end
 end
 
 -- Retail's own Blizzard_GamepadSharedUtility has the same stick listener as our port (same code, same frame name;
@@ -88,6 +90,16 @@ local function Debug()
     VUI.Print(TAG, "style=" .. tostring(VUIGP_InputUtil.GetCurrentInterfaceStyle()) .. "  onlyCore="
         .. tostring(mgr:IsOnlyCoreBindingSetActive()) .. "  assume=" .. tostring(mgr.assumeCoreBindingsUsable))
     VUI.Print(TAG, "stack (" .. #parts .. "): " .. (#parts > 0 and table.concat(parts, "  ") or "empty"))
+    local ph = _G.VUIGP_PressHeader
+    if ph then
+        local p1 = _G.VUIGP_Press1 and _G.VUIGP_Press1:GetAttribute("clickbutton")
+        VUI.Print(TAG, ("press: barstate=%s  PADDLEFT=%s  PAD1=%s  PADRTRIGGER=%s  proxy1->%s"
+            .. "  emulate shift=%s ctrl=%s alt=%s")
+            :format(tostring(ph:GetAttribute("barstate")), tostring(GetBindingAction("PADDLEFT", true)),
+            tostring(GetBindingAction("PAD1", true)), tostring(GetBindingAction("PADRTRIGGER", true)),
+            tostring(p1 and p1:GetDebugName()), GetCVar("GamePadEmulateShift"), GetCVar("GamePadEmulateCtrl"),
+            GetCVar("GamePadEmulateAlt")))
+    end
     local bar = _G.VUIGP_GamepadMainActionBarFrame
     local pu = bar and bar.PageUnit
     if pu and pu.ModifierIcons then
