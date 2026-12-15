@@ -8,4 +8,6 @@
 ## IconTexture: Interface\AddOns\VeritasUI_Lib\Media\VeritasUI
 ## SavedVariables: VeritasUI_GamepadDB
 
+AtlasData.lua
+Atlas.lua
 Gamepad.lua

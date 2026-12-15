@@ -216,3 +216,6 @@ exclude_files = {
 -- unused-implicitly-defined case is already handled by ignore = { "131" }.
 -- Do not restore it. If a file ever genuinely needs to define a new global,
 -- declare that global by name instead.
+--
+-- Generated data (one atlas per line, written by a script from a Forever dump): line length only.
+files["VeritasUI_Gamepad/AtlasData.lua"] = { max_line_length = false }
