@@ -1190,3 +1190,213 @@ f:SetScript("OnEvent", function(_, event)
     Refresh()
     RefreshWindow()
 end)
+
+-- ── Trainer and AddOns in the controller's Main Menu radial (owner's request R2, 2026-12-14; WoW Forever) ──
+-- WHAT THE PLAYER DOES IS BLIZZARD'S: on the radial's right page (Clock, Calendar, PvP) two of the empty slots show
+-- "Trainer" and "AddOns"; push the stick to one and release, the wheel closes and the window opens, exactly as the
+-- page's own entries (owner: no extra press, nothing a player would not expect).
+-- WHAT IS UNDERNEATH IS OURS, AND NOTHING OF OURS IS IN BLIZZARD'S RADIAL. The radial has no AddOn API. Putting our
+-- entries in its page table worked but broke the controller (owner-measured, landmine 225): the radial then closed
+-- itself as our code, its binding cleanup left our taint in the controller's binding stack, and the next window close
+-- gave the "blocked from an action only available to the Blizzard UI" popup (Blizzard_Gamepad GamepadRadial.lua
+-- :1014-1015 -> OnHide :567-583 -> InputBindingManager.lua:173-191 -> MainActionBarFrame.lua:369-373). So:
+--   * The slots stay empty in Blizzard's table. Blizzard still highlights an empty slot (BeginSelection :953-979,
+--     greyed because it is empty :971) and a release there does nothing (Trigger returns false :1083-1085, the wheel
+--     stays open :1014). Our own frame draws the icon, label and a full-colour highlight on top, placed with Blizzard's
+--     own numbers (segment centres GamepadRadial.xml Segment6/7; icon offset :1127-1136; label offset :1138-1153;
+--     highlight :1117-1125; icon size :110-133). It only reads Blizzard's state.
+--   * The pick: a post-hook on the slot's Trigger, which Blizzard calls only on a release in the dead zone (:1011-1014;
+--     cancelling never calls it, :991-994). The hook does nothing but schedule our step for the next frame.
+--   * The close: Blizzard's own secure-handler path, not our code. A SecureHandlerBaseTemplate frame of ours runs a
+--     snippet in Blizzard's restricted environment (SecureHandlers.lua:680-699 -> :430-458 -> RestrictedExecution.lua
+--     :444-482, secure or not at all) that hides the radial through its frame handle, allowed for an unprotected frame
+--     out of combat (RestrictedFrames.lua:79-85, :402-408). The radial's OnHide then runs as Blizzard's code.
+--   * Then our window opens from our own code, as `/qol trainer` does (owner-measured clean). AddOns opens Lib's
+--     controller pick list (Blizzard's menu look) by the minimap's AddOns button with the same entries Blizzard's menu
+--     has (a copy of AddonCompartmentFrame.registeredAddons, AddonCompartment.lua:102-150), each running the
+--     AddOn's own function. Blizzard's own menu cannot be opened from our code under the controller (landmine 217).
+--   * In combat both look greyed, like a Blizzard entry that cannot be used, and say why (the secure close and our
+--     windows are out-of-combat only).
+-- UNMEASURED until the owner's test: that the restricted-environment close leaves the controller clean.
+local RADIAL_PAGE, SLOT_TRAINER, SLOT_ADDONS = 3, 6, 7
+local radialUI   -- our overlay
+local closer     -- the secure-handler frame that closes the radial
+
+local function CompartmentEntries()
+    local acf = _G.AddonCompartmentFrame
+    local list = {}
+    for _, e in ipairs(type(acf) == "table" and type(acf.registeredAddons) == "table" and acf.registeredAddons or {}) do
+        list[#list + 1] = e   -- a copy of the list: Blizzard's own table is never written or sorted here
+    end
+    local strip = _G.C_StringUtil and _G.C_StringUtil.StripHyperlinks or function(s) return s end
+    local cmp = _G.strcmputf8i or function(a, b) return a < b and -1 or (a > b and 1 or 0) end
+    table.sort(list, function(a, b)   -- Blizzard's own order (AddonCompartment.lua:5-7)
+        return cmp(strip(tostring(a.text or "")), strip(tostring(b.text or ""))) < 0
+    end)
+    return list
+end
+
+local function OpenAddOnsList()
+    local acf = _G.AddonCompartmentFrame
+    local entries = CompartmentEntries()
+    if not (acf and #entries > 0 and VUI.OpenPickList) then return end
+    local items = {}
+    for _, e in ipairs(entries) do
+        items[#items + 1] = { label = e.text, button = true, pick = function()
+            if type(e.func) == "function" then pcall(e.func, e, { buttonName = "LeftButton" }) end
+        end }
+    end
+    VUI.OpenPickList(acf, items, nil, 18 * (VUI.PICK_LIST_ROW_H or 20))
+end
+
+local function OpenTrainer()
+    local onClick = button and button:GetScript("OnClick")
+    if onClick then onClick(button) else ToggleWindow() end
+end
+
+local function SlotUsable(slot)
+    if InCombatLockdown() then return false end
+    if slot == SLOT_ADDONS then return #CompartmentEntries() > 0 end
+    return true
+end
+
+local function Act(slot)
+    if InCombatLockdown() or not closer then return end
+    local okC = pcall(closer.Execute, closer,
+        [[ local r = self:GetFrameRef("radial") if r and r:IsShown() then r:Hide(true) end ]])
+    if not okC then return end
+    if slot == SLOT_TRAINER then OpenTrainer() else OpenAddOnsList() end
+end
+
+local function BuildRadialUI(radial)
+    local ui = CreateFrame("Frame", nil, UIParent)
+    ui:SetFrameStrata("DIALOG")
+    ui:EnableMouse(false)
+    ui:Hide()
+    ui.slots = {}
+    local hl = ui:CreateTexture(nil, "OVERLAY", nil, -2)
+    hl:SetAtlas("gamepad-radial-menu-selected", true)
+    hl:Hide()
+    ui.highlight = hl
+    for _, slot in ipairs({ SLOT_TRAINER, SLOT_ADDONS }) do
+        local seg = radial.SegmentList and radial.SegmentList[slot]
+        local s = { slot = slot, seg = seg }
+        s.disabled = ui:CreateTexture(nil, "OVERLAY", nil, -1)
+        s.disabled:SetAtlas("gamepad-radial-menu-disabled", true)
+        s.icon = ui:CreateTexture(nil, "OVERLAY")
+        s.label = ui:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        s.label:SetSize(80, 40)
+        s.label:SetJustifyH("CENTER"); s.label:SetJustifyV("MIDDLE"); s.label:SetWordWrap(true)
+        local kind
+        if slot == SLOT_TRAINER then
+            kind = "texture"
+            s.icon:SetTexture(ClassIcon())
+            s.icon:SetSize(38, 38)
+            s.label:SetText(_G.TRAINER or "Trainer")
+        else
+            kind = "string"
+            s.icon:SetAtlas("ui-hud-minimap-addon-indicator", true)
+            s.count = ui:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            s.count:SetPoint("CENTER", s.icon, "CENTER", 0, 0)
+            s.label:SetText(_G.ADDONS or "AddOns")
+        end
+        -- Blizzard's own placement for this slot (GamepadRadial.lua:1117-1153), relative to the wheel's background.
+        local deg = (slot - 1) * 45
+        local dist = kind == "string" and 50 or 20
+        local cx, cy = 150 * math.cos(math.rad(deg)), 150 * math.sin(math.rad(deg))   -- Segment6/7 centres (xml)
+        local ix, iy = -dist * math.cos(math.rad(deg)), -dist * math.sin(math.rad(deg))
+        s.icon:SetPoint("CENTER", radial.Background, "CENTER", cx + ix, cy + iy)
+        local lx, ly = (slot == SLOT_TRAINER) and -30 or 0, (slot == SLOT_TRAINER) and -45 or -60
+        s.label:SetPoint("CENTER", s.icon, "CENTER", lx, ly)
+        s.disabled:SetPoint("CENTER", radial.Background, "CENTER", cx, cy)
+        s.disabled:SetRotation(math.rad(deg - 270))
+        s.hx, s.hy, s.hrot = cx, cy, math.rad(deg - 270)
+        ui.slots[slot] = s
+    end
+    return ui
+end
+
+local function SlotFree(radial, slot)
+    local pages = radial.mainMenuPages
+    local page = type(pages) == "table" and pages[RADIAL_PAGE]
+    local seg = radial.SegmentList and radial.SegmentList[slot]
+    return type(page) == "table" and type(page.buttons) == "table" and page.buttons[slot] == nil
+        and seg ~= nil and seg.handler == nil
+end
+
+local function SyncRadialUI()
+    local radial = _G.GamepadRadial
+    if not (radialUI and radial) then return end
+    local onPage = radial:IsShown() and radial.currentMainMenuPageIndex == RADIAL_PAGE
+    if not onPage then radialUI:Hide(); return end
+    radialUI:SetScale((radial:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1))
+    radialUI:SetFrameLevel((radial:GetFrameLevel() or 0) + 20)
+    local any = false
+    for slot, s in pairs(radialUI.slots) do
+        local free = SlotFree(radial, slot)
+        local usable = free and SlotUsable(slot)
+        for _, r in ipairs({ s.icon, s.label, s.disabled, s.count }) do r:SetShown(free) end
+        if free then
+            any = true
+            s.disabled:SetShown(not usable)
+            s.icon:SetDesaturated(not usable)
+            s.label:SetTextColor(((usable and NORMAL_FONT_COLOR) or DISABLED_FONT_COLOR):GetRGB())
+            if s.count then s.count:SetText(#CompartmentEntries()) end
+        end
+    end
+    -- Our full-colour highlight over Blizzard's greyed one, on a usable slot of ours only.
+    local idx = radial.currentIndex
+    local s = radialUI.slots[idx]
+    if s and SlotFree(radial, idx) and SlotUsable(idx) then
+        radialUI.highlight:ClearAllPoints()
+        radialUI.highlight:SetPoint("CENTER", radial.Background, "CENTER", s.hx, s.hy)
+        radialUI.highlight:SetRotation(s.hrot)
+        radialUI.highlight:Show()
+    else
+        radialUI.highlight:Hide()
+    end
+    radialUI:SetShown(any)
+end
+
+local function OnSlotTrigger(seg)
+    local radial = _G.GamepadRadial
+    if not radial or radial.currentMainMenuPageIndex ~= RADIAL_PAGE then return end
+    local slot = seg and seg.GetID and seg:GetID()
+    if not (slot == SLOT_TRAINER or slot == SLOT_ADDONS) or not SlotFree(radial, slot) then return end
+    if InCombatLockdown() then
+        -- As a Blizzard entry that cannot be used now (BasicSegmentHandler:Trigger, GamepadRadial.lua:51-72).
+        local err = _G.UIErrorsFrame
+        if err then err:AddMessage(_G.ERR_NOT_IN_COMBAT or "Not in combat.", 1, 0.1, 0.1, 1) end
+        return
+    end
+    if slot == SLOT_ADDONS and #CompartmentEntries() == 0 then return end
+    C_Timer.After(0, function() Act(slot) end)
+end
+
+local function SetupControllerRadial()
+    local radial = _G.GamepadRadial
+    if not (VUI.IS_FOREVER and VUI.GamepadUIOn and VUI.GamepadUIOn()) then return end
+    if type(radial) ~= "table" or not radial.Background or type(radial.SegmentList) ~= "table" then return end
+    if InCombatLockdown() then return end
+    local okT, c = pcall(CreateFrame, "Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+    if not (okT and c and c.SetFrameRef and c.Execute) then return end
+    if not pcall(c.SetFrameRef, c, "radial", radial) then return end
+    closer = c
+    radialUI = BuildRadialUI(radial)
+    for _, slot in ipairs({ SLOT_TRAINER, SLOT_ADDONS }) do
+        local seg = radial.SegmentList[slot]
+        if seg and seg.Trigger then hooksecurefunc(seg, "Trigger", OnSlotTrigger) end
+    end
+    for _, m in ipairs({ "ActivateRadial", "BeginSelection", "EndSelection" }) do
+        if type(radial[m]) == "function" then hooksecurefunc(radial, m, SyncRadialUI) end
+    end
+    local reg = _G.EventRegistry
+    if reg and reg.RegisterCallback then
+        reg:RegisterCallback("Gamepad.ShowMainMenu", SyncRadialUI, radialUI)
+        reg:RegisterCallback("Gamepad.HideMainMenu", function() radialUI:Hide() end, radialUI)
+    end
+end
+VUI.QoL_RadialForTest = function() return radialUI, closer, OnSlotTrigger, SyncRadialUI end   -- for qol_trainer_test
+local radialSetup = CreateFrame("Frame")
+radialSetup:RegisterEvent("PLAYER_LOGIN")
+radialSetup:SetScript("OnEvent", function() pcall(SetupControllerRadial) end)
