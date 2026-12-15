@@ -777,9 +777,7 @@ local function BuildWindow()
     win:EnableMouse(true)
     win:Hide()
     VUI.PadFooter(win)   -- the controller's Select / Close bar under the window (Lib)
-    if win.CloseButton then
-        win.CloseButton:SetScript("OnClick", function(self) VUI.CloseManagedPanel(self:GetParent()) end)
-    end
+    VUI.WireCloseButton(win)   -- with the Gamepad UI on, Blizzard's own close (Lib)
     -- The trainer's own portrait needs the trainer present (SetPortraitTexture "npc"); the class icon stands in,
     -- through Blizzard's PortraitFrameMixin:SetPortraitToClassIcon (Blizzard_SharedXML/PortraitFrame.lua:67).
     local okC, _, classFile = pcall(UnitClass, "player")

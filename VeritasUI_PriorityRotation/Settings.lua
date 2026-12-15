@@ -93,11 +93,7 @@ local function BuildMainWindow()
     -- manager so the slot is released. VUI.CloseManagedPanel uses HideUIPanel
     -- out of combat and a plain Hide in combat, where Blizzard refuses
     -- HideUIPanel from addon code (see the note on CloseManagedPanel in Lib.lua).
-    if win.CloseButton then
-        win.CloseButton:SetScript("OnClick", function(self)
-            VUI.CloseManagedPanel(self:GetParent())
-        end)
-    end
+    VUI.WireCloseButton(win)   -- with the Gamepad UI on, Blizzard's own close (Lib)
 
     -- Title — PortraitFrameTemplate (via ButtonFrameTemplate) exposes SetTitle
     -- in modern clients; fall back to legacy fontstring paths defensively.

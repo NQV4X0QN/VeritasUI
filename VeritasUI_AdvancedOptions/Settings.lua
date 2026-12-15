@@ -55,11 +55,7 @@ local function BuildMainWindow()
     VUI.PadFooter(win)   -- the controller's Select / Close bar under the window (Lib)
 
     -- Wire close button through UIPanel manager
-    if win.CloseButton then
-        win.CloseButton:SetScript("OnClick", function(self)
-            VUI.CloseManagedPanel(self:GetParent())
-        end)
-    end
+    VUI.WireCloseButton(win)
 
     -- Title
     if win.SetTitle then

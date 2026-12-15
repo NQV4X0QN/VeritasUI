@@ -1505,6 +1505,18 @@ function VUI.CloseManagedPanel(frame)
     end
 end
 
+-- A window's X. With the Gamepad UI on it keeps Blizzard's own close (UIPanelCloseButton_OnClick -> HideUIPanel,
+-- SharedUIPanelTemplates.lua:152-165): the controller's B clicks the window's CloseButton (SmartNavigation.lua:
+-- 1661-1693), and our replacement made B run our code, which Blizzard refuses in combat ("This window closes when
+-- combat ends", owner 2026-12-15). Blizzard's own close is the only route that can pass its combat check
+-- (UIParentPanelManager.lua:853-861). TEST: whether it passes for a window of ours is being measured.
+-- Mouse play keeps ours (a plain Hide in combat, see CloseManagedPanel).
+function VUI.WireCloseButton(win)
+    local b = win and win.CloseButton
+    if not b or GamepadUIOn() then return end
+    b:SetScript("OnClick", function(self) VUI.CloseManagedPanel(self:GetParent()) end)
+end
+
 -- Combat starting: our L1 / R1 tab keys are let go (VUI.PadTabIndicators), while bindings can still change.
 
 local combatStartFrame = CreateFrame("Frame")

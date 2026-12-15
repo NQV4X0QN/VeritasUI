@@ -176,9 +176,7 @@ local function BuildWindow()
     win:EnableMouse(true)
     win:Hide()
     VUI.PadFooter(win)   -- the controller's Select / Close bar under the window (Lib)
-    if win.CloseButton then
-        win.CloseButton:SetScript("OnClick", function(self) VUI.CloseManagedPanel(self:GetParent()) end)
-    end
+    VUI.WireCloseButton(win)   -- with the Gamepad UI on, Blizzard's own close (Lib)
     if win.SetTitle then win:SetTitle("Junk Lists") end
     if win.SetPortraitToAsset then
         win:SetPortraitTexCoord(0, 1, 0, 1)
