@@ -58,7 +58,7 @@ function VUIGP_GamepadInputSequenceMixin:SetSequence(inButtonNames)
 	for i, buttonName in ipairs(self.sequenceButtonNames) do
 		local button = self.sequenceButtons[i];
 		if not button then
-			button = CreateFrame("FRAME", nil, self, "InputIconTextureFrameTemplate");
+			button = CreateFrame("FRAME", nil, self, "VUIGP_InputIconTextureFrameTemplate");
 			button.layoutIndex = i;
 		end
 

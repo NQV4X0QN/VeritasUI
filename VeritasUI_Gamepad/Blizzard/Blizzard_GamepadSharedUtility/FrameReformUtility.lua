@@ -35,7 +35,7 @@ function VUIGP_GamepadMode.AddGamepadIconToButton(button, gamepadButtonName, opt
 	local buttonHeightScale = opts.buttonHeightScale or BUTTON_HEIGHT_RATIO;
 	local hookEnableDisableScript = opts.hookEnableDisableScript or true;
 
-	local icon = CreateFrame("FRAME", nil, button, "InputIconTextureFrameTemplate");
+	local icon = CreateFrame("FRAME", nil, button, "VUIGP_InputIconTextureFrameTemplate");
 	icon:SetInputKey(gamepadButtonName);
 	icon:SetIsHoldAction(opts.isHoldAction);
 	local iconSize = math.floor(button:GetHeight() * buttonHeightScale);
@@ -151,7 +151,7 @@ function VUIGP_GamepadMode.CreateHoldButtonWithTextFromTemplate(name, parent, on
 	if (not onFinishFunction) then
 		onFinishFunction = function() end
 	end
-	local button = CreateFrame("BUTTON", name, parent, "GamepadPressAndHoldButtonTemplate");
+	local button = CreateFrame("BUTTON", name, parent, "VUIGP_GamepadPressAndHoldButtonTemplate");
 	button.textValue = text;
 	button.iconNames = {};
 	if (iconNames) then

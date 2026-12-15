@@ -160,7 +160,7 @@
 							<Anchor point="LEFT" x="10" y="0"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_DPAD_LEFT" type="global"/>
 								</KeyValues>
@@ -178,7 +178,7 @@
 							<Anchor point="LEFT" x="57" y="39"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_DPAD_TOP" type="global"/>
 								</KeyValues>
@@ -196,7 +196,7 @@
 							<Anchor point="LEFT" x="104" y="0"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_DPAD_RIGHT" type="global"/>
 								</KeyValues>
@@ -214,7 +214,7 @@
 							<Anchor point="LEFT" x="57" y="-39"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_DPAD_BOTTOM" type="global"/>
 								</KeyValues>
@@ -246,7 +246,7 @@
 							<Anchor point="RIGHT" x="-104" y="0"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_FACE_LEFT" type="global"/>
 								</KeyValues>
@@ -264,7 +264,7 @@
 							<Anchor point="RIGHT" x="-57" y="39"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_FACE_TOP" type="global"/>
 								</KeyValues>
@@ -282,7 +282,7 @@
 							<Anchor point="RIGHT" x="-10" y="-1"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_FACE_RIGHT" type="global"/>
 								</KeyValues>
@@ -300,7 +300,7 @@
 							<Anchor point="RIGHT" x="-57" y="-39"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_FACE_BOTTOM" type="global"/>
 								</KeyValues>
@@ -388,7 +388,7 @@
 							<Anchor point="LEFT" x="10" y="0"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_DPAD_LEFT" type="global"/>
 								</KeyValues>
@@ -406,7 +406,7 @@
 							<Anchor point="LEFT" x="57" y="39"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_DPAD_TOP" type="global"/>
 								</KeyValues>
@@ -424,7 +424,7 @@
 							<Anchor point="LEFT" x="104" y="0"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_DPAD_RIGHT" type="global"/>
 								</KeyValues>
@@ -442,7 +442,7 @@
 							<Anchor point="LEFT" x="57" y="-39"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_DPAD_BOTTOM" type="global"/>
 								</KeyValues>
@@ -474,7 +474,7 @@
 							<Anchor point="RIGHT" x="-104" y="0"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_FACE_LEFT" type="global"/>
 								</KeyValues>
@@ -492,7 +492,7 @@
 							<Anchor point="RIGHT" x="-57" y="39"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_FACE_TOP" type="global"/>
 								</KeyValues>
@@ -510,7 +510,7 @@
 							<Anchor point="RIGHT" x="-10" y="-1"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_FACE_RIGHT" type="global"/>
 								</KeyValues>
@@ -528,7 +528,7 @@
 							<Anchor point="RIGHT" x="-57" y="-39"/>
 						</Anchors>
 						<Frames>
-							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="InputIconTextureFrameTemplate" hidden="false">
+							<Frame name="$parentButtonIcon" parentKey="ButtonIcon" inherits="VUIGP_InputIconTextureFrameTemplate" hidden="false">
 								<KeyValues>
 									<KeyValue key="mappedButtonKey" value="GAMEPAD_FACE_BOTTOM" type="global"/>
 								</KeyValues>
@@ -707,7 +707,7 @@
 				</Frames>
 			</Frame>
 
-			<Frame parentKey="LeftIcon" parentArray="ModifierIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="LeftIcon" parentArray="ModifierIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<KeyValues>
 					<KeyValue key="mappedButtonKey" value="GAMEPAD_TRIGGER_LEFT" type="global"/>
 					<KeyValue key="useDropShadow" value="true" type="boolean"/>
@@ -717,7 +717,7 @@
 				</Anchors>
 			</Frame>
 
-			<Frame parentKey="RightIcon" parentArray="ModifierIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="RightIcon" parentArray="ModifierIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<KeyValues>
 					<KeyValue key="mappedButtonKey" value="GAMEPAD_TRIGGER_RIGHT" type="global"/>
 					<KeyValue key="useDropShadow" value="true" type="boolean"/>

@@ -213,7 +213,7 @@ function VUIGP_GamepadHostileTargetingActionBarMixin:SetUpFaceLeft()
 	end
 
 	self.faceLeftButton:SetScript("OnClick", function(_, button, down)
-		GamepadTargetLogic:ConsumeModifier();
+		VUIGP_GamepadTargetLogic:ConsumeModifier();
 
 		if self.rangedSpellID and C_Spell.IsAutoRepeatSpell(self.rangedSpellID) then
 			if down then

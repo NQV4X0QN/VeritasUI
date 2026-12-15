@@ -73,7 +73,7 @@ function VUIGP_GamepadClassActionButtonMixin:OnUpdate(_)
 			self:TriggerSecureClick("LeftButton", true);
 			-- Consume and reset targeting modifiers to ensure tab targeting doesn't kick in, and
 			-- that analog targeting gets disabled.
-			GamepadTargetLogic:ConsumeModifier();
+			VUIGP_GamepadTargetLogic:ConsumeModifier();
 			VUIGP_GamepadMode.ResetModifiers();
 		end
 	end

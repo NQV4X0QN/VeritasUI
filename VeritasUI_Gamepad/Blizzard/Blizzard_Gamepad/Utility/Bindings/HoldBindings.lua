@@ -221,7 +221,7 @@ function VUIGP_GamepadMode.OpenRadial()
 		return;
 	end
 
-	GamepadRadial:SetShown(not GamepadRadial:IsShown());
+	VUIGP_GamepadRadial:SetShown(not VUIGP_GamepadRadial:IsShown());
 end
 
 function VUIGP_GamepadMode.ToggleUIFocus()

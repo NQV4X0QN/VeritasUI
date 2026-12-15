@@ -484,7 +484,7 @@ function VUIGP_GamepadActionBarButtonMixin:OnLoad()
 end
 
 function VUIGP_GamepadActionBarButtonMixin:UpdateEmptySlotBackgroundTexture()
-	local activeInputDeviceIconSet = InputDeviceIconSetManager:GetActiveInputDeviceIconSet();
+	local activeInputDeviceIconSet = VUIGP_InputDeviceIconSetManager:GetActiveInputDeviceIconSet();
 	local emptySlotTexture = nil;
 	if (self.activeButtonShape == BUTTON_SHAPES.SQUARE) then
 		emptySlotTexture = INPUT_DEVICE_ACTION_BUTTON_TEXTURE_SETS[activeInputDeviceIconSet]:GetEmptySlotSquareBackgroundTextureByIndex(self.buttonIndexOnActionBar);

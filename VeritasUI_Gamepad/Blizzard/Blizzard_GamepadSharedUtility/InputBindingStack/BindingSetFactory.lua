@@ -194,7 +194,7 @@ function VUIGP_GamepadMode.GetBindingKeyIconsFromNames(keyNames)
 	if (keyNames) then
 		keyIcons = {};
 		for i=1, #keyNames, 1 do
-			keyIcons[i] = InputIconTextureSetUtility.GetNormalActiveInputIconButtonTexture(keyNames[i]);
+			keyIcons[i] = VUIGP_InputIconTextureSetUtility.GetNormalActiveInputIconButtonTexture(keyNames[i]);
 		end
 	end
 

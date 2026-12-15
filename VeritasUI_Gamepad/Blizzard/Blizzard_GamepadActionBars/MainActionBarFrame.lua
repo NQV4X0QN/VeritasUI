@@ -158,7 +158,7 @@ function VUIGP_GamepadMainActionBarFrameMixin:OnLoad()
 	self.shouldExpand = true;
 	self.buttonOwners = {};
 
-	EditModeSystemMixin.OnSystemLoad(self);
+	-- VeritasUI: no Edit Mode registration (see PATCHES).
 
 	self:AssignActionBarUsableConditionalFunc();
 	self.PageUnit:ActionBarModKeyDownStateCheck();
@@ -192,7 +192,7 @@ function VUIGP_GamepadMainActionBarFrameMixin:OnShow()
 end
 
 function VUIGP_GamepadMainActionBarFrameMixin:OnHide()
-	EditModeSystemMixin.OnSystemHide(self);
+	-- VeritasUI: no Edit Mode registration (see PATCHES).
 end
 
 local function MakeInteractAction(unit)
@@ -592,9 +592,9 @@ local function SetupNonBindableInspect(gamepadActionBarFrame)
 			local nextMarker;
 
 			if VUIGP_GamepadMode.IsTargetingModifierDown(VUIGP_GamepadTargetingState.FRIENDLY) then
-				nextMarker = GetNextFriendlyRaidTargetMarkerIndex();
+				nextMarker = VUIGP_GetNextFriendlyRaidTargetMarkerIndex();
 			else
-				nextMarker = GetNextHostileRaidTargetMarkerIndex();
+				nextMarker = VUIGP_GetNextHostileRaidTargetMarkerIndex();
 			end
 
 			local marker = nextMarker or GetRaidTargetIndex("target");

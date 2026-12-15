@@ -59,14 +59,14 @@ local AnimStyleFactory = {
 
 local function RefreshGlowTopTexture(glowTop)
 	local inputIconParent = glowTop:GetParent();
-	local activeInputDeviceIconSet = InputDeviceIconSetManager:GetActiveInputDeviceIconSet();
+	local activeInputDeviceIconSet = VUIGP_InputDeviceIconSetManager:GetActiveInputDeviceIconSet();
 	local atlas = AnimStyleFactory.StyleData.GlowTop.Atlas[activeInputDeviceIconSet][inputIconParent.mappedButtonKey];
 	VUIGP_SetAtlas(glowTop.GlowTopTexture, atlas);
 end
 
 -- Creates a frame of animated components that sit above core InputIconTexture components.
 function AnimStyleFactory:CreateModifierGlowTop(inputIconParent)
-	local activeInputDeviceIconSet = InputDeviceIconSetManager:GetActiveInputDeviceIconSet();
+	local activeInputDeviceIconSet = VUIGP_InputDeviceIconSetManager:GetActiveInputDeviceIconSet();
 	local atlas = self.StyleData.GlowTop.Atlas[activeInputDeviceIconSet][inputIconParent.mappedButtonKey];
 	if not atlas then
 		return nil;
@@ -79,7 +79,7 @@ function AnimStyleFactory:CreateModifierGlowTop(inputIconParent)
 	glowTop:SetFrameLevel(self.StyleData.GlowTop.FrameLevel);
 	glowTop:Hide();
 
-	InputDeviceIconSetManager:RegisterActiveInputDeviceIconSetUpdatedCallback(RefreshGlowTopTexture, glowTop);
+	VUIGP_InputDeviceIconSetManager:RegisterActiveInputDeviceIconSetUpdatedCallback(RefreshGlowTopTexture, glowTop);
 
 	return glowTop;
 end

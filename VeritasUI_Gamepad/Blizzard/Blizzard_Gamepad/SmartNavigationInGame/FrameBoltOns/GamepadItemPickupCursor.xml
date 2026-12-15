@@ -1,0 +1,23 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\..\..\..\..\Interface\AddOns\Blizzard_SharedXML\UI.xsd">
+
+	<Frame name="VUIGP_GamepadItemPickupCursor" mixin="VUIGP_GamepadItemPickupCursorMixin" frameStrata="TOOLTIP" hidden="true">
+		<Size x="32" y="32" />
+		<Anchors>
+			<Anchor point="BOTTOMLEFT" relativeTo="SmartNavigation" relativePoint="BOTTOMRIGHT" x="5"/>
+		</Anchors>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="ItemIcon" setAllPoints="true" />
+			</Layer>
+			<Layer level="OVERLAY">
+				<Texture parentKey="CursorIcon" file="Interface\AddOns\VeritasUI_Gamepad\Art\4627473" setAllPoints="true" ><TexCoords left="0.26171875" right="0.38671875" top="0.51171875" bottom="0.63671875"/></Texture>
+			</Layer>
+		</Layers>
+
+		<Scripts>
+			<OnLoad method="OnLoad" />
+			<OnEvent method="OnEvent"/>
+		</Scripts>
+	</Frame>
+</Ui>

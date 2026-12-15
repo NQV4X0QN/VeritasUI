@@ -1,0 +1,70 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\..\UI.xsd">
+	<Frame name="VUIGP_InputIconTextureFrameTemplate" virtual="true" mixin="VUIGP_InputIconTextureMixin">
+		<Size x="24" y="24"/>
+		<KeyValues>
+			<KeyValue key="useDropShadow" value="true" type="boolean"/>
+		</KeyValues>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="NormalTexture" hidden="true" />
+				<Texture parentKey="HoverTexture" hidden="true "/>
+				<Texture parentKey="PressedTexture" hidden="true "/>
+				<Texture parentKey="ActiveTexture" hidden="true "/>
+				<Texture parentKey="DisabledTexture" hidden="true "/>
+				<Texture parentKey="LoadBar" file="Interface\AddOns\VeritasUI_Gamepad\Art\8508140" hidden="true" rotation="180"><TexCoords left="0.00390625" right="0.30859375" top="0.31640625" bottom="0.62109375"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.NormalTexture"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.NormalTexture"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="BACKGROUND">
+				<Texture parentKey="HoldIndicatorBG" file="Interface\AddOns\VeritasUI_Gamepad\Art\8508140" hidden="true"><TexCoords left="0.00390625" right="0.30859375" top="0.00390625" bottom="0.30859375"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.NormalTexture"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.NormalTexture"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="LoadBarBG" file="Interface\AddOns\VeritasUI_Gamepad\Art\8508140" hidden="true"><TexCoords left="0.62890625" right="0.93359375" top="0.00390625" bottom="0.30859375"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.NormalTexture"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.NormalTexture"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="LoadBarGlow" file="Interface\AddOns\VeritasUI_Gamepad\Art\8508140" hidden="true"><TexCoords left="0.00390625" right="0.30859375" top="0.62890625" bottom="0.93359375"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.NormalTexture"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.NormalTexture"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="ARTWORK" textureSubLevel="1">
+				<Texture parentKey="HoldIndicator" file="Interface\AddOns\VeritasUI_Gamepad\Art\8508140" hidden="true"><TexCoords left="0.31640625" right="0.62109375" top="0.00390625" bottom="0.30859375"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.NormalTexture"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.NormalTexture"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="SpinnerTip" file="Interface\AddOns\VeritasUI_Gamepad\Art\8508140" hidden="true"><TexCoords left="0.31640625" right="0.62109375" top="0.31640625" bottom="0.62109375"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.NormalTexture"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.NormalTexture"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+		<Animations>
+			<AnimationGroup parentKey="HoldAnim" setToFinalAlpha="true">
+				<Rotation parentKey="SpinnerTipAnim" childKey="SpinnerTip" order="1" degrees="-360">
+					<Origin point="CENTER"/>
+				</Rotation>
+				<RadialProgress parentKey="LoadBarAnim" childKey="LoadBar" order="1" fromPercent="0" toPercent="1"/>
+				<Alpha parentKey="LoadBarGlowAnim" childKey="LoadBarGlow" order="1" fromAlpha="0" toAlpha="1"/>
+			</AnimationGroup>
+		</Animations>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Frame>
+</Ui>

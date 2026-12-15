@@ -1,0 +1,47 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\..\..\Blizzard_SharedXML\UI.xsd">
+
+	<Frame name="VUIGP_GamepadPersistentInputLegendBackgroundTemplate" frameStrata="BACKGROUND" hidden="true" virtual="true">
+		<Size x="200" y="100"/>
+		<Anchors>
+			<Anchor point="TOPLEFT" />
+		</Anchors>
+		<Frames>
+			<Frame parentKey="Background" setAllPoints="true" frameStrata="BACKGROUND" inherits="DialogBorderTemplate" />
+		</Frames>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="HeaderTrim" file="Interface\AddOns\VeritasUI_Gamepad\Art\5370167" hidden="true"><TexCoords left="0.1591796875" right="0.8427734375" top="0.1171875" bottom="0.1953125"/>
+					<Size x="175" y="5"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="30" y="-40" />
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+	</Frame>
+
+	<Frame name="VUIGP_GamepadPersistentInputLegendEntryTemplate" mixin="VUIGP_GamepadPersistentInputLegendEntryMixin" inherits="VUIGP_InputPromptOneIconWithTextTemplate" virtual="true">
+		<Scripts>
+			<OnShow method="OnShow" />
+			<OnEvent method="OnEvent" />
+		</Scripts>
+	</Frame>
+
+	<Frame name="VUIGP_GamepadPersistentInputLegendEntryWithTwoIconsTemplate" mixin="VUIGP_GamepadPersistentInputLegendEntryMixin" inherits="VUIGP_InputPromptTwoIconWithTextTemplate" virtual="true">
+		<Scripts>
+			<OnShow method="OnShow" />
+			<OnEvent method="OnEvent" />
+		</Scripts>
+	</Frame>
+
+	<Frame name="VUIGP_GamepadPersistentInputLegend" parentKey="VUIGP_GamepadPersistentInputLegend" parent="UIParent" mixin="VUIGP_GamepadPersistentInputLegendMixin" frameStrata="LOW">
+		<Size x="10" y="10" />
+		<Anchors>
+			<Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT" x="5" y="-5"/>
+		</Anchors>
+		<Scripts>
+			<OnLoad method="OnLoad" />
+		</Scripts>
+	</Frame>
+</Ui>

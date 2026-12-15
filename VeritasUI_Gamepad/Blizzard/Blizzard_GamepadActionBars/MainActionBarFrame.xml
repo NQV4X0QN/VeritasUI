@@ -1,7 +1,10 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
 ..\..\..\Interface\AddOns\Blizzard_SharedXML\UI.xsd">
-	<Frame name="VUIGP_GamepadMainActionBarFrame" inherits="EditModeGamepadMainActionBarSystemTemplate" parentKey="VUIGP_GamepadMainActionBarFrame" parent="UIParent" mixin="VUIGP_GamepadMainActionBarFrameMixin" hidden="true">
+	<Frame name="VUIGP_GamepadMainActionBarFrame" parentKey="VUIGP_GamepadMainActionBarFrame" parent="UIParent" mixin="VUIGP_GamepadMainActionBarFrameMixin" hidden="true">
 		<Size x="656" y="202"/>
+		<Anchors>
+			<Anchor point="BOTTOM" relativeTo="UIParent" y="110"/>
+		</Anchors>
 		<Scripts>
 			<OnShow method="OnShow"/>
 			<OnLoad method="OnLoad"/>

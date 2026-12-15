@@ -12,11 +12,11 @@
 	</Frame>
 
 	<!-- One Icon, No Text -->
-	<!-- If you need this template, consider instead using InputIconTextureFrameTemplate -->
+	<!-- If you need this template, consider instead using VUIGP_InputIconTextureFrameTemplate -->
 	<Frame name="VUIGP_InputPromptOneIconTemplate" virtual="true" mixin="VUIGP_InputPromptMixin">
 		<Size x="24" y="24"/>
 		<Frames>
-			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<Anchors>
 					<Anchor point="TOPLEFT"/>
 				</Anchors>
@@ -31,7 +31,7 @@
 		<Frame name="VUIGP_InputPromptOneIconWithTextTemplate" virtual="true" mixin="VUIGP_InputPromptMixin">
 		<Size x="24" y="24"/>
 		<Frames>
-			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<Anchors>
 					<Anchor point="TOPLEFT"/>
 				</Anchors>
@@ -51,12 +51,12 @@
 		<Frame name="VUIGP_InputPromptOneIconWithDividerTemplate" virtual="true" mixin="VUIGP_InputPromptMixin">
 		<Size x="24" y="24"/>
 		<Frames>
-			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<Anchors>
 					<Anchor point="TOPLEFT"/>
 				</Anchors>
 			</Frame>
-			<Frame parentKey="IconDivider1" parentArray="IconDividers" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="IconDivider1" parentArray="IconDividers" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<KeyValues>
 					<KeyValue key="mappedButtonKey" value="GAMEPAD_PROMPT_DIVIDER_PLUS" type="global" />
 				</KeyValues>
@@ -75,12 +75,12 @@
 		<Frame name="VUIGP_InputPromptTwoIconTemplate" virtual="true" mixin="VUIGP_InputPromptMixin">
 		<Size x="24" y="24"/>
 		<Frames>
-			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<Anchors>
 					<Anchor point="TOPLEFT"/>
 				</Anchors>
 			</Frame>
-			<Frame parentKey="IconDivider1" parentArray="IconDividers" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="IconDivider1" parentArray="IconDividers" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<KeyValues>
 					<KeyValue key="mappedButtonKey" value="GAMEPAD_PROMPT_DIVIDER_PLUS" type="global" />
 				</KeyValues>
@@ -89,7 +89,7 @@
 					<Anchor point="LEFT" relativeKey="$parent.InputIcon1" relativePoint="RIGHT" x="4" y="0"/>
 				</Anchors>
 			</Frame>
-			<Frame parentKey="InputIcon2" parentArray="InputIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="InputIcon2" parentArray="InputIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<Anchors>
 					<Anchor point="LEFT" relativePoint="RIGHT" relativeKey="$parent.IconDivider1" x="4" y="0"/>
 				</Anchors>
@@ -104,12 +104,12 @@
 		<Frame name="VUIGP_InputPromptTwoIconWithTextTemplate" virtual="true" mixin="VUIGP_InputPromptMixin">
 		<Size x="24" y="24"/>
 		<Frames>
-			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<Anchors>
 					<Anchor point="TOPLEFT"/>
 				</Anchors>
 			</Frame>
-			<Frame parentKey="IconDivider1" parentArray="IconDividers" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="IconDivider1" parentArray="IconDividers" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<KeyValues>
 					<KeyValue key="mappedButtonKey" value="GAMEPAD_PROMPT_DIVIDER_PLUS" type="global" />
 				</KeyValues>
@@ -118,7 +118,7 @@
 					<Anchor point="LEFT" relativeKey="$parent.InputIcon1" relativePoint="RIGHT" x="4" y="0"/>
 				</Anchors>
 			</Frame>
-			<Frame parentKey="InputIcon2" parentArray="InputIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="InputIcon2" parentArray="InputIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<Anchors>
 					<Anchor point="LEFT" relativePoint="RIGHT" relativeKey="$parent.IconDivider1" x="4" y="0"/>
 				</Anchors>
@@ -138,12 +138,12 @@
 	<Frame name="VUIGP_InputPromptThreeIconTemplate" virtual="true" mixin="VUIGP_InputPromptMixin">
 		<Size x="24" y="24"/>
 		<Frames>
-			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="InputIcon1" parentArray="InputIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<Anchors>
 					<Anchor point="TOPLEFT"/>
 				</Anchors>
 			</Frame>
-			<Frame parentKey="IconDivider1" parentArray="IconDividers" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="IconDivider1" parentArray="IconDividers" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<KeyValues>
 					<KeyValue key="mappedButtonKey" value="GAMEPAD_PROMPT_DIVIDER_PLUS" type="global" />
 				</KeyValues>
@@ -152,12 +152,12 @@
 					<Anchor point="LEFT" relativeKey="$parent.InputIcon1" relativePoint="RIGHT" x="4" y="0"/>
 				</Anchors>
 			</Frame>
-			<Frame parentKey="InputIcon2" parentArray="InputIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="InputIcon2" parentArray="InputIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<Anchors>
 					<Anchor point="LEFT" relativePoint="RIGHT" relativeKey="$parent.IconDivider1" x="4" y="0"/>
 				</Anchors>
 			</Frame>
-			<Frame parentKey="IconDivider2" parentArray="IconDividers" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="IconDivider2" parentArray="IconDividers" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<KeyValues>
 					<KeyValue key="mappedButtonKey" value="GAMEPAD_PROMPT_DIVIDER_PLUS" type="global" />
 				</KeyValues>
@@ -166,7 +166,7 @@
 					<Anchor point="LEFT" relativeKey="$parent.InputIcon2" relativePoint="RIGHT" x="4" y="0"/>
 				</Anchors>
 			</Frame>
-			<Frame parentKey="InputIcon3" parentArray="InputIcons" inherits="InputIconTextureFrameTemplate">
+			<Frame parentKey="InputIcon3" parentArray="InputIcons" inherits="VUIGP_InputIconTextureFrameTemplate">
 				<Anchors>
 					<Anchor point="LEFT" relativePoint="RIGHT" relativeKey="$parent.IconDivider2" x="4" y="0"/>
 				</Anchors>

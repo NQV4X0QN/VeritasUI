@@ -299,7 +299,7 @@ function VUIGP_GamepadActionBarEditFrameMixin:OnShow()
 	self.PageUnit:ActionBarModKeyDownStateCheck();
 	self.PageUnit:StartListeningForModifierUpdates();
 
-	GamepadPersistentInputLegend:RefreshVisibility();
+	VUIGP_GamepadPersistentInputLegend:RefreshVisibility();
 end
 
 function VUIGP_GamepadActionBarEditFrameMixin:OnHide()
@@ -312,7 +312,7 @@ function VUIGP_GamepadActionBarEditFrameMixin:OnHide()
 	VUIGP_GamepadMainActionBarFrame.PageUnit:ActionBarModKeyDownStateCheck();
 
 	self:ClearBindings();
-	GamepadPersistentInputLegend:RefreshVisibility();
+	VUIGP_GamepadPersistentInputLegend:RefreshVisibility();
 end
 
 --[[
@@ -390,7 +390,7 @@ function VUIGP_GamepadActionBarEditFrameMixin:AttemptBindDown(gamepadKey)
 		If the main menu radial is open, then we want its bindings on the binding stack to
 		be used instead of the edit frame capturing the input
 	]]
-	if (GamepadRadial:IsShown()) then
+	if (VUIGP_GamepadRadial:IsShown()) then
 		return propagateInput;
 	end
 

@@ -238,7 +238,7 @@ function VUIGP_GamepadActionBarPageUnitMixin:OnLoad()
 	self:InitializeTargetingBars();
 	SetupPageTracker(self);
 
-	InputDeviceIconSetManager:RegisterActiveInputDeviceIconSetUpdatedCallback(self.OnInputDeviceIconSetUpdated, self);
+	VUIGP_InputDeviceIconSetManager:RegisterActiveInputDeviceIconSetUpdatedCallback(self.OnInputDeviceIconSetUpdated, self);
 
 	VUIGP_InputUtil.RegisterForInterfaceTransitions(self);
 	VUIGP_InputUtil.RegisterGamepadInit(self, GenerateClosure(self.InitializeGamepad, self));

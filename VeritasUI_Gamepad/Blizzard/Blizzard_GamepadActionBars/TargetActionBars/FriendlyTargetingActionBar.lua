@@ -46,8 +46,8 @@ function VUIGP_GamepadFriendlyTargetingActionBarMixin:OnHide()
 	self:UnregisterEvent("UNIT_PORTRAIT_UPDATE");
 	self:UnregisterEvent("UNIT_TARGET");
 
-	if GroupTargeting:IsActive() then
-		RaidTargetingFreeSelection:SetActive(false);
+	if VUIGP_GroupTargeting:IsActive() then
+		VUIGP_RaidTargetingFreeSelection:SetActive(false);
 	end
 
 	VUIGP_GamepadMainActionBarFrame:ResetShoulderIcons();
@@ -141,7 +141,7 @@ function VUIGP_GamepadFriendlyTargetingActionBarMixin:RefreshGroupTargeting()
 			actionButton.SpecialActionIcon:Show();
 		end
 
-		RaidTargetingFreeSelection:SetActive(true);
+		VUIGP_RaidTargetingFreeSelection:SetActive(true);
 	elseif usePartyTargeting then
 		local mapping = {
 			party1 = self.dpadTopButton,
@@ -174,8 +174,8 @@ function VUIGP_GamepadFriendlyTargetingActionBarMixin:RefreshGroupTargeting()
 		end
 	end
 
-	if not useRaidTargeting and GroupTargeting:IsActive() then
-		RaidTargetingFreeSelection:SetActive(false);
+	if not useRaidTargeting and VUIGP_GroupTargeting:IsActive() then
+		VUIGP_RaidTargetingFreeSelection:SetActive(false);
 	end
 end
 

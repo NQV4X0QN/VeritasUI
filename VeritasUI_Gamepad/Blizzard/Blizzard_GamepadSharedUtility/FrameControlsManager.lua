@@ -394,8 +394,8 @@ function VUIGP_GamepadFrameControlsManagerMixin:FrameShown(frame, isPopup, shoul
 	end
 
 	if (not InGlue()) then
-		if RaidTargetingFreeSelection then
-			RaidTargetingFreeSelection:SetActive(false); -- Remove Raid targeting state.
+		if VUIGP_RaidTargetingFreeSelection then
+			VUIGP_RaidTargetingFreeSelection:SetActive(false); -- Remove Raid targeting state.
 		end
 	end
 
@@ -637,7 +637,7 @@ function VUIGP_GamepadFrameControlsManagerMixin:SetUIFocusState(shouldFocusUI)
 				return;
 			end
 
-			GamepadRadial:Hide(); -- Hide the menu radial when toggling the UI and focusing a frame.
+			VUIGP_GamepadRadial:Hide(); -- Hide the menu radial when toggling the UI and focusing a frame.
 
 			self:SetFallThroughCatcherActive(true);
 
@@ -962,7 +962,7 @@ function VUIGP_GamepadFrameControlsManagerMixin:RefreshJumpHints()
 	self:ClearAllJumpHints();
 
 	-- If the Radial is up, no jump hints.
-	local isMainMenuShown = not InGlue() and GamepadRadial and GamepadRadial:IsShown();
+	local isMainMenuShown = not InGlue() and VUIGP_GamepadRadial and VUIGP_GamepadRadial:IsShown();
 	if isMainMenuShown then
 		return;
 	end

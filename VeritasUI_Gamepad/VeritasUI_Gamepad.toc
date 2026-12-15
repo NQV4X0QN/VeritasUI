@@ -1,13 +1,101 @@
 ## Interface: 120107, 16001
 ## Title: VeritasUI — Gamepad
-## Notes: WoW Forever's controller action bar, in Retail. |cFF808080by NQV4X0QN|r
+## Notes: WoW Forever's controller UI, in Retail. |cFF808080by NQV4X0QN|r
 ## Version: 1.94.0
 ## Author: NQV4X0QN
 ## RequiredDeps: VeritasUI_Lib
 ## Group: VeritasUI_Lib
 ## IconTexture: Interface\AddOns\VeritasUI_Lib\Media\VeritasUI
 ## SavedVariables: VeritasUI_GamepadDB
+## AllowLoadGameType: standard
+## AddonCompartmentFunc: VeritasUI_Gamepad_OnAddonCompartmentClick
 
 AtlasData.lua
 Atlas.lua
-Gamepad.lua
+Glue\InputUtil.lua
+
+# Blizzard's Forever controller UI, generated (PORT.md), in Forever's own load order.
+Blizzard\Blizzard_InputIcons\InputDeviceIconSetManager.lua
+Blizzard\Blizzard_InputIcons\InputIconTexture.lua
+Blizzard\Blizzard_InputIcons\InputIconTexture.xml
+Blizzard\Blizzard_GamepadSharedUtility\GamepadSharedUtility.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputPrompts\InputPrompts.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputPrompts\InputPrompts.xml
+Blizzard\Blizzard_GamepadSharedUtility\InputPrompts\InputLegendPromptGroup.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputPrompts\ScrollBarHint.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputPrompts\ScrollBarHint.xml
+Blizzard\Blizzard_GamepadSharedUtility\PromptedBindings\PromptedBinding.lua
+Blizzard\Blizzard_GamepadSharedUtility\PromptedBindings\PromptedBindingFooter.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputBindingStack\InputButtonBinding.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputBindingStack\InputActionBinding.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputBindingStack\InputFunctionBinding.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputBindingStack\InputAxisBinding.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputBindingStack\InputBindingSet.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputBindingStack\InputBindingManager.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputBindingStack\BindingSetFactory.lua
+Blizzard\Blizzard_GamepadSharedUtility\Tab\TabIndicators.lua
+Blizzard\Blizzard_GamepadSharedUtility\Tab\TabIndicators.xml
+Blizzard\Blizzard_GamepadSharedUtility\Page\PageIndicators.lua
+Blizzard\Blizzard_GamepadSharedUtility\Page\PageIndicators.xml
+Blizzard\Blizzard_GamepadSharedUtility\InputHandlers\InputButtonUtility.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputSequence\InputSequence.lua
+Blizzard\Blizzard_GamepadSharedUtility\InputSequence\InputSequence.xml
+Blizzard\Blizzard_GamepadSharedUtility\Templates\BaseDialog.lua
+Blizzard\Blizzard_GamepadSharedUtility\Templates\BaseDialog.xml
+Blizzard\Blizzard_GamepadSharedUtility\FrameReformUtility.lua
+Blizzard\Blizzard_GamepadSharedUtility\FrameControlsManager.lua
+Blizzard\Blizzard_Gamepad\Core.lua
+Blizzard\Blizzard_Gamepad\Utility\Bindings\HoldBindings.lua
+Blizzard\Blizzard_Gamepad\UI\ConsoleHUD\ConsoleTemplates.lua
+Blizzard\Blizzard_Gamepad\UI\ConsoleHUD\ConsoleTemplates.xml
+Blizzard\Blizzard_Gamepad\UI\CinematicMovie.lua
+Blizzard\Blizzard_Gamepad\UI\Reticle\GamepadReticle.lua
+Blizzard\Blizzard_Gamepad\UI\Reticle\GamepadReticle.xml
+Blizzard\Blizzard_Gamepad\UI\HUDMode\GamepadHudMode.lua
+Blizzard\Blizzard_Gamepad\UI\HUDMode\GamepadHudMode.xml
+Blizzard\Blizzard_Gamepad\UI\Radials\GamepadRadial.lua
+Blizzard\Blizzard_Gamepad\UI\Radials\GamepadRadial.xml
+Blizzard\Blizzard_Gamepad\UI\PersistentInputLegend\GamepadPersistentInputLegend.lua
+Blizzard\Blizzard_Gamepad\UI\PersistentInputLegend\GamepadPersistentInputLegend.xml
+Blizzard\Blizzard_Gamepad\SmartNavigationInGame\FrameBoltOns\GamepadItemPickupCursor.lua
+Blizzard\Blizzard_Gamepad\SmartNavigationInGame\FrameBoltOns\GamepadItemPickupCursor.xml
+Blizzard\Blizzard_GamepadTargeting\TargetLogic.lua
+Blizzard\Blizzard_GamepadTargeting\GroupTargeting.lua
+Blizzard\Blizzard_GamepadTargeting\RaidPartyTargeting\RaidTargeting.lua
+Blizzard\Blizzard_GamepadTargeting\RaidPartyTargeting\RaidTargetDPAD.lua
+Blizzard\Blizzard_GamepadTargeting\RaidPartyTargeting\RaidTargeting.xml
+Blizzard\Blizzard_GamepadActionBars\ActionBarButton.lua
+Blizzard\Blizzard_GamepadActionBars\ActionBarButton.xml
+Blizzard\Blizzard_GamepadActionBars\ActionBarFocusFX.lua
+Blizzard\Blizzard_GamepadActionBars\ActionBarStyles.lua
+Blizzard\Blizzard_GamepadActionBars\ActionBindingUtil.lua
+Blizzard\Blizzard_GamepadActionBars\ActionBar.lua
+Blizzard\Blizzard_GamepadActionBars\GamepadOverrideBarMixin.lua
+Blizzard\Blizzard_GamepadActionBars\IconIntro.lua
+Blizzard\Blizzard_GamepadActionBars\IconIntro.xml
+Blizzard\Blizzard_GamepadActionBars\TargetActionBars\Shared.lua
+Blizzard\Blizzard_GamepadActionBars\TargetActionBars\StaticOverrideActionBar.lua
+Blizzard\Blizzard_GamepadActionBars\TargetActionBars\FriendlyTargetingActionBar.lua
+Blizzard\Blizzard_GamepadActionBars\TargetActionBars\HostileTargetingActionBar.lua
+Blizzard\Blizzard_GamepadActionBars\TargetActionBars\ShortcutsActionBar.lua
+Blizzard\Blizzard_GamepadActionBars\PageUnit.lua
+Blizzard\Blizzard_GamepadActionBars\PossessBar.lua
+Blizzard\Blizzard_GamepadActionBars\StanceBar.lua
+Blizzard\Blizzard_GamepadActionBars\ActionBarTemplates.xml
+Blizzard\Blizzard_GamepadActionBars\FlyoutRadial.lua
+Blizzard\Blizzard_GamepadActionBars\FlyoutRadial.xml
+Blizzard\Blizzard_GamepadActionBars\SpellFlyoutRadial.lua
+Blizzard\Blizzard_GamepadActionBars\SpellFlyoutRadial.xml
+Blizzard\Blizzard_GamepadActionBars\ClassActionFlyout.lua
+Blizzard\Blizzard_GamepadActionBars\ClassActionFlyout.xml
+Blizzard\Blizzard_GamepadActionBars\MainActionBarFrame.lua
+Blizzard\Blizzard_GamepadActionBars\MainActionBarFrame.xml
+Blizzard\Blizzard_GamepadActionBars\ActionBarEditFrame.lua
+Blizzard\Blizzard_GamepadActionBars\ActionBarEditFrame.xml
+Blizzard\Blizzard_GamepadActionBars\Camelot\ClassSpellFlyout.lua
+Blizzard\Blizzard_GamepadActionBars\Camelot\PetActionFlyoutButton.lua
+Blizzard\Blizzard_GamepadActionBars\Camelot\PetActionFlyout.lua
+Blizzard\Blizzard_GamepadActionBars\Camelot\PetSpellFlyout.lua
+Blizzard\Blizzard_GamepadActionBars\Camelot\PetClassFlyouts.xml
+
+Main.lua

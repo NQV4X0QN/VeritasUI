@@ -8,7 +8,7 @@ Shared.INACTIVE_BAR_FADE_OPACITY = 0.3;
 
 function Shared.SetButtonHandler(actionButton, fn, upAndDown)
 	actionButton:SetScript("OnClick", function(_, _, down)
-		GamepadTargetLogic:ConsumeModifier();
+		VUIGP_GamepadTargetLogic:ConsumeModifier();
 		if down or upAndDown then
 			fn(down);
 		end
@@ -116,7 +116,7 @@ function Shared.SetUpTargetingButton(actionButton, unitToken)
 	actionButton:SetAttribute("type", "target");
 	actionButton:SetAttribute("unit", unitToken);
 	actionButton:SetScript("OnClick", function(_, button, down)
-		GamepadTargetLogic:ConsumeModifier();
+		VUIGP_GamepadTargetLogic:ConsumeModifier();
 		SecureActionButton_OnClick(actionButton, button, down);
 	end);
 end
