@@ -970,8 +970,26 @@ VUI.GamepadUIOn = GamepadUIOn
 -- call (:826-842). The stick then moves a native ScrollFrame with SetVerticalScroll (:486-499) and the arrow moves to
 -- the nearest row in view (UpdateScrollSelection :61-71), as the D-pad's scroll already does. With the Gamepad UI on,
 -- out of combat; call again when the window shows another list (a tab), nil to drop it.
-function VUI.PadScrollFrame(window, scroll)
+-- bar (optional): the list's MinimalScrollBar. Its thumb gets the right stick's prompt, as chat's does
+-- (GamepadScrollBarHint:SetOwner(ScrollBar.Track.Thumb, "CENTER"), FloatingChatFrame.lua:183-184). Not Blizzard's
+-- frame -- it is one shared frame (landmine 218's kind) -- but the same art drawn the same way: a 32 x 32 frame whose
+-- texture is atlas gamepad-xbox1-stick-updown-flat-normal, 8 px past each edge (Blizzard_GamepadSharedUtility/
+-- InputPrompts/ScrollBarHint.xml, forever). Parented to the thumb, so it shows and moves with it.
+local function PadScrollHint(bar)
+    local thumb = bar and bar.Track and bar.Track.Thumb
+    if not thumb or bar._vuiPadHint then return end
+    local hint = CreateFrame("Frame", nil, thumb)
+    hint:SetSize(32, 32)
+    hint:SetPoint("CENTER", thumb, "CENTER", 0, 0)
+    local tex = hint:CreateTexture(nil, "ARTWORK", nil, 1)
+    tex:SetAtlas("gamepad-xbox1-stick-updown-flat-normal")
+    tex:SetPoint("TOPLEFT", -8, 8)
+    tex:SetPoint("BOTTOMRIGHT", 8, -8)
+    bar._vuiPadHint = hint
+end
+function VUI.PadScrollFrame(window, scroll, bar)
     if not (window and GamepadUIOn()) or InCombatLockdown() then return end
+    PadScrollHint(bar)
     window._vuiPadScroll = scroll
     window.smartNavPanelInfoAddedCallback = function()
         local nav = _G.SmartNavigation

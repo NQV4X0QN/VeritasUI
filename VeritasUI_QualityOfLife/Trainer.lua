@@ -816,7 +816,7 @@ local function BuildWindow()
     local box = rowList.scroll
     box:SetSize(LIST_W, LIST_H)
     box:SetPoint("TOPLEFT", win.Inset or win, "TOPLEFT", 5, -5)
-    win.ScrollBox, win.rowList = box, rowList
+    win.ScrollBox, win.rowList, win.ScrollBar = box, rowList, bar
     -- The profession trainer's rank row and the second Inset under it (Blizzard_TrainerUI.xml:265-270, :283-288
     -- forever: skillStepButton 316 x 40 at the Inset's TOPLEFT 6,-5; bottomInset InsetFrameTemplate, BOTTOMRIGHT
     -- -6,26, TOPLEFT 3 under the Inset, at the window's own level). Shown by RefreshWindow on a profession tab.
@@ -851,7 +851,7 @@ local function BuildWindow()
     win:SetScript("OnShow", function()
         RefreshWindow()
         -- The right stick scrolls the list while the window has the controller (Lib VUI.PadScrollFrame).
-        if VUI.PadScrollFrame then VUI.PadScrollFrame(win, win.ScrollBox) end
+        if VUI.PadScrollFrame then VUI.PadScrollFrame(win, win.ScrollBox, win.ScrollBar) end
     end)
     -- The class trainer window's own sound (Blizzard_TrainerUI.lua:239/:273), after SetScript.
     if VUI.AddWindowSounds and SOUNDKIT then

@@ -772,7 +772,7 @@ function AO:BuildFeaturedContent(parent, buttonBar)
     parent:SetScript("OnShow", function()
         RefreshValues()
         -- The right stick scrolls this tab while the window has the controller (Lib VUI.PadScrollFrame).
-        if VUI.PadScrollFrame then VUI.PadScrollFrame(AO.MainWindow, scrollBox) end
+        if VUI.PadScrollFrame then VUI.PadScrollFrame(AO.MainWindow, scrollBox, scrollBar) end
     end)
 
     -- Initial populate

@@ -513,10 +513,33 @@ local function WatchForReset()
     resetGiveUp = C_Timer.NewTimer(120, function() resetGiveUp = nil; StopResetWatch() end)
 end
 
+-- With the Gamepad UI on the chat box is not opened (audit 2026-12-11 A5, owner-measured 2026-12-14: "Interface
+-- action failed because of an AddOn", the command left typed in, and no Enter key on a controller). Opening chat
+-- from our code under the controller runs its controller focus as ours (ChatFrameUtil OpenChat -> FloatingChatFrame
+-- FocusGamepad, Mainline/FloatingChatFrame.lua:137-196 forever; landmine 219 family). Instead every setting this list
+-- holds that differs from Blizzard's default, and that the game lets us change, is put back here and now -- what
+-- cvar_default does for the settings it lists.
+local function ResetEveryListedCVar()
+    EnumerateCVars()
+    local n = 0
+    for _, e in ipairs(cvarList or {}) do
+        RefreshEntry(e)
+        if not e.locked and e.default ~= nil and e.value ~= e.default then
+            if AO:ResetCVar(e.name) then n = n + 1 end
+        end
+    end
+    VUI.Print("Advanced Options", format("Reset %d setting%s to Blizzard's default.", n, n == 1 and "" or "s"))
+    AO:ReportAfterResetEverything()
+end
+
 function AO:ResetEverything()
     if InCombatLockdown() then
         VUI.Print("Advanced Options", VUI.COL.RED .. "Can't reset everything during combat.|r Try again afterwards.")
         return false
+    end
+    if VUI.GamepadUIOn and VUI.GamepadUIOn() then
+        ResetEveryListedCVar()
+        return true
     end
     local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or _G.ChatFrame_OpenChat
     if type(open) ~= "function" or not pcall(open, RESET_COMMAND) then
@@ -527,11 +550,15 @@ function AO:ResetEverything()
     return true
 end
 
+local RESET_TEXT = "Reset EVERY game setting to Blizzard's defaults?\n\nThis includes your graphics, sound, "
+    .. "interface and controls options, not just the ones listed here. Keybindings, Edit Mode "
+    .. "layouts and addon settings are not affected.\n\nThe chat box opens with "
+    .. RESET_COMMAND .. " typed in: press Enter to run it."
+local RESET_TEXT_PAD = "Reset every game setting listed here to Blizzard's defaults?\n\nThis includes your "
+    .. "graphics, sound, interface and controls options. Settings the game locks, keybindings, Edit Mode layouts "
+    .. "and addon settings are not affected."
 StaticPopupDialogs["VERITASUI_AO_RESET_EVERYTHING"] = {
-    text = "Reset EVERY game setting to Blizzard's defaults?\n\nThis includes your graphics, sound, "
-        .. "interface and controls options, not just the ones listed here. Keybindings, Edit Mode "
-        .. "layouts and addon settings are not affected.\n\nThe chat box opens with "
-        .. RESET_COMMAND .. " typed in: press Enter to run it.",
+    text = RESET_TEXT,
     button1 = "Reset Everything",
     button2 = CANCEL or "Cancel",
     timeout = 0, whileDead = 1, hideOnEscape = 1, showAlert = 1,
@@ -843,6 +870,9 @@ function AO:BuildBrowserContent(parent, buttonBar)
         resetEverythingBtn:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", barX, barY)
         resetEverythingBtn:SetText("Reset Everything")
         resetEverythingBtn:SetScript("OnClick", function()
+            -- With the controller the reset happens here, not through the chat box (A5, ResetEverything).
+            local d = StaticPopupDialogs["VERITASUI_AO_RESET_EVERYTHING"]
+            if d then d.text = (VUI.GamepadUIOn and VUI.GamepadUIOn()) and RESET_TEXT_PAD or RESET_TEXT end
             StaticPopup_Show("VERITASUI_AO_RESET_EVERYTHING")
         end)
         resetEverythingBtn:Hide()
@@ -1290,7 +1320,7 @@ function AO:BuildBrowserContent(parent, buttonBar)
     -- Initial populate deferred to first show
     parent:SetScript("OnShow", function()
         FullRefresh()
-        if VUI.PadScrollFrame then VUI.PadScrollFrame(AO.MainWindow, scrollBox) end
+        if VUI.PadScrollFrame then VUI.PadScrollFrame(AO.MainWindow, scrollBox, scrollBar) end
     end)
 
     return scrollBox
