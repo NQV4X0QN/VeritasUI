@@ -94,9 +94,19 @@ local function Sticks(sub)
         end
         VUI.Print(TAG, "Gamepad binding context " .. (ctxOff and "OFF" or "ON") .. " -- try the sticks now.")
         return
-    elseif sub == "axis" and listener then
-        listener:EnableGamePadStick(false)
-        VUI.Print(TAG, "Stick listener OFF -- try the sticks now.")
+    elseif sub == "axis" then
+        -- Scan 1 (owner, 2026-12-15) found TWO stick-enabled inputBindingAxisListener frames: ours and Retail's own
+        -- Blizzard_GamepadSharedUtility copy (same global name; _G holds only the last). Turn every one off.
+        local n, f = 0, EnumerateFrames()
+        while f do
+            local ok, name = pcall(f.GetDebugName, f)
+            if ok and name == "inputBindingAxisListener" then
+                f:EnableGamePadStick(false)
+                n = n + 1
+            end
+            f = EnumerateFrames(f)
+        end
+        VUI.Print(TAG, n .. " stick listener(s) OFF -- try the sticks now.")
         return
     end
     VUI.Print(TAG, ("GamePadEnable=%s  listener stick=%s  context=%s"):format(tostring(GetCVar("GamePadEnable")),
@@ -122,29 +132,39 @@ end
 -- /gamepad scan (temporary, test branch): the ctx and axis toggles did not bring the sticks back (owner,
 -- 2026-12-15), so snapshot everything that can take the sticks -- every frame taking gamepad stick or button input,
 -- and every CVar -- into VeritasUI_GamepadDB.scan[on|off], to be diffed after a /reload saves it.
+-- Some frames answer with secret booleans (12.x; scan 1 died on TargetFrame): an AddOn may not test those, so a
+-- secret reads as "unknown" (nil) instead of erroring.
+local function Truth(v)
+    local ok, r = pcall(function() return v and true or false end)
+    if ok then return r end
+end
+
 local function Scan()
     local label = db.enabled and "on" or "off"
-    local frames, cvars = {}, {}
+    local frames, cvars, unknown = {}, {}, 0
     local f = EnumerateFrames()
     while f do
-        local ok, stick = pcall(f.IsGamePadStickEnabled, f)
-        local ok2, button = pcall(f.IsGamePadButtonEnabled, f)
-        if (ok and stick) or (ok2 and button) then
+        local _, s = pcall(f.IsGamePadStickEnabled, f)
+        local _, b = pcall(f.IsGamePadButtonEnabled, f)
+        local stick, button = Truth(s), Truth(b)
+        if stick == nil or button == nil then unknown = unknown + 1 end
+        if stick or button then
             local okn, name = pcall(f.GetDebugName, f)
-            frames[#frames + 1] = (okn and name or "?") .. (stick and " STICK" or "") .. (button and " BUTTON" or "")
-                .. (f:IsVisible() and " visible" or "")
+            frames[#frames + 1] = (okn and Truth(name) ~= nil and name or "?") .. (stick and " STICK" or "")
+                .. (button and " BUTTON" or "") .. (Truth(f:IsVisible()) and " visible" or "")
         end
         f = EnumerateFrames(f)
     end
     for _, c in ipairs(C_Console.GetAllCommands()) do
         if c.commandType == Enum.ConsoleCommandType.Cvar then
-            cvars[c.command] = C_CVar.GetCVar(c.command)
+            local ok, v = pcall(C_CVar.GetCVar, c.command)
+            if ok and Truth(v) ~= nil then cvars[c.command] = v end
         end
     end
     db.scan = db.scan or {}
-    db.scan[label] = { frames = frames, cvars = cvars, time = date("%H:%M:%S"),
-        mouselook = IsMouselooking and IsMouselooking() or nil }
-    VUI.Print(TAG, ("Scan '%s' saved: %d frames take pad input. /reload to write it to disk."):format(label, #frames))
+    db.scan[label] = { frames = frames, cvars = cvars, time = date("%H:%M:%S"), unknown = unknown }
+    VUI.Print(TAG, ("Scan '%s' saved: %d frames take pad input (%d unreadable). /reload to write it to disk.")
+        :format(label, #frames, unknown))
     for _, line in ipairs(frames) do VUI.Print(TAG, "  " .. line) end
 end
 
