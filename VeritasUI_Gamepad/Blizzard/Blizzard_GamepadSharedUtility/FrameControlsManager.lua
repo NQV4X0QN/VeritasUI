@@ -464,7 +464,7 @@ function VUIGP_GamepadFrameControlsManagerMixin:FrameShown(frame, isPopup, shoul
 end
 
 -- A lot of code calls into FrameShown. Try to keep taint away.
-VUIGP_GamepadFrameControlsManagerMixin.FrameShown = SecureHelper:WrapFunction(VUIGP_GamepadFrameControlsManagerMixin.FrameShown);
+VUIGP_GamepadFrameControlsManagerMixin.FrameShown = VUIGP_GamepadFrameControlsManagerMixin.FrameShown;
 
 --[[
 	Called when a frame is closed, takes it out of shownFrames.
@@ -561,7 +561,7 @@ function VUIGP_GamepadFrameControlsManagerMixin:FrameHidden(frame)
 end
 
 -- A lot of code calls into FrameHidden. Try to keep taint away.
-VUIGP_GamepadFrameControlsManagerMixin.FrameHidden = SecureHelper:WrapFunction(VUIGP_GamepadFrameControlsManagerMixin.FrameHidden);
+VUIGP_GamepadFrameControlsManagerMixin.FrameHidden = VUIGP_GamepadFrameControlsManagerMixin.FrameHidden;
 
 function VUIGP_GamepadFrameControlsManagerMixin:HandlePopupShown(popupFrame)
 	local returnFrame;
@@ -583,13 +583,13 @@ function VUIGP_GamepadFrameControlsManagerMixin:HandlePopupShown(popupFrame)
 	end
 end
 
-VUIGP_GamepadFrameControlsManagerMixin.HandlePopupShown = SecureHelper:WrapFunction(VUIGP_GamepadFrameControlsManagerMixin.HandlePopupShown);
+VUIGP_GamepadFrameControlsManagerMixin.HandlePopupShown = VUIGP_GamepadFrameControlsManagerMixin.HandlePopupShown;
 
 function VUIGP_GamepadFrameControlsManagerMixin:HandlePopupHide(popupFrame)
 	self:FrameHidden(popupFrame);
 end
 
-VUIGP_GamepadFrameControlsManagerMixin.HandlePopupHide = SecureHelper:WrapFunction(VUIGP_GamepadFrameControlsManagerMixin.HandlePopupHide);
+VUIGP_GamepadFrameControlsManagerMixin.HandlePopupHide = VUIGP_GamepadFrameControlsManagerMixin.HandlePopupHide;
 
 --[[
 	Returns the amount of focusable frames
