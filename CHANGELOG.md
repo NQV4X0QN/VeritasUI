@@ -1,5 +1,41 @@
 # Changelog
 
+## [1.94.0] - 2026-12-15
+
+VeritasUI now works fully with a controller in WoW Forever.
+
+### Added
+
+- All modules — **Controller support for every VeritasUI window** (WoW Forever, Gamepad UI): every window and list shows the Select / Close bar under it, L1 and R1 switch tabs, the right stick scrolls lists, and every option, dropdown, slider and list row can be reached with the D-pad, including the Open buttons on VeritasUI's Options pages
+- Quality of Life — **Trainer and AddOns on the controller's Main Menu radial** (WoW Forever): on the radial's last page, Trainer opens the trainer window and AddOns lists the entries of the minimap's AddOns menu
+- Priority Rotation — **Edit your rotation with a controller**: select an empty slot to add a spell, macro or trinket from a list, or a filled one to move it, remove it or set Only After, and the Spellbook button opens your spellbook
+- Auction House — **Sell strip and Upgrades with a controller**: load an item into the Sell form, page through the strip, open Upgrades rows and its Filter, and read the scan's progress
+
+### Changed
+
+- Interface — **with the Gamepad UI on, nothing is faded**: a controller has no mouse-over to bring faded things back, so your fades return as you set them when you turn the Gamepad UI off
+- Interface — **faded bars and frames show in full while Edit Mode is open**, so you can see what you're placing, and fade again when it closes
+- All modules — **with the Gamepad UI on, VeritasUI's windows can't be opened during combat**: one already open stays open, as Blizzard's do, and B closes it
+
+### Fixed
+
+- Quality of Life — **Auto Equip and the upgrade arrows judge weapons correctly**: off-hand upgrades, bows against guns and crossbows, one-hand against main-hand-only weapons, and an empty ranged slot is filled with any ranged weapon you can use. Weapon and armor skills learned at a trainer count at once, and an item still loading is no longer treated as one you can't use
+- Quality of Life — **the character sheet includes the ranged slot** in its stat highlight and durability colour
+- Quality of Life — **the AFK screen shows the controller's Main Menu radial**, including its Trainer and AddOns entries and the AddOns list
+- Interface — **Show Expiring Buffs also shows a weapon enchant that is running out**, such as a poison, oil or sharpening stone
+- Interface — **Fade Together shows every buff while one is running out**, and a damage meter window opened later comes back on mouse-over
+- Interface — **Hide Macro Names also hides them on the controller's action bar**
+- Auction House — **Upgrades counts gear you can use as soon as you train its skill**, and lists any usable ranged weapon when your ranged slot is empty
+- Advanced Options — **All CVars opens at once** instead of freezing the game, and a setting the game refuses to change now says so
+- Zone Quests — **Copy From keeps this character's own quest tracking**
+- All modules — **closing a VeritasUI window in combat no longer leaves the controller stuck**
+- All modules — **opening Options during combat says it can't** instead of showing "Interface action failed"
+
+### Other
+
+- Smaller fixes and interface improvements
+
+
 ## [1.93.7] - 2026-12-03
 
 ### Changed
