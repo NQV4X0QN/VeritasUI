@@ -769,7 +769,11 @@ function AO:BuildFeaturedContent(parent, buttonBar)
     -- Re-read every control's CVar whenever the tab becomes visible.
     -- Mirrors Browser.lua's OnShow → FullRefresh wiring; fires on both window
     -- show and tab switch, because ActivateTab uses contFeatured:SetShown().
-    parent:SetScript("OnShow", RefreshValues)
+    parent:SetScript("OnShow", function()
+        RefreshValues()
+        -- The right stick scrolls this tab while the window has the controller (Lib VUI.PadScrollFrame).
+        if VUI.PadScrollFrame then VUI.PadScrollFrame(AO.MainWindow, scrollBox) end
+    end)
 
     -- Initial populate
     Refresh()

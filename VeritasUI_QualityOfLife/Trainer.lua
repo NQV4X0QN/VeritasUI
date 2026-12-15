@@ -848,7 +848,11 @@ local function BuildWindow()
     empty:SetText("Nothing left to learn from this trainer.")
     win.empty = empty
 
-    win:SetScript("OnShow", RefreshWindow)
+    win:SetScript("OnShow", function()
+        RefreshWindow()
+        -- The right stick scrolls the list while the window has the controller (Lib VUI.PadScrollFrame).
+        if VUI.PadScrollFrame then VUI.PadScrollFrame(win, win.ScrollBox) end
+    end)
     -- The class trainer window's own sound (Blizzard_TrainerUI.lua:239/:273), after SetScript.
     if VUI.AddWindowSounds and SOUNDKIT then
         VUI.AddWindowSounds(win, SOUNDKIT.IG_CHARACTER_INFO_OPEN, SOUNDKIT.IG_CHARACTER_INFO_CLOSE)

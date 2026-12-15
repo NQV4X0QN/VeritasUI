@@ -917,6 +917,8 @@ local function Build()
     bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 9, 0)
     bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 9, 4)
     state.scroll, state.rowList, state.rowFrames = scroll, rowList, rowList.rows
+    -- Controller (owner, 2026-12-14): Down from Filter lands on the top row in view, not an arbitrary one.
+    if state.filterBtn then rowList:JumpDownFrom(state.filterBtn) end
     U._InitRow = InitRow   -- headless suite seam
 
     -- As Blizzard's "No items found" (ResultsText, Blizzard_AuctionHouseItemList.xml:92-104).

@@ -1125,7 +1125,8 @@ function AO:BuildBrowserContent(parent, buttonBar)
                 local isBool = (e.value == "0" or e.value == "1") and (e.default == "0" or e.default == "1")
                 if isBool then
                     for _, v in ipairs({ "1", "0" }) do
-                        items[#items + 1] = { label = (v == "1") and "On" or "Off",
+                        -- The value too, as the list shows it (owner, 2026-12-14: "On" alone did not say what it set).
+                        items[#items + 1] = { label = (v == "1") and "1: On" or "0: Off",
                             disabled = function() return e.locked end,
                             picked = function() return e.value == v end,
                             pick = function() AO:SetCVar(e.name, v); Show() end }
@@ -1279,9 +1280,17 @@ function AO:BuildBrowserContent(parent, buttonBar)
         end)
     end)
 
+    -- Controller (owner, 2026-12-14): Down from the search box or a filter box lands on the top row in view (Lib
+    -- list:JumpDownFrom), and the right stick scrolls this list while the window has the controller (Lib
+    -- VUI.PadScrollFrame, Blizzard's chat does the same).
+    for _, f in ipairs({ searchBox, changedCheck, elvuiCheck, ellesmereCheck, daylightCheck }) do
+        if f then rowList:JumpDownFrom(f) end
+    end
+
     -- Initial populate deferred to first show
     parent:SetScript("OnShow", function()
         FullRefresh()
+        if VUI.PadScrollFrame then VUI.PadScrollFrame(AO.MainWindow, scrollBox) end
     end)
 
     return scrollBox

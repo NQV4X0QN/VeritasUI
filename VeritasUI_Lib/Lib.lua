@@ -962,6 +962,27 @@ local function GamepadUIOn()
 end
 VUI.GamepadUIOn = GamepadUIOn
 
+-- ── Controller: the right stick scrolls a list of ours, as it scrolls the chat window (owner's request, 2026-12-14) ──
+-- Blizzard turns the right stick into scrolling for the focused window's scroll frame: chat registers its own with
+-- SmartNavigation:SetScrollFrameForFrame from its panel-added callback (forever Blizzard_ChatFrameBase/Mainline/
+-- FloatingChatFrame.lua:156-163). Both are Blizzard's API for this: SetScrollFrameForFrame is SecureHelper-wrapped
+-- (SmartNavigation.lua:1017-1030) and turns the stick bindings on (:300-317); Blizzard calls the callback in a secure
+-- call (:826-842). The stick then moves a native ScrollFrame with SetVerticalScroll (:486-499) and the arrow moves to
+-- the nearest row in view (UpdateScrollSelection :61-71), as the D-pad's scroll already does. With the Gamepad UI on,
+-- out of combat; call again when the window shows another list (a tab), nil to drop it.
+function VUI.PadScrollFrame(window, scroll)
+    if not (window and GamepadUIOn()) or InCombatLockdown() then return end
+    window._vuiPadScroll = scroll
+    window.smartNavPanelInfoAddedCallback = function()
+        local nav = _G.SmartNavigation
+        if nav and nav.SetScrollFrameForFrame then
+            pcall(nav.SetScrollFrameForFrame, nav, window, window._vuiPadScroll)
+        end
+    end
+    local nav = _G.SmartNavigation
+    if nav and nav.SetScrollFrameForFrame then pcall(nav.SetScrollFrameForFrame, nav, window, scroll) end
+end
+
 -- Tooltip data the game is still filling in (C_TooltipInfo): it reads "Retrieving item information" IN RED
 -- (RETRIEVING_ITEM_INFO; Blizzard writes it red, forever ContainerFrame.lua:2087), not a requirement the player
 -- fails. Every "can't use" check that reads red lines asks this first (audit 2026-12-11 AH A14/A17, owner-confirmed:
@@ -1010,7 +1031,29 @@ function VUI.CreateScrollList(parent, bar, opts)
         _G.ScrollUtil.InitScrollFrameWithScrollBar(scroll, bar)
         if scroll.SetPanExtent then scroll:SetPanExtent(extent * (opts.wheelRows or 1)) end
     end
-    local list = { scroll = scroll, content = content, rows = {} }
+    local list = { scroll = scroll, content = content, rows = {}, jumpFrom = {} }
+    -- Controller: Down from a control above the list (a filter box, a search box) lands on the TOP row in view, as a
+    -- player expects (owner, 2026-12-14: it landed on an arbitrary row -- the controller picks the nearest frame within
+    -- 45 degrees of a filter in the corner, SmartNavigation.lua:9, :1279-1306). A jump override per control, re-pointed
+    -- whenever the list scrolls or is filled (SmartNavigation_AddJumpNavigationOverride, Utility.lua:414-420: a frame,
+    -- not a function -- a function's answer is our value and SelectButton refuses it, SmartNavigation.lua:1505-1527).
+    function list:JumpDownFrom(frame) self.jumpFrom[#self.jumpFrom + 1] = frame; self:UpdateJumps() end
+    function list:UpdateJumps()
+        if #self.jumpFrom == 0 or not GamepadUIOn() or InCombatLockdown() then return end
+        local jump, dirs = _G.SmartNavigation_AddJumpNavigationOverride, _G.SMART_NAV_INPUT_DIRECTION
+        if not (jump and dirs and dirs.DOWN) then return end
+        local off = scroll:GetVerticalScroll() or 0
+        local best, bestY
+        for _, row in pairs(self.rows) do
+            if row:IsShown() then
+                local _, _, _, _, y = row:GetPoint(1)
+                y = y and -y or nil
+                if y and y >= off - 0.5 and (not bestY or y < bestY) then best, bestY = row, y end
+            end
+        end
+        if best then for _, f in ipairs(self.jumpFrom) do pcall(jump, f, dirs.DOWN, best) end end
+    end
+    scroll:HookScript("OnVerticalScroll", function() list:UpdateJumps() end)
     -- opts.virtual (audit 2026-12-11 A1 follow-up, owner-measured: All CVars' ~1,700 rows, one Button each, made
     -- opening the tab run 30 s and end in "script ran too long"): only the rows in view, plus one above and one below,
     -- exist; they are moved and bound again as the list scrolls. Still a native ScrollFrame, so the controller
@@ -1054,6 +1097,7 @@ function VUI.CreateScrollList(parent, bar, opts)
             for slot, row in pairs(list.rows) do
                 if not used[slot] then row._vuiIndex = nil; row.data = nil; row:Hide() end
             end
+            list:UpdateJumps()
         end
         scroll:HookScript("OnVerticalScroll", Render)
         scroll:HookScript("OnSizeChanged", function() Render() end)
@@ -1065,6 +1109,7 @@ function VUI.CreateScrollList(parent, bar, opts)
             for _, row in pairs(self.rows) do row._vuiIndex = nil end   -- bind every row again
             if not keepScroll then scroll:SetVerticalScroll(0) end
             Render()
+            self:UpdateJumps()
         end
         return list
     end
@@ -1090,6 +1135,7 @@ function VUI.CreateScrollList(parent, bar, opts)
         end
         for i = #items + 1, #rows do rows[i].data = nil; rows[i]:Hide() end
         if not keepScroll then scroll:SetVerticalScroll(0) end
+        self:UpdateJumps()
     end
     return list
 end
