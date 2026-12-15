@@ -1,0 +1,184 @@
+-- TEMPORARY PROBE (test/retail-gamepad-probe, never released): /vui gamepad measures what Retail's client gives an
+-- AddOn for controller play, before any controller module is designed. Sourced from the client dumps (KethoDoc,
+-- Retail 12.1.7.71263): C_GamepadUI, C_GamepadTargeting, C_InputInterfaceStyle and Enum.BindingContext
+-- .GamepadModeInGameCore all exist in Retail; CVar InputDeviceInterfaceStyle does not. Unknown, and measured here:
+-- what those return in Retail and whether AddOn code may use them.
+--   /vui gamepad          read-only report (also saved to VeritasUI_LibDB.retailPadProbe)
+--   /vui gamepad target   1st use: start Blizzard's controller targeting; 2nd use: end it and report the pick
+--   /vui gamepad context  switch Blizzard's controller binding mode on, read it, switch it back off (out of combat)
+-- Blocked or forbidden calls made by this probe are printed as they happen.
+local VUI = _G.VeritasUI
+if not VUI then return end
+
+local C = VUI.COL
+local HasAction, GetBindingAction = _G.HasAction, _G.GetBindingAction
+local lines
+
+local function Out(msg)
+    VUI.Print("Gamepad", msg)
+    if lines then lines[#lines + 1] = msg end
+end
+
+-- tostring that survives a secret value (Midnight) or an error.
+local function S(v)
+    if _G.issecretvalue and _G.issecretvalue(v) then return "<secret>" end
+    local ok, s = pcall(tostring, v)
+    return ok and s or "<?>"
+end
+
+-- Calls a function by path ("C_GamepadUI.GetFirstGamepadActionStorageSlotIndex") so a missing namespace reads
+-- "missing", an error reads its message, and the return values read as text.
+local function Call(path, ...)
+    local fn = _G
+    for part in path:gmatch("[^%.]+") do
+        fn = type(fn) == "table" and fn[part] or nil
+    end
+    if type(fn) ~= "function" then return false, "missing" end
+    local res = (function(...) return { n = select("#", ...), ... } end)(pcall(fn, ...))
+    if not res[1] then return false, "error: " .. S(res[2]) end
+    local parts = {}
+    for i = 2, res.n do parts[#parts + 1] = S(res[i]) end
+    return true, (#parts > 0 and table.concat(parts, ", ") or "(no return)"), res[2]
+end
+
+local function EnumName(enum, value)
+    if type(enum) ~= "table" then return S(value) end
+    for k, v in pairs(enum) do
+        if v == value then return k .. " (" .. S(value) .. ")" end
+    end
+    return S(value)
+end
+
+local function CVar(name)
+    local ok, v = pcall(C_CVar.GetCVar, name)
+    if not ok then return "error" end
+    return v == nil and "absent" or S(v)
+end
+
+-- Blocked / forbidden calls while the probe runs: the game names the AddOn and the function.
+local watch = CreateFrame("Frame")
+watch:RegisterEvent("ADDON_ACTION_BLOCKED")
+watch:RegisterEvent("ADDON_ACTION_FORBIDDEN")
+watch:SetScript("OnEvent", function(_, event, addon, fn)
+    if addon == "VeritasUI_Lib" then
+        VUI.Print("Gamepad", C.RED .. event .. "|r " .. S(fn) .. (InCombatLockdown() and " (in combat)" or ""))
+    end
+end)
+
+local PAD_KEYS = {
+    "PAD1", "PAD2", "PAD3", "PAD4", "PAD5", "PAD6", "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT",
+    "PADLSHOULDER", "PADRSHOULDER", "PADLTRIGGER", "PADRTRIGGER", "PADLSTICK", "PADRSTICK",
+    "PADFORWARD", "PADBACK", "PADSYSTEM", "PADSOCIAL",
+}
+
+local function Report()
+    lines = {}
+    local version, build = GetBuildInfo()
+    Out(("%s %s  Forever=%s  inCombat=%s"):format(S(version), S(build), S(VUI.IS_FOREVER), S(InCombatLockdown())))
+
+    -- 1. Interface style and the controller switches.
+    local okStyle, _, style = Call("C_InputInterfaceStyle.GetCurrentStyle")
+    Out("Style: " .. (okStyle and EnumName(Enum.InputDeviceInterfaceType, style) or "missing/error")
+        .. "  InputDeviceInterfaceStyle=" .. CVar("InputDeviceInterfaceStyle")
+        .. "  GamePadEnable=" .. CVar("GamePadEnable"))
+    local _, enabled = Call("C_GamePad.IsEnabled")
+    local _, device = Call("C_GamePad.GetActiveDeviceID")
+    local _, using = Call("IsUsingGamepad")
+    Out("C_GamePad.IsEnabled=" .. enabled .. "  activeDevice=" .. device .. "  IsUsingGamepad=" .. using)
+    Out("Emulate: Shift=" .. CVar("GamePadEmulateShift") .. " Ctrl=" .. CVar("GamePadEmulateCtrl")
+        .. " Alt=" .. CVar("GamePadEmulateAlt") .. "  SoftTargetEnemy=" .. CVar("SoftTargetEnemy")
+        .. " SoftTargetInteract=" .. CVar("SoftTargetInteract"))
+
+    -- 2. Blizzard's controller AddOns: loaded, loadable, and the game's reason when not.
+    for _, name in ipairs({ "Blizzard_Gamepad", "Blizzard_GamepadActionBars", "Blizzard_GamepadTargeting",
+        "Blizzard_GamepadInfoHUD", "Blizzard_GamepadSmartNavigation", "Blizzard_GamepadSharedUtility" }) do
+        local loaded = C_AddOns.IsAddOnLoaded(name)
+        local ok, _, _, _, loadable, reason = pcall(C_AddOns.GetAddOnInfo, name)
+        Out(("%s: loaded=%s loadable=%s reason=%s"):format(name:gsub("^Blizzard_", ""), S(loaded),
+            ok and S(loadable) or "error", ok and S(reason) or "error"))
+    end
+
+    -- 3. Controller action slots: where they start, whether they are valid, and whether any hold an action.
+    local okFirst, firstText, first = Call("C_GamepadUI.GetFirstGamepadActionStorageSlotIndex")
+    local _, petText = Call("C_GamepadUI.GetFirstGamepadPetActionStorageSlotIndex")
+    local _, stanceText = Call("C_GamepadUI.GetFirstGamepadActionBarStorageSlotIndexForActiveStance")
+    Out("Slots: first=" .. firstText .. "  pet=" .. petText .. "  stance=" .. stanceText)
+    if okFirst and type(first) == "number" then
+        local valid, filled, sample = 0, 0, nil
+        for slot = first, first + 199 do
+            local okV, _, isValid = Call("C_GamepadUI.IsValidGamepadActionStorageSlotIndex", slot)
+            if not (okV and isValid) then break end
+            valid = valid + 1
+            if HasAction(slot) then
+                filled = filled + 1
+                if not sample then
+                    local _, info = Call("GetActionInfo", slot)
+                    sample = slot .. " = " .. info
+                end
+            end
+        end
+        Out(("Slots from %d: %d valid, %d holding an action%s"):format(first, valid, filled,
+            sample and ("  first: " .. sample) or ""))
+    end
+
+    -- 4. Binding mode and the pad buttons' current bindings.
+    local ctx = Enum.BindingContext and Enum.BindingContext.GamepadModeInGameCore
+    local _, active = Call("C_KeyBindings.IsBindingContextActive", ctx)
+    Out("Binding mode GamepadModeInGameCore=" .. S(ctx) .. " active=" .. active)
+    local bound = {}
+    for _, key in ipairs(PAD_KEYS) do
+        local action = GetBindingAction(key, true)
+        if action and action ~= "" then bound[#bound + 1] = key .. "=" .. action end
+    end
+    Out("Pad bindings (" .. #bound .. "): " .. (#bound > 0 and table.concat(bound, "  ") or "none"))
+
+    if type(_G.VeritasUI_LibDB) ~= "table" then _G.VeritasUI_LibDB = {} end
+    _G.VeritasUI_LibDB.retailPadProbe = { at = date("%Y-%m-%d %H:%M:%S"), lines = lines }
+    lines = nil
+    VUI.Print("Gamepad", C.YELLOW .. "/vui gamepad target|r and " .. C.YELLOW
+        .. "/vui gamepad context|r test the rest.")
+end
+
+-- Blizzard's controller targeting from AddOn code. 1st use starts it (aim with the stick at an enemy), 2nd ends it;
+-- Blizzard's own path is the same pair (Blizzard_GamepadTargeting/TargetLogic.lua:134-155).
+local targeting = false
+local function Target()
+    local combat = InCombatLockdown() and " (in combat)" or ""
+    if not targeting then
+        local filter = Enum.GamepadTargetingFilters and Enum.GamepadTargetingFilters.Hostile
+        local okF, f = Call("C_GamepadTargeting.SetFilter", filter)
+        local okE, e = Call("C_GamepadTargeting.Enable")
+        targeting = okE
+        VUI.Print("Gamepad", "Targeting start" .. combat .. ": SetFilter " .. (okF and "ok" or f)
+            .. ", Enable " .. (okE and "ok" or e))
+        if okE then
+            VUI.Print("Gamepad", "Aim at an enemy with the stick, then type " .. C.YELLOW
+                .. "/vui gamepad target|r again.")
+        end
+    else
+        targeting = false
+        local okD, d = Call("C_GamepadTargeting.Disable")
+        VUI.Print("Gamepad", "Targeting end" .. combat .. ": Disable " .. (okD and ("ok, returned " .. d) or d)
+            .. "  target now: " .. S(UnitName("target") or "none"))
+    end
+end
+
+-- Blizzard's controller binding mode: on, read, off again in the same call, so nothing is left changed.
+local function Context()
+    if InCombatLockdown() then VUI.Print("Gamepad", "Out of combat only."); return end
+    local ctx = Enum.BindingContext and Enum.BindingContext.GamepadModeInGameCore
+    local _, before = Call("C_KeyBindings.IsBindingContextActive", ctx)
+    local okA, a = Call("C_KeyBindings.ActivateBindingContext", ctx)
+    local _, during = Call("C_KeyBindings.IsBindingContextActive", ctx)
+    local okD, d = "skipped", ""
+    if before ~= "true" then okD, d = Call("C_KeyBindings.DeactivateBindingContext", ctx) end
+    local _, after = Call("C_KeyBindings.IsBindingContextActive", ctx)
+    VUI.Print("Gamepad", ("Binding mode: before=%s  Activate %s  during=%s  Deactivate %s  after=%s"):format(
+        before, okA and "ok" or a, during, okD == true and "ok" or (okD == "skipped" and "skipped" or d), after))
+end
+
+function VUI.ProbeRetailPad(arg)
+    if arg == "target" then Target()
+    elseif arg == "context" then Context()
+    else Report() end
+end

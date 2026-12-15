@@ -11,3 +11,4 @@ SettingsCoverDropdown.lua
 GearWeights.lua
 GearScore.lua
 Conflicts.lua
+RetailPadProbe.lua

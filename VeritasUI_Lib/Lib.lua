@@ -3006,6 +3006,8 @@ SlashCmdList["VERITASUI"] = function(msg)
         VUI.ProbeGamepadNav()
     elseif cmd == "padtrace" then
         VUI.PadTrace()
+    elseif cmd:match("^gamepad") and VUI.ProbeRetailPad then
+        VUI.ProbeRetailPad(cmd:match("^gamepad%s+(%S+)"))
     elseif cmd == "probe search" and VUI.ProbeSearchTaint then
         VUI.ProbeSearchTaint()
     elseif cmd == "copy" or cmd:match("^copy%s") then
