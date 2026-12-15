@@ -917,10 +917,13 @@ function VUI.CreateSideTabs(win, tabs, onSelect)
     if win and win.GetName and win:GetName() then
         VUI.SetManagedPanelExtraWidth(win:GetName(), VUI.SIDE_TAB_PANEL_PADDING)
     end
+    local current, ind = 1, nil
     local function Select(index)
+        current = index
         for i, tab in ipairs(list) do
             if tab.SelectedTexture then tab.SelectedTexture:SetShown(i == index) end
         end
+        if ind and ind.left:IsShown() then ind.Update() end
     end
     for i, spec in ipairs(tabs) do
         local tab = CreateFrame("Frame", nil, win, "LargeSideTabButtonTemplate")
@@ -940,6 +943,8 @@ function VUI.CreateSideTabs(win, tabs, onSelect)
         end
         list[i] = tab
     end
+    -- L1 / R1 change tabs with the controller, Blizzard's shoulder icons above and below (VUI.PadTabIndicators).
+    if VUI.PadTabIndicators then ind = VUI.PadTabIndicators(win, list, function() return current end, onSelect) end
     return Select, list
 end
 
@@ -1133,6 +1138,101 @@ function VUI.PadFooter(window, prompts)
         legend:Hide()
     end
     return legend
+end
+
+-- ── Controller: L1 / R1 change tabs on a side-tabbed window of ours (owner's request, 2026-12-14) ──
+-- Blizzard's tabbed windows (Character, Mail, Merchant) carry GamepadTabIndicatorsTemplate (forever Blizzard_
+-- GamepadSharedUtility/Tab/TabIndicators.xml + .lua): two 26 x 26 shoulder icons; for side tabs (isVertical,
+-- CharacterFrame.xml:606-610) L1 BOTTOM on the first visible tab's TOP and R1 TOP on the last one's BOTTOM, at the
+-- first tab's frame level; an end with no tab past it shows the Disabled icon; shown from the window's FocusGamepad,
+-- hidden from UnfocusGamepad (MailFrame.lua:78-88); a press moves one visible tab and clicks it (:133-168).
+-- Not Blizzard's template: it binds through the controller's binding stack (GamepadMode.ActivateBindingGroup), the
+-- path landmine 219 measured. Ours: the same icons drawn as PadFooter's, and the keys bound the way that stack
+-- binds a button (InputButtonBinding.lua:27-32: SetOverrideBindingClick, priority) but on our own owner, set on
+-- focus and cleared on unfocus / hide. Bindings are refused in combat, so none is set or cleared then; our windows
+-- close as combat starts with the Gamepad UI on (VUI.OpenManagedPanel), which unfocuses them first. A press plays
+-- the side tab's own sound (SidePanelTabButtonMixin:OnMouseUp, SOUNDKIT.IG_CHARACTER_INFO_TAB) and runs the
+-- window's own tab handler, as a mouse click on the tab does.
+function VUI.PadTabIndicators(win, list, getCurrent, onSelect)
+    local L, R = _G.GAMEPAD_SHOULDER_LEFT, _G.GAMEPAD_SHOULDER_RIGHT
+    local name = win and win.GetName and win:GetName()
+    if not (L and R and name and #list > 1) or win._vuiPadTabs then return end
+    local ind = {}
+    local function Visible()
+        local v = {}
+        for i, tab in ipairs(list) do if tab:IsShown() then v[#v + 1] = i end end
+        return v
+    end
+    local function Step(offset)
+        local v, cur = Visible(), getCurrent()
+        for pos, i in ipairs(v) do
+            if i == cur then
+                local nextIndex = v[pos + offset]
+                if nextIndex then
+                    if _G.SOUNDKIT and _G.SOUNDKIT.IG_CHARACTER_INFO_TAB then
+                        PlaySound(_G.SOUNDKIT.IG_CHARACTER_INFO_TAB)
+                    end
+                    onSelect(nextIndex)
+                end
+                break
+            end
+        end
+        ind.Update()
+    end
+    local function Make(suffix, key, offset)
+        local b = CreateFrame("Button", name .. suffix, win)
+        b:SetSize(26, 26)
+        b:EnableMouse(false)   -- Blizzard's is SmartNavigationIgnored; a button without the mouse is not a D-pad stop
+        b:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+        b:SetScript("OnClick", function(_, _, down) if down then Step(offset) end end)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.key = key
+        b:SetFrameLevel(list[1]:GetFrameLevel())
+        b:Hide()
+        return b
+    end
+    ind.left, ind.right = Make("VUIPadTabLeft", L, -1), Make("VUIPadTabRight", R, 1)
+    local function Paint(b, enabled)
+        local atlas = PadIconAtlas(b.key, enabled and PAD_ICON_NORMAL or PAD_ICON_DISABLED)
+        if atlas then b.icon:SetAtlas(atlas); PadIconLayout(b.icon, atlas) end
+    end
+    function ind.Update()
+        local v, cur = Visible(), getCurrent()
+        if #v == 0 then return end
+        ind.left:ClearAllPoints()
+        ind.right:ClearAllPoints()
+        ind.left:SetPoint("BOTTOM", list[v[1]], "TOP", 0, 0)
+        ind.right:SetPoint("TOP", list[v[#v]], "BOTTOM", 0, 0)
+        Paint(ind.left, cur ~= v[1])
+        Paint(ind.right, cur ~= v[#v])
+    end
+    local function Unbind()
+        if ind.bound and not InCombatLockdown() then
+            ClearOverrideBindings(ind.left)
+            ind.bound = nil
+        end
+    end
+    win._vuiPadTabs = ind
+    local focus, unfocus = win.FocusGamepad, win.UnfocusGamepad
+    win.FocusGamepad = function(self, ...)
+        if focus then focus(self, ...) end
+        ind.Update()
+        ind.left:Show()
+        ind.right:Show()
+        if not InCombatLockdown() then
+            SetOverrideBindingClick(ind.left, true, L, ind.left:GetName(), "LeftButton")
+            SetOverrideBindingClick(ind.left, true, R, ind.right:GetName(), "LeftButton")
+            ind.bound = true
+        end
+    end
+    win.UnfocusGamepad = function(self, ...)
+        if unfocus then unfocus(self, ...) end
+        ind.left:Hide()
+        ind.right:Hide()
+        Unbind()
+    end
+    win:HookScript("OnHide", function() ind.left:Hide(); ind.right:Hide(); Unbind() end)
+    return ind
 end
 
 -- Tooltip data the game is still filling in (C_TooltipInfo): it reads "Retrieving item information" IN RED
