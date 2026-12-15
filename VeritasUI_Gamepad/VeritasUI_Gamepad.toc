@@ -1,0 +1,11 @@
+## Interface: 120107, 16001
+## Title: VeritasUI — Gamepad
+## Notes: WoW Forever's controller action bar, in Retail. |cFF808080by NQV4X0QN|r
+## Version: 1.94.0
+## Author: NQV4X0QN
+## RequiredDeps: VeritasUI_Lib
+## Group: VeritasUI_Lib
+## IconTexture: Interface\AddOns\VeritasUI_Lib\Media\VeritasUI
+## SavedVariables: VeritasUI_GamepadDB
+
+Gamepad.lua

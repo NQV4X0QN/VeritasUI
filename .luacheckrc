@@ -66,6 +66,9 @@ globals = {
     "VeritasUI_PriorityRotation_OnAddonCompartmentClick",
     "VeritasUI_QualityOfLife_OnAddonCompartmentClick",
     "VeritasUI_ZoneQuests_OnAddonCompartmentClick",
+    -- VeritasUI_Gamepad (Retail controller bar, test/retail-gamepad-bar)
+    "VeritasUI_GamepadDB", "SLASH_VERITASUIGAMEPAD1", "SLASH_VERITASUIGAMEPAD2",
+    "VeritasUI_Gamepad_OnAddonCompartmentClick",
 }
 
 -- The WoW API surface this suite actually touches. READ-ONLY: referencing them is
@@ -174,6 +177,8 @@ read_globals = {
     "WorldMapFrame", "DEFAULTS",
     -- Console (AdvancedOptions enumeration fallbacks)
     "C_Console", "ConsoleGetAllCommands",
+    -- Secure state drivers and controller slots (VeritasUI_Gamepad)
+    "RegisterStateDriver", "UnregisterStateDriver", "C_GamepadUI",
     -- Templates referenced by name in CreateFrame (string args, but listed for clarity)
 }
 
