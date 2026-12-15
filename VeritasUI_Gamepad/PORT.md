@@ -9,7 +9,9 @@ python3 ~/.agents/skills/veritasui/scripts/port_forever.py OUT forever_atlases.j
 ```
 
 Sources: Gethe `wow-ui-source`, branch `forever`. Art: `Art/<FileDataID>.blp`, with `AtlasData.lua` generated
-from an in-game `C_Texture.GetAtlasInfo` dump of Forever 1.60.1.71427.
+from an in-game `C_Texture.GetAtlasInfo` dump of Forever 1.60.1.71427. The BLPs are Forever's files recoloured to
+Retail's grey metal palette (owner decision 2026-12-15) by `~/.agents/skills/veritasui/scripts/retail_tint_blp.py
+<forever BLPs> Art`: low-saturation browns become grey, saturated colour (highlights, Xbox button colours) is kept.
 
 The tool makes three changes and nothing else:
 
