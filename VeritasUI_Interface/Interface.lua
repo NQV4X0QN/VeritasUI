@@ -2283,6 +2283,29 @@ local function SetupAuraFade()
             end
             if VUI.IS_FOREVER and not IsSecret(iid) and iid and IsCampfire(aura) then campfire[iid] = true end
         end
+        -- Weapon enchants (poisons, oils, sharpening stones, imbues: audit 2026-12-11 C3) are not auras. Blizzard
+        -- shows them beside the buffs from C_Item.GetWeaponEnchantInfo per Enum.WeaponSlot, timeLeft in ms, as
+        -- expirationTime GetTime() + timeLeft / 1000 (BuffFrameMixin:UpdateTemporaryEnchantmentBuffs,
+        -- BuffFrame.lua:763-802, the same in both games; refreshed on WEAPON_ENCHANT_CHANGED / WEAPON_SLOT_CHANGED,
+        -- :517-518). The same read here, so a running-out enchant counts as a running-out buff; its icon is
+        -- told by its own buttonInfo.expirationTime (Kept, below).
+        local ci, slots = _G.C_Item, _G.Enum and _G.Enum.WeaponSlot
+        if ci and ci.GetWeaponEnchantInfo and type(slots) == "table" then
+            local now = GetTime()
+            for _, slotID in pairs(slots) do
+                local ok, enchants = pcall(ci.GetWeaponEnchantInfo, slotID)
+                if ok and type(enchants) == "table" then
+                    for _, en in pairs(enchants) do
+                        local left = type(en) == "table" and en.hasEnchant and en.timeLeft
+                        if IsSecret(left) then
+                            hadSecret = true
+                        elseif type(left) == "number" and left > 0 then
+                            expiries[#expiries + 1] = now + left / 1000
+                        end
+                    end
+                end
+            end
+        end
         return hadSecret
     end
     local retries = 0
@@ -2465,6 +2488,8 @@ local function SetupAuraFade()
     watch:RegisterUnitEvent("UNIT_AURA", "player")
     watch:RegisterEvent("PLAYER_ENTERING_WORLD")
     watch:RegisterEvent("PLAYER_REGEN_ENABLED")
+    watch:RegisterEvent("WEAPON_ENCHANT_CHANGED")   -- weapon enchants (C3, Collect)
+    watch:RegisterEvent("WEAPON_SLOT_CHANGED")
     watch:SetScript("OnEvent", function(_, event)
         if event == "PLAYER_REGEN_ENABLED" then
             retries = 0
