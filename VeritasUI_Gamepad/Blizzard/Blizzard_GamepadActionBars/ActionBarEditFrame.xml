@@ -36,7 +36,7 @@
 					<Anchor point="CENTER" relativePoint="TOP" x="0" y="-7"/>
 				</Anchors>
 				<KeyValues>
-					<KeyValue key="Title" value="GAMEPAD_EDIT_FRAME_BIND_INFO_FRAME_TITLE" type="global"/>
+					<KeyValue key="Title" value="VUIGP_GAMEPAD_EDIT_FRAME_BIND_INFO_FRAME_TITLE" type="global"/>
 				</KeyValues>
 			</Frame>
 			<Frame parentKey="HighlightFrame" inherits="DialogFrameGlowTemplate" frameStrata="DIALOG" hidden="false">
@@ -48,7 +48,7 @@
 		</Frames>
 		<Layers>
 			<Layer level="ARTWORK">
-				<FontString parentKey="BindInstructionText" inherits="GameFontNormalLarge" text="GAMEPAD_EDIT_FRAME_BIND_INFO_FRAME_BIND_INSTRUCTION">
+				<FontString parentKey="BindInstructionText" inherits="GameFontNormalLarge" text="VUIGP_GAMEPAD_EDIT_FRAME_BIND_INFO_FRAME_BIND_INSTRUCTION">
 					<Color color="WHITE_FONT_COLOR"/>
 					<Anchors>
 						<Anchor point="TOP" y="-50"/>
@@ -80,7 +80,7 @@
 					<Anchor point="CENTER" relativePoint="TOP" x="0" y="-7"/>
 				</Anchors>
 				<KeyValues>
-					<KeyValue key="Title" value="GAMEPAD_EDIT_FRAME_EDIT_ACTION_BARS_INFO_FRAME_TITLE" type="global"/>
+					<KeyValue key="Title" value="VUIGP_GAMEPAD_EDIT_FRAME_EDIT_ACTION_BARS_INFO_FRAME_TITLE" type="global"/>
 				</KeyValues>
 			</Frame>
 			<Frame parentKey="HighlightFrame" inherits="DialogFrameGlowTemplate" frameStrata="DIALOG" hidden="false">
@@ -92,7 +92,7 @@
 		</Frames>
 		<Layers>
 			<Layer level="ARTWORK">
-				<FontString parentKey="PickupInstructionText" inherits="GameFontNormalLarge" text="GAMEPAD_EDIT_FRAME_EDIT_ACTION_BARS_INFO_FRAME_PICKUP_INSTRUCTION">
+				<FontString parentKey="PickupInstructionText" inherits="GameFontNormalLarge" text="VUIGP_GAMEPAD_EDIT_FRAME_EDIT_ACTION_BARS_INFO_FRAME_PICKUP_INSTRUCTION">
 					<Color color="WHITE_FONT_COLOR"/>
 					<Anchors>
 						<Anchor point="TOP" y="-50"/>

@@ -166,11 +166,11 @@ function VUIGP_GamepadActionBarEditFrameMixin:SetUpInfoFrameFooters()
 	undoEdit:AddCondition(GenerateClosure(IsHoldingAction, self));
 	undoEdit:SetVisibilityType(VUIGP_PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE);
 
-	local enterEditMode = VUIGP_GamepadSharedUtility.CreatePromptedBinding(GAMEPAD_FACE_TOP, GenerateClosure(self.SwitchFromBindingModeToEditMode, self), FRAME_ACTION_EDIT_ACTION_BAR);
+	local enterEditMode = VUIGP_GamepadSharedUtility.CreatePromptedBinding(GAMEPAD_FACE_TOP, GenerateClosure(self.SwitchFromBindingModeToEditMode, self), VUIGP_FRAME_ACTION_EDIT_ACTION_BAR);
 	enterEditMode:AddCondition(GenerateClosure(IsBindingAction, self));
 	enterEditMode:SetVisibilityType(VUIGP_PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE);
 
-	local clearAction = VUIGP_GamepadSharedUtility.CreatePromptedBinding(GAMEPAD_FACE_LEFT, GenerateClosure(self.TryClearHeldAction, self), FRAME_ACTION_UNBIND);
+	local clearAction = VUIGP_GamepadSharedUtility.CreatePromptedBinding(GAMEPAD_FACE_LEFT, GenerateClosure(self.TryClearHeldAction, self), VUIGP_FRAME_ACTION_UNBIND);
 	clearAction:AddCondition(GenerateClosure(IsHoldingAction, self));
 	clearAction:SetVisibilityType(VUIGP_PromptedBindingMixin.VISIBILITY_TYPE.ONLY_IF_USABLE);
 

@@ -207,13 +207,13 @@ end
 
 function VUIGP_GamepadPersistentInputLegendMixin:RefreshTargetingModifiers()
 	if CVarCallbackRegistry:GetCVarValueBool("GamepadSwapTargetModifiers") then
-		self.leftTargetingModEntry:SetPromptText(PROMPT_HOSTILE_TARGETING);
-		self.rightTargetingModEntry:SetPromptText(PROMPT_FRIENDLY_TARGETING);
+		self.leftTargetingModEntry:SetPromptText(VUIGP_PROMPT_HOSTILE_TARGETING);
+		self.rightTargetingModEntry:SetPromptText(VUIGP_PROMPT_FRIENDLY_TARGETING);
 		self.friendlyTargetingHeader:SetPromptInputIconKey(1, GAMEPAD_SHOULDER_RIGHT);
 		self.hostileTargetingHeader:SetPromptInputIconKey(1, GAMEPAD_SHOULDER_LEFT);
 	else
-		self.leftTargetingModEntry:SetPromptText(PROMPT_FRIENDLY_TARGETING);
-		self.rightTargetingModEntry:SetPromptText(PROMPT_HOSTILE_TARGETING);
+		self.leftTargetingModEntry:SetPromptText(VUIGP_PROMPT_FRIENDLY_TARGETING);
+		self.rightTargetingModEntry:SetPromptText(VUIGP_PROMPT_HOSTILE_TARGETING);
 		self.friendlyTargetingHeader:SetPromptInputIconKey(1, GAMEPAD_SHOULDER_LEFT);
 		self.hostileTargetingHeader:SetPromptInputIconKey(1, GAMEPAD_SHOULDER_RIGHT);
 	end
@@ -329,8 +329,8 @@ function VUIGP_GamepadPersistentInputLegendMixin:PostVariableSetUp()
 	-- Create Gameplay entries that should be shown in the default state.
 	self:SetGroupColumns(GAMEPLAY_GROUP, ONE_WIDE_COLUMN);
 	self:CreateBackground(GAMEPLAY_GROUP, GetBackgroundHeightForRows(4));
-	self.leftTargetingModEntry = self:CreateEntry(GAMEPLAY_GROUP, 0, 0, GAMEPAD_SHOULDER_LEFT, PROMPT_FRIENDLY_TARGETING);
-	self.rightTargetingModEntry = self:CreateEntry(GAMEPLAY_GROUP, 0, 1, GAMEPAD_SHOULDER_RIGHT, PROMPT_HOSTILE_TARGETING);
+	self.leftTargetingModEntry = self:CreateEntry(GAMEPLAY_GROUP, 0, 0, GAMEPAD_SHOULDER_LEFT, VUIGP_PROMPT_FRIENDLY_TARGETING);
+	self.rightTargetingModEntry = self:CreateEntry(GAMEPLAY_GROUP, 0, 1, GAMEPAD_SHOULDER_RIGHT, VUIGP_PROMPT_HOSTILE_TARGETING);
 	self:CreateEntry(GAMEPLAY_GROUP, 0, 2, GAMEPAD_STICK_RIGHT_PRESS, PROMPT_PING);
 	self:CreateEntry(GAMEPLAY_GROUP, 0, 3, GAMEPAD_STICK_LEFT_PRESS, PROMPT_AUTO_RUN);
 
@@ -341,19 +341,19 @@ function VUIGP_GamepadPersistentInputLegendMixin:PostVariableSetUp()
 
 	self.friendlyTargetingHeader = self:CreateEntry(
 		FRIENDLY_TARGETING_GROUP, 0, 0, GAMEPAD_SHOULDER_LEFT,
-		WHITE_FONT_COLOR:WrapTextInColorCode(PROMPT_FRIENDLY_TARGETING_ACTIONS));
+		WHITE_FONT_COLOR:WrapTextInColorCode(VUIGP_PROMPT_FRIENDLY_TARGETING_ACTIONS));
 
 	self.friendlyDpadEntries = {
-		top = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 0, 1, GAMEPAD_DPAD_TOP, PROMPT_TARGET_GROUP_UP),
-		bottom = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 0, 2, GAMEPAD_DPAD_BOTTOM, PROMPT_TARGET_GROUP_DOWN),
-		left = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 0, 3, GAMEPAD_DPAD_LEFT, PROMPT_TARGET_GROUP_LEFT),
-		right = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 0, 4, GAMEPAD_DPAD_RIGHT, PROMPT_TARGET_GROUP_RIGHT),
+		top = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 0, 1, GAMEPAD_DPAD_TOP, VUIGP_PROMPT_TARGET_GROUP_UP),
+		bottom = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 0, 2, GAMEPAD_DPAD_BOTTOM, VUIGP_PROMPT_TARGET_GROUP_DOWN),
+		left = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 0, 3, GAMEPAD_DPAD_LEFT, VUIGP_PROMPT_TARGET_GROUP_LEFT),
+		right = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 0, 4, GAMEPAD_DPAD_RIGHT, VUIGP_PROMPT_TARGET_GROUP_RIGHT),
 	};
 
 	self.friendlyFaceEntries = {
 		top = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 1, 1, GAMEPAD_FACE_TOP, PROMPT_APPLY_TARGET_MARKER),
 		bottom = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 1, 2, GAMEPAD_FACE_BOTTOM, PROMPT_TARGET_SELF),
-		left = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 1, 3, GAMEPAD_FACE_LEFT, PROMPT_TARGET_PET),
+		left = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 1, 3, GAMEPAD_FACE_LEFT, VUIGP_PROMPT_TARGET_PET),
 		right = self:CreateEntry(FRIENDLY_TARGETING_GROUP, 1, 4, GAMEPAD_FACE_RIGHT, BINDING_NAME_ASSISTTARGET),
 	};
 
@@ -369,7 +369,7 @@ function VUIGP_GamepadPersistentInputLegendMixin:PostVariableSetUp()
 
 	self.hostileTargetingHeader = self:CreateEntry(
 		HOSTILE_TARGETING_GROUP, 0, 0, GAMEPAD_SHOULDER_RIGHT,
-		WHITE_FONT_COLOR:WrapTextInColorCode(PROMPT_HOSTILE_TARGETING_ACTIONS));
+		WHITE_FONT_COLOR:WrapTextInColorCode(VUIGP_PROMPT_HOSTILE_TARGETING_ACTIONS));
 
 	self.hostileDpadEntries = {
 	};
@@ -398,7 +398,7 @@ function VUIGP_GamepadPersistentInputLegendMixin:PostVariableSetUp()
 
 	self:CreateEntry(MODIFIER_GROUP, 1, 1, GAMEPAD_FACE_TOP, PROMPT_VIEW_BUFFS);
 	self:CreateEntry(MODIFIER_GROUP, 1, 2, GAMEPAD_FACE_BOTTOM, BINDING_NAME_TARGETFOCUS);
-	self:CreateEntry(MODIFIER_GROUP, 1, 3, GAMEPAD_FACE_LEFT, BINDING_NAME_TOGGLESHEATH);
+	self:CreateEntry(MODIFIER_GROUP, 1, 3, GAMEPAD_FACE_LEFT, VUIGP_BINDING_NAME_TOGGLESHEATH);
 	self:CreateEntry(MODIFIER_GROUP, 1, 4, GAMEPAD_FACE_RIGHT, PROMPT_OPEN_BAGS);
 
 	self:CreateEntry(MODIFIER_GROUP, 2, 1, GAMEPAD_STICK_RIGHT_PRESS, PROMPT_FLIP_CAMERA);

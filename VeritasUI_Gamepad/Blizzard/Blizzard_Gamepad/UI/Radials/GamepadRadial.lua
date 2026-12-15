@@ -61,7 +61,7 @@ function BasicSegmentHandler:Trigger()
 		end
 	else
 		local msgType = type(self.disabledMsg);
-		local msg = RADIAL_ERROR_FALLBACK;
+		local msg = VUIGP_RADIAL_ERROR_FALLBACK;
 		if msgType == "string" then
 			msg = self.disabledMsg;
 		elseif msgType == "function" then
@@ -383,7 +383,7 @@ end
 --- Group finder button handler
 
 local lfdMicroButtonHandler = MicroMenuButtonHandler.Create(LFDMicroButton, {
-	label = RADIAL_LABEL_GROUP_FINDER,
+	label = VUIGP_RADIAL_LABEL_GROUP_FINDER,
 
 	icons = {
 		up = "gamepad-radial-icon-groupfinder",
@@ -394,7 +394,7 @@ local lfdMicroButtonHandler = MicroMenuButtonHandler.Create(LFDMicroButton, {
 	contextOptions = {
 		icon = "gamepad-radial-icon-groupfinder",
 		[GAMEPAD_DPAD_BOTTOM] = BasicContextOptionHandler.Create({
-			label = RADIAL_LABEL_LFD_CONTEXT_MENU,
+			label = VUIGP_RADIAL_LABEL_LFD_CONTEXT_MENU,
 			action = function(self) QueueStatusButton:ShowContextMenu(); self:CloseRadial(); end,
 		}),
 	},
@@ -629,10 +629,10 @@ function VUIGP_GamepadRadialMixin:InitializeRadialData()
 		}),
 
 		buffs = BasicSegmentHandler.Create({
-			label = RADIAL_LABEL_BUFFS,
+			label = VUIGP_RADIAL_LABEL_BUFFS,
 			isEnabled = function() return BuffFrame:HasActiveAura() or DebuffFrame:HasActiveAura(); end,
 			action = function() if not BuffFrame:SetGamepadFocus() then DebuffFrame:SetGamepadFocus(); end end,
-			disabledMsg = RADIAL_ERROR_NO_AURAS,
+			disabledMsg = VUIGP_RADIAL_ERROR_NO_AURAS,
 			icons = {
 				up = "gamepad-radial-icon-viewbuffs",
 				down = "gamepad-radial-icon-viewbuffs-down",
@@ -641,7 +641,7 @@ function VUIGP_GamepadRadialMixin:InitializeRadialData()
 		}),
 
 		calendar = BasicSegmentHandler.Create({
-			label = RADIAL_LABEL_CALENDAR,
+			label = VUIGP_RADIAL_LABEL_CALENDAR,
 			action = function() ToggleCalendar(); end,
 			icons = {
 				up = "gamepad-radial-icon-calendar",
@@ -661,7 +661,7 @@ function VUIGP_GamepadRadialMixin:InitializeRadialData()
 		}),
 
 		chat = BasicSegmentHandler.Create({
-			label = RADIAL_LABEL_CHAT,
+			label = VUIGP_RADIAL_LABEL_CHAT,
 			action = OpenChat,
 			icons = {
 				up = "gamepad-radial-icon-chat",
@@ -671,7 +671,7 @@ function VUIGP_GamepadRadialMixin:InitializeRadialData()
 		}),
 
 		collections = MicroMenuButtonHandler.Create(CollectionsMicroButton, {
-			label = RADIAL_LABEL_COLLECTIONS,
+			label = VUIGP_RADIAL_LABEL_COLLECTIONS,
 			isOpen = function() return IsFrameShown(CollectionsJournal); end,
 			icons = {
 				up = "gamepad-radial-icon-collections",
@@ -681,7 +681,7 @@ function VUIGP_GamepadRadialMixin:InitializeRadialData()
 		}),
 
 		guild = MicroMenuButtonHandler.Create(GuildMicroButton, {
-			label = RADIAL_LABEL_GUILD,
+			label = VUIGP_RADIAL_LABEL_GUILD,
 			isOpen = function() return IsFrameShown(CommunitiesFrame); end,
 			icons = {
 				up = "gamepad-radial-icon-communities",
@@ -691,7 +691,7 @@ function VUIGP_GamepadRadialMixin:InitializeRadialData()
 		}),
 
 		legacy = MicroMenuButtonHandler.Create(LegacyMicroButton, {
-			label = RADIAL_LABEL_LEGACY,
+			label = VUIGP_RADIAL_LABEL_LEGACY,
 			isOpen = function() return IsFrameShown(LegacySystemFrame); end,
 			icons = {
 				up = "gamepad-radial-icon-legacy",
@@ -725,7 +725,7 @@ function VUIGP_GamepadRadialMixin:InitializeRadialData()
 		}),
 
 		pvp = BasicSegmentHandler.Create({
-			label = RADIAL_LABEL_PVP,
+			label = VUIGP_RADIAL_LABEL_PVP,
 			action = C_PvP.TogglePVP,
 			icons = {
 				up = "Crosshair_PVP_128",
@@ -787,7 +787,7 @@ function VUIGP_GamepadRadialMixin:InitializeRadialData()
 		}),
 
 		tracking = BasicSegmentHandler.Create({
-			label = RADIAL_LABEL_TRACKING,
+			label = VUIGP_RADIAL_LABEL_TRACKING,
 			action = function() MinimapCluster.Tracking.Button:OpenMenu(); end,
 
 			icons = {
@@ -1167,7 +1167,7 @@ function VUIGP_GamepadRadialContextMenuMixin:Init(radial)
 	self.defaultOptions = {
 		[GAMEPAD_DPAD_TOP] = emoteContextOptionHandler,
 		[GAMEPAD_DPAD_BOTTOM] = BasicContextOptionHandler.Create({
-			label = RADIAL_LABEL_TOGGLE_SIT,
+			label = VUIGP_RADIAL_LABEL_TOGGLE_SIT,
 			action = ToggleSit,
 		}),
 	};

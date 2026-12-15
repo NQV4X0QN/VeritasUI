@@ -3,7 +3,7 @@
 ## Notes: WoW Forever's controller UI, in Retail. |cFF808080by NQV4X0QN|r
 ## Version: 1.94.0
 ## Author: NQV4X0QN
-## RequiredDeps: VeritasUI_Lib
+## RequiredDeps: VeritasUI_Lib, Blizzard_GamepadSmartNavigation
 ## Group: VeritasUI_Lib
 ## IconTexture: Interface\AddOns\VeritasUI_Lib\Media\VeritasUI
 ## SavedVariables: VeritasUI_GamepadDB
@@ -14,6 +14,7 @@ AtlasData.lua
 Atlas.lua
 Glue\InputUtil.lua
 Glue\Owner.lua
+Blizzard\ForeverStrings.lua
 
 # Blizzard's Forever controller UI, generated (PORT.md), in Forever's own load order.
 Blizzard\Blizzard_InputIcons\InputDeviceIconSetManager.lua

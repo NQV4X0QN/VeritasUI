@@ -373,7 +373,7 @@ function VUIGP_GamepadMainActionBarFrameMixin:UpdateInteractIcons()
 		overheadTarget = action.overheadTarget;
 	end
 
-	SetPreferredGamepadInteractTarget(overheadTarget);
+	-- VeritasUI: SetPreferredGamepadInteractTarget is Blizzard-only (ADDON_ACTION_FORBIDDEN, measured 2026-12-15).
 	EventRegistry:TriggerEvent("Gamepad.PreferredGamepadInteractTargetChanged");
 end
 

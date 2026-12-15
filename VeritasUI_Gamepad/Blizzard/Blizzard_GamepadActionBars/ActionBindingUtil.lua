@@ -296,14 +296,14 @@ end
 function VUIGP_GamepadActionBarBindingUtil.GetUnbindErrorMessage(selectedActionInfo)
 	local actionType = selectedActionInfo[1];
 	if actionType == "petaction" and PetHasActionBar() then
-		return ERR_GAMEPAD_CANNOT_CLEAR_ACTION;
+		return VUIGP_ERR_GAMEPAD_CANNOT_CLEAR_ACTION;
 	end
 
 	if actionType == "flyout" then
 		local flyoutID = selectedActionInfo[2];
 		local HUNTER_ASPECT_FLYOUT_ID = 253;
 		if flyoutID == HUNTER_ASPECT_FLYOUT_ID then
-			return ERR_GAMEPAD_CANNOT_CLEAR_ACTION;
+			return VUIGP_ERR_GAMEPAD_CANNOT_CLEAR_ACTION;
 		end
 	end
 
