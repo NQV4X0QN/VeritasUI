@@ -417,7 +417,10 @@ end
 local HOVER_FLYOUT_GLOBALS = { "SpellFlyout", "PetActionBarFlyout" }
 local HOVER_WALK_MAX_DEPTH = 8   -- flyoutButton → flyout → actionButton → bar is 4
 
--- shouldStayVisible: while it returns true the fade is FROZEN where it is (Edit Mode).
+-- shouldStayVisible: while it returns true the target is shown in full (Edit Mode: audit 2026-12-11 C6, owner-
+--   measured -- a bar at 0% showed only Edit Mode's blue box, because this used to FREEZE the fade where it was and
+--   Blizzard's Edit Mode never raises a system's alpha itself, EditModeSystemTemplates.lua forever). When it turns
+--   false the target fades as after a hover (grace, then out).
 -- shouldShow (v1.39.0): while it returns true the target fades IN and stays, exactly as if hovered
 --   (combat, flying, or the option being turned off live). nil = hover only, as before.
 -- noEnterHook (v1.39.0): skip the OnEnter hook and rely on the 10 Hz poll alone. Used for Action
@@ -434,7 +437,7 @@ function VUI.HookHoverFade(target, shouldStayVisible, shouldShow, noEnterHook, f
     end
 
     local function IsForced()
-        return (shouldShow and shouldShow()) or (linkKey ~= nil and VUI.FadeLinkHovered(linkKey))
+        return IsLocked() or (shouldShow and shouldShow()) or (linkKey ~= nil and VUI.FadeLinkHovered(linkKey))
     end
 
     -- Hooked while it must be shown (turned on mid-fight, or while flying): no drop to 0 and back.
@@ -535,7 +538,6 @@ function VUI.HookHoverFade(target, shouldStayVisible, shouldShow, noEnterHook, f
         self._t = (self._t or 0) + elapsed
         if self._t < HOVER_FADE_POLL_RATE then return end
         self._t = 0
-        if IsLocked() then graceSince = nil; return end
         if IsForced() or IsMouseOverAny() then
             graceSince = nil
             if not hovered then FadeIn() end

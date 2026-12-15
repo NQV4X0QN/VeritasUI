@@ -260,6 +260,20 @@ local chatTabsApplyOpacity
 -- holds for the session. Not "faded opacity 100%": the tracker and buff fades also reorder their contents.
 local function NoFadesForController() return VUI.GamepadUIOn and VUI.GamepadUIOn() or false end
 
+-- ── Edit Mode: every faded frame shows in full while it is open (audit 2026-12-11 C6, owner-measured: a bar at 0%
+-- showed only Edit Mode's blue box). Blizzard's Edit Mode never raises a system's alpha (forever
+-- EditModeSystemTemplates.lua: only static SetAlpha on its own widgets), so ours does: each hover fade gets this as
+-- its shouldStayVisible (Lib VUI.HookHoverFade: shown in full while true), the player frame as a hold, and the
+-- tracker and buff fades read it themselves. Leaving Edit Mode fades them again as after a hover.
+local function IsEditModeActive()
+    if EditModeManagerFrame and EditModeManagerFrame.IsEditModeActive then
+        local ok, active = pcall(EditModeManagerFrame.IsEditModeActive,
+                                 EditModeManagerFrame)
+        return ok and active
+    end
+    return false
+end
+
 -- Transparent Chat Background (v1.6.4-v1.40.0) is RETIRED: Fade Chat Window now fades the window
 -- itself to the slider's opacity, so 0% is what that option did. It forced the window's alpha to 0
 -- through FCF_SetWindowAlpha and had to fight Blizzard's colour picker for it (landmine 70); the
@@ -629,14 +643,15 @@ end
 -- was written (FadeOut in v1.6.13, RefreshChildren in v1.6.14, both for the
 -- action-bar feature) and this site was never migrated — the omission was an
 -- oversight, not a decision. Both of the conditions that motivated them apply
--- to the micro menu equally: it is Edit-Mode movable, so Blizzard forces it
--- visible during layout editing and no OnLeave fires afterwards to re-assert
--- alpha 0; and its child set changes (the Great Vault button appears and
+-- to the micro menu equally: it is Edit-Mode movable, so it is shown in full
+-- while Edit Mode is open (IsEditModeActive, above) and must be faded again
+-- afterwards; and its child set changes (the Great Vault button appears and
 -- disappears), which invalidates the child cache HookHoverFade builds at hook
 -- time.
 local function SetupMicroMenuFade()
     if NoFadesForController() then return end   -- controller (C1, above)
-    local fo, rc = VUI.HookHoverFade(MicroMenu, nil, nil, nil, Opacity("fadeMicroMenuOpacity"), "fadeMicroMenu")
+    local fo, rc = VUI.HookHoverFade(MicroMenu, IsEditModeActive, nil, nil, Opacity("fadeMicroMenuOpacity"),
+        "fadeMicroMenu")
     if fo and EditModeManagerFrame then
         pcall(hooksecurefunc, EditModeManagerFrame, "ExitEditMode", function()
             C_Timer.After(0.2, function()
@@ -692,7 +707,7 @@ local function PetUnhappy()
 end
 
 local function PlayerFrameHeld()
-    return PowerUnsettled() or PetUnhappy()
+    return IsEditModeActive() or PowerUnsettled() or PetUnhappy()   -- Edit Mode: C6, above
 end
 
 local function SetupPlayerFrameFade()
@@ -735,7 +750,8 @@ local function SetupBagButtonsFade()
     if NoFadesForController() then return end   -- controller (C1, above)
     local bar = _G.BagsBar
     if not bar then return end
-    local fo, rc = VUI.HookHoverFade(bar, nil, nil, true, Opacity("fadeBagButtonsOpacity"), "fadeBagButtons")
+    local fo, rc = VUI.HookHoverFade(bar, IsEditModeActive, nil, true, Opacity("fadeBagButtonsOpacity"),
+        "fadeBagButtons")
     if fo and EditModeManagerFrame then
         pcall(hooksecurefunc, EditModeManagerFrame, "ExitEditMode", function()
             C_Timer.After(0.2, function()
@@ -1584,15 +1600,6 @@ local ACTION_BAR_LABELS = {
     stance = HUD_EDIT_MODE_STANCE_BAR_LABEL or "Stance Bar",
 }
 
-local function IsEditModeActive()
-    if EditModeManagerFrame and EditModeManagerFrame.IsEditModeActive then
-        local ok, active = pcall(EditModeManagerFrame.IsEditModeActive,
-                                 EditModeManagerFrame)
-        return ok and active
-    end
-    return false
-end
-
 -- v1.62.0: applies at once, like Fade Main Action Bar (owner, 2026-11-04: ticked bars did nothing until a
 -- /reload, while Action Bar 1 faded at once). A bar is hooked the first time it is ticked; its shouldShow is
 -- "not ticked", so unticking fades it back in and keeps it shown. Bars never ticked are never touched.
@@ -1612,8 +1619,8 @@ local function HookActionBarFade(i)
     barFadeHooked[i] = true
     if fo then barFadeOuts[#barFadeOuts + 1] = fo end
     if rc then barRefreshers[#barRefreshers + 1] = rc end
-    -- Re-fade bars after Edit Mode exits — Blizzard forces them visible
-    -- during layout editing, and no OnLeave fires to trigger FadeOut.
+    -- Re-fade bars after Edit Mode exits: they are shown in full while it
+    -- is open (IsEditModeActive, C6) and no OnLeave fires to trigger FadeOut.
     -- Also refresh child caches in case Edit Mode changed button layout.
     if not barEditHooked and EditModeManagerFrame then
         barEditHooked = true
