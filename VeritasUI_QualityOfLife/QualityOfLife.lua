@@ -5940,6 +5940,12 @@ SlashCmdList["VERITASUI_QOL"] = function(msg)
     end
     -- Guard against nil (options init not yet run, or failed) — same
     -- "still loading" pattern as PriorityRotation / ZoneQuests / AH.
+    -- In combat Blizzard refuses to open Options for an AddOn ("Interface action failed", owner-measured for /pr and
+    -- /interface, audit 2026-12-11 P7 / C7): the same refusal (suite-wide pass).
+    if InCombatLockdown() then
+        VUI.Print("Quality of Life", VUI.COL.RED .. "Can't open Options in combat.|r")
+        return
+    end
     if settingsCategoryID then
         Settings.OpenToCategory(settingsCategoryID)
     else
@@ -6044,8 +6050,13 @@ WayCommand = function(msg)
 end
 
 -- ── Addon Compartment (minimap dropdown) ────────────────────
+-- The same combat refusal as /qol (suite-wide pass).
 function VeritasUI_QualityOfLife_OnAddonCompartmentClick()
     C_Timer.After(0, function()
+        if InCombatLockdown() then
+            VUI.Print("Quality of Life", VUI.COL.RED .. "Can't open Options in combat.|r")
+            return
+        end
         if settingsCategoryID then Settings.OpenToCategory(settingsCategoryID) end
     end)
 end

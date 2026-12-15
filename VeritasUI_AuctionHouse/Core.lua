@@ -843,6 +843,12 @@ SlashCmdList["VERITASUI_AH"] = function(msg)
     local rest = rawRest:lower()
 
     if cmd == "settings" then
+        -- In combat Blizzard refuses to open Options for an AddOn ("Interface action failed", owner-measured for /pr
+        -- and /interface, audit 2026-12-11 P7 / C7): the same refusal (suite-wide pass).
+        if InCombatLockdown() then
+            VUI.Print(AH.TAG, VUI.COL.RED .. "Can't open Options in combat.|r")
+            return
+        end
         if AH.settingsCategoryID then
             Settings.OpenToCategory(AH.settingsCategoryID)
         else
