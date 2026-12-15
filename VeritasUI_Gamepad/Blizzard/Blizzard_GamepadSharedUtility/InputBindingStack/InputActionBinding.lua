@@ -22,7 +22,7 @@ end
 	Creates OverrideBinding using key and action
 ]]
 function InputActionBinding:Bind()
-	SetOverrideBinding(UIParent, true, self.key, self.action);
+	SetOverrideBinding(VUIGP_BindingOwner, true, self.key, self.action);
 	self.set.manager:SetNewActiveKey(self);
 	self.isActive = true;
 end

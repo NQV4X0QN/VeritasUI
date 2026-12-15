@@ -13,6 +13,7 @@
 AtlasData.lua
 Atlas.lua
 Glue\InputUtil.lua
+Glue\Owner.lua
 
 # Blizzard's Forever controller UI, generated (PORT.md), in Forever's own load order.
 Blizzard\Blizzard_InputIcons\InputDeviceIconSetManager.lua

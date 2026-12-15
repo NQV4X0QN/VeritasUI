@@ -49,7 +49,7 @@ local function SetActiveInputFunctionBinding(key, boundFunction, mouseButton, re
 	local buttonForKey = GetOrCreateInputFunctionBindingButton(key);
 	ReplaceButtonClickFunc(buttonForKey, boundFunction);
 	ReplaceButtonRegisterTypes(buttonForKey, registerTypes);
-	SetOverrideBindingClick(UIParent, true, key, buttonForKey.name, mouseButton);
+	SetOverrideBindingClick(VUIGP_BindingOwner, true, key, buttonForKey.name, mouseButton);
 end
 
 function InputFunctionBinding:Init(key, boundFunction, mouseButton, registerTypes, overboundCallback)

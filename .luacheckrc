@@ -68,7 +68,7 @@ globals = {
     "VeritasUI_ZoneQuests_OnAddonCompartmentClick",
     -- VeritasUI_Gamepad (Retail controller bar, test/retail-gamepad-bar)
     "VeritasUI_GamepadDB", "SLASH_VERITASUIGAMEPAD1", "SLASH_VERITASUIGAMEPAD2",
-    "VeritasUI_Gamepad_OnAddonCompartmentClick", "VUIGP_InputUtil",
+    "VeritasUI_Gamepad_OnAddonCompartmentClick", "VUIGP_InputUtil", "VUIGP_BindingOwner",
 }
 
 -- The WoW API surface this suite actually touches. READ-ONLY: referencing them is

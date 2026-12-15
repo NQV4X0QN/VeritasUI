@@ -105,8 +105,8 @@ local function RegisterEvents()
 	VUIGP_InputUtil.RegisterGamepadUninit(Gamepad, function ()
 		SetupCVarsForInputMode(false);
 		SetGamepadModeCoreBindingContextActive(false);
-		local EDITMODE_MODERN_PRESET_LAYOUT_INDEX = Enum.EditModePresetLayouts.Modern + 1;
-		C_EditMode.SetActiveLayout(EDITMODE_MODERN_PRESET_LAYOUT_INDEX);
+		-- VeritasUI: Forever switches Edit Mode to its Modern preset here; in Retail that would replace the
+		-- player's own layout, and our bar is not part of Edit Mode (see PATCHES).
 
 		if Kiosk and Kiosk.IsEnabled() then
 			EventRegistry:UnregisterFrameEventAndCallback("PLAYER_ENTERING_WORLD", Gamepad);

@@ -28,7 +28,7 @@ end
 	Creates OverrideBinding using key, button and mouseButton
 ]]
 function InputButtonBinding:Bind()
-	SetOverrideBindingClick(UIParent, true, self.key, self.buttonToClick, self.mouseButton);
+	SetOverrideBindingClick(VUIGP_BindingOwner, true, self.key, self.buttonToClick, self.mouseButton);
 
 	self.set.manager:SetNewActiveKey(self);
 	self.isActive = true;

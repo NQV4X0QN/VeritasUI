@@ -29,7 +29,7 @@ local function ReloadBindings(self, bindingsToReload)
 			elseif binding.Unbind then
 				binding:Unbind(); -- If the old binding has specific unbind behavior, use that.
 			else
-				SetOverrideBinding(UIParent, false, key, "");
+				SetOverrideBinding(VUIGP_BindingOwner, false, key, "");
 			end
 		end
 	end
@@ -102,7 +102,7 @@ function InputBindingManager:Init()
 		-- Clear the stack down to the core set, and then explicitly clear the core set binds.
 		self:ClearBindings();
 		for key in self.coreSet:Iterator() do
-			SetOverrideBinding(UIParent, false, key, "");
+			SetOverrideBinding(VUIGP_BindingOwner, false, key, "");
 		end
 	end);
 end
