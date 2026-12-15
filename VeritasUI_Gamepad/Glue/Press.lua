@@ -1,10 +1,10 @@
 -- The press path. Forever drives its bar from Blizzard bindings (Blizzard_GamepadActionBars/Bindings.xml:
 -- GAMEPADACTIONBUTTON1-8 -> GamepadMainActionBarFrame:PressActionButton -> actionButton:Click), which Retail does
--- not have; from AddOn code that Click is blocked in combat. Here every pad key is an override binding onto one of
--- eight secure proxy buttons (type "click"); a secure header points each proxy at the matching button of the bar
--- Forever would make active (top / L2 / R2 / L2+R2, PageUnit.lua ActionBarModKeyDownStateCheck) and rebinds the
--- top bar's Jump / Interact / Back keys to Blizzard's own commands. All of it runs in the restricted environment,
--- so it keeps working in combat.
+-- not have; from AddOn code that Click is blocked in combat. Here every pad key is an override binding onto a secure
+-- proxy button (type "click") for the matching button of the bar Forever would make active (top / L2 / R2 /
+-- L2+R2, PageUnit.lua ActionBarModKeyDownStateCheck); a secure header rebinds the keys when a trigger changes and
+-- puts the top bar's Jump / Interact / Back keys on Blizzard's own commands. All of it runs in the restricted
+-- environment, so it keeps working in combat.
 --
 -- Triggers: a trigger the player emulates as a modifier (CVar GamePadEmulateShift/Ctrl/Alt) arrives as that
 -- modifier, so a state driver ([mod:shift] etc.) reads it; a trigger that is not emulated is a key, bound to a
@@ -18,13 +18,21 @@ local MODS = { "", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-S
 local TRIGGERS = { L = "PADLTRIGGER", R = "PADRTRIGGER" }
 
 local header = CreateFrame("Frame", "VUIGP_PressHeader", UIParent, "SecureHandlerStateTemplate")
+-- One proxy per bar state (0 top, 1 L2, 2 R2, 3 L2+R2) and key, each pointing at its bar button for good. The
+-- restricted code only rebinds the keys to the proxies of the active state: a "clickbutton" set from restricted
+-- code holds a frame handle, which SecureTemplates' click action cannot use (measured 2026-12-15, Lua error at
+-- SecureTemplates.lua:561), so clickbutton is set once, out of combat, to the real button.
 local proxies = {}
-for i = 1, #KEYS do
-    local p = CreateFrame("Button", "VUIGP_Press" .. i, header, "SecureActionButtonTemplate")
-    p:RegisterForClicks("AnyDown", "AnyUp")
-    p:SetAttribute("type", "click")
-    proxies[i] = p
-    header:SetFrameRef("p" .. i, p)
+for s = 0, 3 do
+    proxies[s] = {}
+    for i = 1, #KEYS do
+        local p = CreateFrame("Button", ("VUIGP_Press%d_%d"):format(s, i), header, "SecureActionButtonTemplate")
+        -- Down only: SecureTemplates' click action forwards Click(button) without the down flag, so an up would
+        -- fire the action a second time.
+        p:RegisterForClicks("AnyDown")
+        p:SetAttribute("type", "click")
+        proxies[s][i] = p
+    end
 end
 
 -- Forever's Back (MainActionBarFrame.lua SetupNonBindableBack): stop casting, else stop targeting, else clear
@@ -50,20 +58,17 @@ header:SetAttribute("apply", [[
     local l = self:GetAttribute("ldown") == 1
     local r = self:GetAttribute("rdown") == 1
     local s = (l and r) and 3 or (l and 1) or (r and 2) or 0
-    for i = 1, 8 do
-        self:GetFrameRef("p" .. i):SetAttribute("clickbutton", self:GetFrameRef("b" .. s .. "_" .. i))
-    end
+    local keys = newtable("PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1")
     local mods = newtable("", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-CTRL-SHIFT-")
     for n = 1, 8 do
         local m = mods[n]
+        for i = 1, 8 do
+            self:SetBindingClick(true, m .. keys[i], "VUIGP_Press" .. s .. "_" .. i, "LeftButton")
+        end
         if s == 0 then
             self:SetBinding(true, m .. "PAD3", "INTERACTTARGET")
             self:SetBindingClick(true, m .. "PAD2", "VUIGP_PressBack", "LeftButton")
             self:SetBinding(true, m .. "PAD1", "JUMP")
-        else
-            self:SetBindingClick(true, m .. "PAD3", "VUIGP_Press5", "LeftButton")
-            self:SetBindingClick(true, m .. "PAD2", "VUIGP_Press7", "LeftButton")
-            self:SetBindingClick(true, m .. "PAD1", "VUIGP_Press8", "LeftButton")
         end
     end
     self:SetAttribute("barstate", s)
@@ -128,12 +133,7 @@ function NS.SetPressPath(on)
     HookModifierQuery()
     local order = { bars.topBar, bars.leftBar, bars.rightBar, bars.bottomBar }   -- barstate 0-3
     for s, bar in ipairs(order) do
-        for i = 1, #KEYS do header:SetFrameRef("b" .. (s - 1) .. "_" .. i, BarButton(bar, i)) end
-    end
-    for i, key in ipairs(KEYS) do
-        for _, m in ipairs(MODS) do
-            SetOverrideBindingClick(header, true, m .. key, proxies[i]:GetName(), "LeftButton")
-        end
+        for i = 1, #KEYS do proxies[s - 1][i]:SetAttribute("clickbutton", BarButton(bar, i)) end
     end
     for side, key in pairs(TRIGGERS) do
         local mod = EmulatedModifier(key)

@@ -92,7 +92,7 @@ local function Debug()
     VUI.Print(TAG, "stack (" .. #parts .. "): " .. (#parts > 0 and table.concat(parts, "  ") or "empty"))
     local ph = _G.VUIGP_PressHeader
     if ph then
-        local p1 = _G.VUIGP_Press1 and _G.VUIGP_Press1:GetAttribute("clickbutton")
+        local p1 = _G.VUIGP_Press0_1 and _G.VUIGP_Press0_1:GetAttribute("clickbutton")
         VUI.Print(TAG, ("press: barstate=%s  PADDLEFT=%s  PAD1=%s  PADRTRIGGER=%s  proxy1->%s"
             .. "  emulate shift=%s ctrl=%s alt=%s")
             :format(tostring(ph:GetAttribute("barstate")), tostring(GetBindingAction("PADDLEFT", true)),
