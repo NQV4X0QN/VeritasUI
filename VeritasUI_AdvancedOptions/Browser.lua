@@ -465,6 +465,16 @@ local RESET_COMMAND = "/console cvar_default"
 local resetWatch, resetSettle, resetGiveUp
 
 function AO:ReportAfterResetEverything()
+    -- The settings Advanced Options makes itself (Show Help Tips) are put back from AO.db.addonCVars at every load
+    -- (Core.lua RegisterAddOnCVars): take what the reset left, or the next login restores the old choice (audit
+    -- 2026-12-11 AO-G).
+    local saved = AO.db and AO.db.addonCVars
+    if type(saved) == "table" then
+        for name in pairs(saved) do
+            local okG, live = pcall(C_CVar.GetCVar, name)
+            if okG and live ~= nil then saved[name] = tostring(live) end
+        end
+    end
     local left = 0
     for _, e in ipairs(cvarList or {}) do
         RefreshEntry(e)
@@ -647,7 +657,8 @@ function AO:BuildBrowserContent(parent, buttonBar)
     elvuiCheck:SetSize(24, 24)
     local elvuiLabel = elvuiCheck.Text or elvuiCheck.text
     if elvuiLabel then elvuiLabel:SetText("Changed by ElvUI") end
-    local elvuiTextW = (elvuiLabel and tonumber(elvuiLabel:GetStringWidth())) or 100
+    local elvuiTextW = (elvuiLabel and tonumber(elvuiLabel:GetStringWidth())) or 0
+    if elvuiTextW <= 0 then elvuiTextW = 100 end   -- 0 is not a width (audit 2026-12-11 AO-K)
     elvuiCheck:SetPoint("RIGHT", parent, "TOPRIGHT", -INSET - elvuiTextW - 4, -INSET - 11)
     elvuiCheck:Hide()
 
@@ -657,21 +668,24 @@ function AO:BuildBrowserContent(parent, buttonBar)
     changedCheck:SetSize(24, 24)
     local changedLabel = changedCheck.Text or changedCheck.text
     if changedLabel then changedLabel:SetText("Changed") end
-    local changedTextW = (changedLabel and tonumber(changedLabel:GetStringWidth())) or 60
+    local changedTextW = (changedLabel and tonumber(changedLabel:GetStringWidth())) or 0
+    if changedTextW <= 0 then changedTextW = 60 end   -- 0 is not a width (audit 2026-12-11 AO-K)
 
     -- Created after the other two: ao_changed_test finds those by creation order.
     local ellesmereCheck = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     ellesmereCheck:SetSize(24, 24)
     local ellesmereLabel = ellesmereCheck.Text or ellesmereCheck.text
     if ellesmereLabel then ellesmereLabel:SetText("Changed by EllesmereUI") end
-    local ellesmereTextW = (ellesmereLabel and tonumber(ellesmereLabel:GetStringWidth())) or 130
+    local ellesmereTextW = (ellesmereLabel and tonumber(ellesmereLabel:GetStringWidth())) or 0
+    if ellesmereTextW <= 0 then ellesmereTextW = 130 end   -- 0 is not a width (audit 2026-12-11 AO-K)
     ellesmereCheck:Hide()
 
     local daylightCheck = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     daylightCheck:SetSize(24, 24)
     local daylightLabel = daylightCheck.Text or daylightCheck.text
     if daylightLabel then daylightLabel:SetText("Changed by DaylightUI") end
-    local daylightTextW = (daylightLabel and tonumber(daylightLabel:GetStringWidth())) or 130
+    local daylightTextW = (daylightLabel and tonumber(daylightLabel:GetStringWidth())) or 0
+    if daylightTextW <= 0 then daylightTextW = 130 end   -- 0 is not a width (audit 2026-12-11 AO-K)
     daylightCheck:Hide()
 
     local function LayoutTop()

@@ -264,13 +264,19 @@ local function AttachRowTooltip(row, showTip, controls, lineY)
     band:SetColorTexture(1, 1, 1, 0.1)
     band:Hide()
     -- Lib's walk: pcall'd and capped, since the focus can be a forbidden object.
-    local function OnLine() return VUI.MouseIsWithin(row) end
+    -- The controller never moves the mouse (SmartNavigation.lua:759-810 forever), so with the Gamepad UI on the band
+    -- stays while the selected control is in this row and goes on its OnLeave instead (audit 2026-12-11 AO-L: it
+    -- flashed for one frame).
+    local function PadUI() return VUI.GamepadUIOn and VUI.GamepadUIOn() or false end
+    local function OnLine() return PadUI() or VUI.MouseIsWithin(row) end
+
     local watch = CreateFrame("Frame", nil, row)
     watch:Hide()
     watch:SetScript("OnUpdate", function(self)
         if not OnLine() then band:Hide(); self:Hide() end
     end)
     local function Light() band:Show(); watch:Show() end
+    local function PadLeave() if PadUI() then band:Hide(); watch:Hide() end end
     local function AreaWidth(w)
         local area = w / 2 - 80
         local label, x = row._label, row._labelX or 0
@@ -300,22 +306,25 @@ local function AttachRowTooltip(row, showTip, controls, lineY)
     row:SetScript("OnSizeChanged", Fit)
     row:HookScript("OnShow", function(self) band:Hide(); watch:Hide(); Fit(self) end)
     row:SetScript("OnEnter", function(self) Fit(self); Light() end)
-    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide(); PadLeave() end)
     zone:SetScript("OnEnter", function() Light(); showTip(zone, -10) end)
-    zone:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    zone:SetScript("OnLeave", function() GameTooltip:Hide(); PadLeave() end)
     row._zone = zone
     local isControl = {}
     for _, c in ipairs(controls or {}) do
         isControl[c] = true
         c:HookScript("OnEnter", function(self) Light(); showTip(self, 0) end)
-        c:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        c:HookScript("OnLeave", function() GameTooltip:Hide(); PadLeave() end)
     end
     -- Every other frame in the row (the reset button, a slider's arrows, an action button): the band only; each
     -- keeps its own tooltip.
     local function HookAll(f)
         for _, c in ipairs({ f:GetChildren() }) do
             if c ~= zone and c ~= watch then
-                if not isControl[c] and c.HookScript then c:HookScript("OnEnter", Light) end
+                if not isControl[c] and c.HookScript then
+                    c:HookScript("OnEnter", Light)
+                    c:HookScript("OnLeave", PadLeave)
+                end
                 HookAll(c)
             end
         end
@@ -335,7 +344,8 @@ end
 -- resetNames: the multi-select's list of CVars, reset together; other rows reset cfg.cvar.
 local SLIDER_RESET_RAISE = 9   -- owner, 2026-10-30: tuned in game (4, 8, 10, then 9)
 local function FinishRow(row, cfg, Refresh, resetY, resetNames)
-    local resetBtn = CreateResetButton(row, resetNames or cfg.cvar, function() Changed(cfg); Refresh() end, cfg.label)
+    local resetBtn = CreateResetButton(row, resetNames or cfg.cvar, function() Changed(cfg); Refresh(true) end,
+        cfg.label)
     resetBtn:SetPoint("RIGHT", row, "RIGHT", 8, resetY or 0)
 
     local names = NamesOf(resetNames or cfg.cvar)
@@ -705,8 +715,10 @@ function AO:CreateMultiSelect(parent, cfg)
         return table.concat(on, ", ")
     end
 
-    local function Refresh()
-        if not InCombatLockdown() then wipe(pending) end
+    local function Refresh(clearPending)
+        -- A reset (its button calls Refresh(true)) drops the ticks made in combat: the reset is what runs when combat
+        -- ends (audit 2026-12-11 AO-H).
+        if clearPending or not InCombatLockdown() then wipe(pending) end
         master:SetChecked(IsOn(masterOpt))
         if dropdown.OverrideText then dropdown:OverrideText(CurrentText()) end
     end

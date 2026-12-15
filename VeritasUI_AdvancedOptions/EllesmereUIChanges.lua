@@ -59,10 +59,12 @@ AO.ELLESMEREUI_CVARS = {
 local ipairs, format = ipairs, string.format
 
 local ELLESMEREUI_SET = {}
-for _, name in ipairs(AO.ELLESMEREUI_CVARS) do ELLESMEREUI_SET[name] = true end
+-- Keyed in lower case: CVar names are case-insensitive, and the list, the engine and Browser.lua\'s KNOWN_CVARS
+-- do not always agree on case (audit 2026-12-11 AO-F: ElvUI\'s "NameplatePersonal*" vs "nameplatePersonal*").
+for _, name in ipairs(AO.ELLESMEREUI_CVARS) do ELLESMEREUI_SET[string.lower(name)] = true end
 
 function AO:IsEllesmereUICVar(name)
-    return ELLESMEREUI_SET[name] == true
+    return type(name) == "string" and ELLESMEREUI_SET[string.lower(name)] == true
 end
 
 -- Names from the list that exist on this client and differ from Blizzard's default right now.

@@ -164,9 +164,14 @@ end
 -- C_CVar.GetCVarInfo returns value, defaultValue, isStoredServerAccount, isStoredServerCharacter,
 -- isLockedFromUser, ... (CVarDocumentation.lua:91-100, Retail and Forever). The 4th return used to
 -- be read as "locked", so per-character server CVars showed as locked in the row tooltip.
+-- isSecure / isReadOnly (6th, 7th) are settings the game will not let an AddOn change (SetCVar's
+-- RequiresNonSecureCVar / RequiresNonReadOnlyCVar, CVarDocumentation.lua:131-136): shown as locked too (audit
+-- 2026-12-11 AO-E).
 function AO:GetCVarInfo(name)
-    local ok, val, def, account, character, locked = pcall(C_CVar.GetCVarInfo, name)
-    if ok then return val, def, (account or character) and true or false, locked end
+    local ok, val, def, account, character, locked, isSecure, isReadOnly = pcall(C_CVar.GetCVarInfo, name)
+    if ok then
+        return val, def, (account or character) and true or false, (locked or isSecure or isReadOnly) and true or false
+    end
     return nil, nil, nil, nil
 end
 
@@ -175,11 +180,13 @@ function AO:SetCVar(name, value)
     if InCombatLockdown() then
         VUI.CombatQueue.Add(function()
             local ok, err = pcall(C_CVar.SetCVar, name, value)
-            if ok then
+            if ok and err == true then
                 if cdb then cdb.cvarCache[name] = value end
                 -- An AddOn-made CVar is put back from here at each load, so a change made in combat is saved
                 -- here too, or the next login restores the old choice.
-                if err ~= false and db and db.addonCVars[name] ~= nil then db.addonCVars[name] = tostring(value) end
+                if db and db.addonCVars[name] ~= nil then db.addonCVars[name] = tostring(value) end
+            elseif ok then
+                VUI.Print("Advanced Options", format(VUI.COL.RED .. "%s|r could not be changed.", name))
             else
                 VUI.Print("Advanced Options",
                     format(VUI.COL.RED .. "Failed to set %s:|r %s", name, tostring(err)))
@@ -198,14 +205,20 @@ function AO:SetCVar(name, value)
             format(VUI.COL.RED .. "Failed to set %s:|r %s", name, tostring(err)))
         return false
     end
-    if db and db.addonCVars[name] ~= nil then db.addonCVars[name] = tostring(value) end
-    -- C_CVar.SetCVar returns false, without an error, when the game has no such setting: how
-    -- Show Damage Numbers (pre-_v2 names) and Show Help Tips changed nothing for months, silently
-    -- (landmine 143). Say so.
-    if err == false then
-        VUI.Print("Advanced Options", format(VUI.COL.RED .. "%s|r is not a setting this game client has.", name))
+    -- C_CVar.SetCVar refuses without an error when the game has no such setting (landmine 143), or the setting is
+    -- secure or read-only: its preconditions' failure mode is ReturnNothing (CVarDocumentation.lua:131-136,
+    -- :208-230), so anything but true is a refusal (audit 2026-12-11 AO-E; the old `== false` let nil through as a
+    -- success and cached the value). Say so, and save nothing.
+    if err ~= true then
+        local _, def = AO:GetCVarInfo(name)
+        if def == nil then
+            VUI.Print("Advanced Options", format(VUI.COL.RED .. "%s|r is not a setting this game client has.", name))
+        else
+            VUI.Print("Advanced Options", format(VUI.COL.RED .. "%s|r is locked by the game.", name))
+        end
         return false
     end
+    if db and db.addonCVars[name] ~= nil then db.addonCVars[name] = tostring(value) end
     if cdb then cdb.cvarCache[name] = value end
     return true
 end
@@ -292,8 +305,21 @@ end
 local ef = CreateFrame("Frame")
 ef:RegisterEvent("ADDON_LOADED")
 ef:RegisterEvent("PLAYER_LOGIN")
+-- After combat the settings changed or reset during it are written (VUI.CombatQueue, drained on this event): the open
+-- window shows them then, not only when it is shown again (audit 2026-12-11 AO-H). One frame later, so the queue has
+-- run whichever frame Blizzard delivers the event to first.
+ef:RegisterEvent("PLAYER_REGEN_ENABLED")
 
 ef:SetScript("OnEvent", function(_, event, arg1)
+    if event == "PLAYER_REGEN_ENABLED" then
+        C_Timer.After(0, function()
+            local win = AO.MainWindow
+            if not (win and win:IsShown()) then return end
+            if AO.RefreshFeaturedValues then AO:RefreshFeaturedValues() end
+            if AO.RefreshBrowser then AO:RefreshBrowser() end
+        end)
+        return
+    end
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON_NAME then return end
         AO:InitDB()
