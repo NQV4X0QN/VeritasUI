@@ -1225,6 +1225,7 @@ end)
 -- UNMEASURED until the owner's test: that the restricted-environment close leaves the controller clean.
 local RADIAL_PAGE, SLOT_TRAINER, SLOT_ADDONS = 3, 6, 7
 local radialUI   -- our overlay
+local addonsAnchor   -- where the AddOns list opens while the minimap is hidden (OpenAddOnsList)
 local closer     -- the secure-handler frame that closes the radial
 
 local function CompartmentEntries()
@@ -1251,7 +1252,26 @@ local function OpenAddOnsList()
             if type(e.func) == "function" then pcall(e.func, e, { buttonName = "LeftButton" }) end
         end }
     end
-    VUI.OpenPickList(acf, items, nil, 18 * (VUI.PICK_LIST_ROW_H or 20))
+    -- The AFK screen hides the minimap (QualityOfLife.lua AFK_Enter: MinimapCluster:Hide()), and the list closes when
+    -- its anchor isn't visible (SettingsCoverDropdown.lua pick list OnUpdate), so it shut at once (owner-measured
+    -- 2026-12-14, audit Q14). Then it opens at the same place on screen, from a plain frame of ours over that spot.
+    local anchor = acf
+    if not acf:IsVisible() then
+        addonsAnchor = addonsAnchor or CreateFrame("Frame", nil, UIParent)
+        addonsAnchor:ClearAllPoints()
+        local l, b, w, h = acf:GetRect()
+        local k = (acf:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+        if l and b then
+            addonsAnchor:SetSize((w or 1) * k, (h or 1) * k)
+            addonsAnchor:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * k, b * k)
+        else
+            addonsAnchor:SetSize(1, 1)
+            addonsAnchor:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -220)
+        end
+        addonsAnchor:Show()
+        anchor = addonsAnchor
+    end
+    VUI.OpenPickList(anchor, items, nil, 18 * (VUI.PICK_LIST_ROW_H or 20))
 end
 
 local function OpenTrainer()
