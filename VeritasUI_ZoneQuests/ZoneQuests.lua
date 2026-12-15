@@ -44,6 +44,10 @@ local PERCHAR = {
     enabled               = false,
     untrackedBeforeFilter = false,
 }
+-- Not a setting: this character's own record. Lib's Copy From... and its Undo leave it as it is (audit 2026-12-11
+-- Z1; QoL's map notes are the precedent, audit 2026-11-27 L1). Copied, turning filtering off put back the OTHER
+-- character's choices.
+local KEEP_ON_COPY = { "untrackedBeforeFilter" }
 
 -- Sets PERCHAR.enabled, which the binder seeds a new character from and /vui copy re-seeds from. Read from
 -- the saved root, so it works before the binder has seeded newCharacterEnabled (nil there = an account that
@@ -283,6 +287,7 @@ end
 -- C_QuestLog.GetTimeAllowed(questID) -> total, elapsed: read the same way by Blizzard's quest tracker to draw its
 -- timer bar (Blizzard_QuestObjectiveTracker.lua:372-374, forever). QuestLogDocumentation.lua:635-650.
 local focusedTimer = {}   -- [questID] = true once focused for this run of its timer
+local timersSeeded = false   -- the first sync of the session counts running timers as focused (Z5)
 
 local function TimeLeft(questID)
     if not (C_QuestLog and C_QuestLog.GetTimeAllowed) then return nil end
@@ -319,7 +324,14 @@ local function SetupQuestTimerFrame()
     if timerFrameDone or type(qtf) ~= "table" or not qtf.SetParent then return end
     timerFrameDone = true
     local otf = _G.ObjectiveTrackerFrame
-    if UIParent and qtf:GetParent() ~= UIParent then
+    -- With the Gamepad UI on the box stays where Blizzard puts it (audit 2026-12-11 Z2): the controller reaches the
+    -- tracker's rows only among the tracker's own children (D-pad Up -> FrameShown(ObjectiveTrackerFrame),
+    -- ShortcutsActionBar.lua:64-71; Utility.lua:280-322 FindButtons walks GetChildren, forever), so moved under
+    -- UIParent its rows could never be selected. With filtering on a timed quest is always tracked, so the tracker
+    -- stays shown.
+    -- Switching the Gamepad UI reloads the game (owner-measured), so this holds for the session.
+    local padUI = VUI.GamepadUIOn and VUI.GamepadUIOn() or false
+    if UIParent and qtf:GetParent() ~= UIParent and not padUI then
         qtf:SetParent(UIParent)
         if type(otf) == "table" then   -- Blizzard's own anchor, made explicit (the XML's is to its parent)
             qtf:ClearAllPoints()
@@ -332,13 +344,21 @@ local function SetupQuestTimerFrame()
     end
     FullOpacity(qtf)
     local hooked = {}
-    local function HookRows(self)
+    -- The quest each row shows NOW (audit 2026-12-11 Z4). Blizzard sets a row's questID only when the row is first
+    -- taken from the pool and afterwards just refreshes its text (Blizzard_QuestTimer.lua:64-87 forever), so when the
+    -- first of two timers ends, row 1 shows timer 2's time but still holds quest 1. Row i shows the i-th entry of the
+    -- list Blizzard lays out (C_QuestLog.GetQuestTimers, :42), which is what is kept here. Nothing written on the row.
+    local rowQuest = setmetatable({}, { __mode = "k" })
+    local function HookRows(self, questTimers)
         FullOpacity(self)
-        for _, row in pairs(type(self.activeElements) == "table" and self.activeElements or {}) do
+        local rows = type(self.activeElements) == "table" and self.activeElements or {}
+        for i, row in pairs(rows) do
+            local t = type(questTimers) == "table" and questTimers[i]
+            if type(row) == "table" then rowQuest[row] = type(t) == "table" and t.questID or nil end
             if type(row) == "table" and row.HookScript and not hooked[row] then
                 hooked[row] = true
                 row:HookScript("OnClick", function(r)
-                    local q = r.questID
+                    local q = rowQuest[r] or r.questID
                     if type(q) == "number" and q > 0 and C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then
                         pcall(C_SuperTrack.SetSuperTrackedQuestID, q)
                     end
@@ -355,7 +375,7 @@ end
 -- immediately after a zone-change-triggered sync.
 local lastDirectSync = 0
 local SYNC_COOLDOWN  = 0.5
-local cachedQuestSet = nil   -- rebuilt on ZONE_CHANGED*, reused for QUEST_LOG_UPDATE
+local cachedQuestSet = nil   -- built on ZONE_CHANGED*; every debounced sync clears it first (ScheduleSync, v1.88.2)
 
 local function SyncTracking(verbose)
     if not db or not Enabled() or TakenOver() then
@@ -366,9 +386,9 @@ local function SyncTracking(verbose)
     local questSet = cachedQuestSet
     if not questSet then
         questSet = BuildZoneQuestSet()
-        cachedQuestSet = questSet  -- cache first build so QUEST_LOG_UPDATE
-                                   -- doesn't rebuild on every fire until the
-                                   -- first ZONE_CHANGED event invalidates it
+        cachedQuestSet = questSet  -- kept for the next direct sync (an option callback,
+                                   -- /zq on); a debounced sync clears it first, so
+                                   -- quest events always judge fresh markers (audit Z8)
     end
     local watchType = GetWatchType()
     local removed, added = 0, 0
@@ -380,6 +400,10 @@ local function SyncTracking(verbose)
         and C_SuperTrack.GetSuperTrackedQuestID()) or 0
 
     local timedNow, focusID, focusLeft = {}, nil, nil
+    -- Removes first, then adds (audit 2026-12-11 Z7): the game tracks at most 25 quests
+    -- (Constants.QuestWatchConsts.MAX_QUEST_WATCHES), so in log order a new zone's quest listed above the old
+    -- zone's could be refused before those were taken off.
+    local toAdd = {}
 
     for i = 1, C_QuestLog.GetNumQuestLogEntries() do
         local ok, info = pcall(C_QuestLog.GetInfo, i)
@@ -399,16 +423,12 @@ local function SyncTracking(verbose)
             end
 
             if pinned or inZone or superTracked or left then
-                local ok2 = pcall(C_QuestLog.AddQuestWatch, info.questID, watchType)
-                if verbose then
-                    local lbl = tag and (" (" .. tag .. ")")
-                        or (left and " (timed)")
-                        or (inZone == "instance" and " (instance)")
-                        or (inZone and " (zone)")
-                        or (superTracked and " (super-tracked)") or ""
-                    print("[ZQ sync] ADD" .. lbl .. " '" .. tostring(info.title) .. "' ok=" .. tostring(ok2))
-                end
-                if ok2 then added = added + 1 end
+                local lbl = tag and (" (" .. tag .. ")")
+                    or (left and " (timed)")
+                    or (inZone == "instance" and " (instance)")
+                    or (inZone and " (zone)")
+                    or (superTracked and " (super-tracked)") or ""
+                toAdd[#toAdd + 1] = { id = info.questID, title = info.title, lbl = lbl }
             else
                 local ok2 = pcall(C_QuestLog.RemoveQuestWatch, info.questID)
                 if verbose then
@@ -419,6 +439,19 @@ local function SyncTracking(verbose)
         end
     end
 
+    for _, q in ipairs(toAdd) do
+        local ok2 = pcall(C_QuestLog.AddQuestWatch, q.id, watchType)
+        if verbose then print("[ZQ sync] ADD" .. q.lbl .. " '" .. tostring(q.title) .. "' ok=" .. tostring(ok2)) end
+        if ok2 then added = added + 1 end
+    end
+
+    -- After a /reload or login, a timer already running is not "first seen" (audit 2026-12-11 Z5): the player may
+    -- have picked another quest over it, and the focus is taken once per timer, not once per session.
+    if not timersSeeded then
+        timersSeeded = true
+        for q in pairs(timedNow) do focusedTimer[q] = true end
+        focusID = nil
+    end
     -- A timer that ended (done, failed or abandoned) may focus again if it runs again.
     for q in pairs(focusedTimer) do if not timedNow[q] then focusedTimer[q] = nil end end
     if focusID and focusID ~= superQuestID and C_SuperTrack and C_SuperTrack.SetSuperTrackedQuestID then
@@ -541,6 +574,10 @@ local function InitializeOptions()
         PERCHAR.enabled
     )
     enableSetting:SetValueChangedCallback(function(_, value)
+        -- Another AddOn's tracker has taken over: the value is stored and nothing else happens (audit 2026-12-11
+        -- Z6). Blizzard's Defaults button sets every setting on the page, greyed or not (Blizzard_SettingsPanel.lua
+        -- :500-529 SetValueToDefault, forever), so the greyed row alone does not stop this.
+        if TakenOver() then return end
         if value then
             FinishPendingRestore()
             RecordTrackingBeforeFilter()
@@ -647,7 +684,7 @@ ef:SetScript("OnEvent", function(_, event, arg1)
         end
         SeedEnabledFromShared()
         ApplyNewCharacterEnabled()
-        db = VUI.BindScopedDB("VeritasUI_ZoneQuestsDB", UNIVERSAL, PERCHAR)
+        db = VUI.BindScopedDB("VeritasUI_ZoneQuestsDB", UNIVERSAL, PERCHAR, KEEP_ON_COPY)
         -- InitializeOptions stays at PLAYER_LOGIN: Settings.RegisterAddOnSetting captures the
         -- table it is handed, and the per-character table (`enabled`) does not exist yet here.
         ef:UnregisterEvent("ADDON_LOADED")
@@ -661,7 +698,7 @@ ef:SetScript("OnEvent", function(_, event, arg1)
         -- below is unchanged); `cdb` is this character's slot: enabled and untrackedBeforeFilter.
         SeedEnabledFromShared()
         ApplyNewCharacterEnabled()
-        db, cdb = VUI.BindScopedDB("VeritasUI_ZoneQuestsDB", UNIVERSAL, PERCHAR)
+        db, cdb = VUI.BindScopedDB("VeritasUI_ZoneQuestsDB", UNIVERSAL, PERCHAR, KEEP_ON_COPY)
         cdb = cdb or VUI.SessionCharDB("Zone Quests", PERCHAR)
 
         -- ⚠ MIGRATION MUST RUN HERE: after the char table exists, and BEFORE anything reads a
@@ -741,6 +778,8 @@ SlashCmdList["VERITASUI_ZONEQUESTS"] = function(msg)
     if msg == "off" or msg == "disable" then
         if not cdb then VUI.Print("Zone Quests", "Not ready."); return end
         if not cdb.enabled then VUI.Print("Zone Quests", "Already off."); return end
+        local whyOff = TakenOver()   -- as /zq on (Z6)
+        if type(whyOff) == "string" then VUI.Print("Zone Quests", whyOff); return end
         cdb.enabled = false
         RestoreTracking()
         VUI.Print("Zone Quests", VUI.COL.RED .. "Off.|r  /zq on to re-enable.")
@@ -856,6 +895,12 @@ SlashCmdList["VERITASUI_ZONEQUESTS"] = function(msg)
         print("  enabled (this character): " .. tostring(cdb and cdb.enabled))
 
     else
+        -- In combat Blizzard refuses to open Options for an AddOn ("Interface action failed", owner-measured for
+        -- /pr and /interface, audit 2026-12-11 P7 / C7): the same refusal (Z3).
+        if InCombatLockdown() then
+            VUI.Print("Zone Quests", VUI.COL.RED .. "Can't open Options in combat.|r")
+            return
+        end
         if settingsCategoryID then
             Settings.OpenToCategory(settingsCategoryID)
         else
@@ -865,8 +910,7 @@ SlashCmdList["VERITASUI_ZONEQUESTS"] = function(msg)
 end
 
 -- ── Addon Compartment (minimap dropdown) ────────────────────
+-- Through the slash command, so the combat refusal applies here too (Z3).
 function VeritasUI_ZoneQuests_OnAddonCompartmentClick()
-    if settingsCategoryID then
-        C_Timer.After(0, function() Settings.OpenToCategory(settingsCategoryID) end)
-    end
+    C_Timer.After(0, function() SlashCmdList["VERITASUI_ZONEQUESTS"]("") end)
 end
