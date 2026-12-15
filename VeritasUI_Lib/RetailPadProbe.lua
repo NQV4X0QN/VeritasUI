@@ -690,6 +690,43 @@ local function Atlases()
         missing))
 end
 
+-- Probe 5 (run in WoW FOREVER, Gamepad UI on): /vui gamepad bindings saves every binding the client has -- command,
+-- category, keys -- plus the controller binding mode's state, into VeritasUI_LibDB.foreverBindings. Forever's
+-- controller defaults (GAMEPADLEFTMOD / GAMEPADRIGHTMOD on the triggers, GAMEPADACTIONBUTTON1-8, OPENRADIAL, ...) come
+-- from the client, not from Blizzard's Lua or the account's bindings-cache.wtf, so only the live client can say them.
+local function Bindings()
+    local GetNumBindings, GetBinding, C_KeyBindings = _G.GetNumBindings, _G.GetBinding, _G.C_KeyBindings
+    local out = {}
+    local n = GetNumBindings and GetNumBindings() or 0
+    for i = 1, n do
+        local ok, command, category, key1, key2 = pcall(GetBinding, i)
+        if ok and command then
+            local ctx
+            if C_KeyBindings and C_KeyBindings.GetBindingContextForAction then
+                local okC, c = pcall(C_KeyBindings.GetBindingContextForAction, command)
+                ctx = okC and c or nil
+            end
+            if key1 or key2 or tostring(command):find("GAMEPAD") then
+                out[#out + 1] = { command, S(category), key1 or false, key2 or false, ctx or false }
+            end
+        end
+    end
+    local ctxId = Enum.BindingContext and Enum.BindingContext.GamepadModeInGameCore
+    local _, active = Call("C_KeyBindings.IsBindingContextActive", ctxId)
+    local _, style = Call("C_InputInterfaceStyle.GetCurrentStyle")
+    local emulate = {}
+    for _, cv in ipairs({ "GamePadEmulateShift", "GamePadEmulateCtrl", "GamePadEmulateAlt", "GamePadEmulateTapWindowMs",
+        "GamepadTargetingModifierVisualDelay", "GamepadHudModifierUsesToggle", "GamepadTargetingMode" }) do
+        emulate[cv] = CVar(cv)
+    end
+    if type(_G.VeritasUI_LibDB) ~= "table" then _G.VeritasUI_LibDB = {} end
+    local version, build = GetBuildInfo()
+    _G.VeritasUI_LibDB.foreverBindings = { build = S(version) .. "." .. S(build), contextActive = active,
+        style = style, cvars = emulate, bindings = out }
+    VUI.Print("Gamepad", ("Saved %d bindings (controller mode active=%s, style=%s). Log out to write them to disk.")
+        :format(#out, active, style))
+end
+
 function VUI.ProbeRetailPad(arg)
     if arg == "target" then Target()
     elseif arg == "context" then Context()
@@ -698,5 +735,6 @@ function VUI.ProbeRetailPad(arg)
     elseif arg == "clear" then Clear()
     elseif arg == "art" then Art()
     elseif arg == "atlases" then Atlases()
+    elseif arg == "bindings" then Bindings()
     else Report() end
 end
