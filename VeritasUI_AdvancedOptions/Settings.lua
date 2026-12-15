@@ -52,6 +52,7 @@ local function BuildMainWindow()
     win:EnableMouse(true)
     win:Hide()
     win:SetToplevel(true)
+    VUI.PadFooter(win)   -- the controller's Select / Close bar under the window (Lib)
 
     -- Wire close button through UIPanel manager
     if win.CloseButton then

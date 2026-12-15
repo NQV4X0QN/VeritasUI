@@ -77,6 +77,7 @@ local function BuildMainWindow()
     win:SetSize(PNL_W, PNL_H)
     win:EnableMouse(true)
     win:Hide()
+    VUI.PadFooter(win)   -- the controller's Select / Close bar under the window (Lib)
 
     -- Match Blizzard's primary-panel declaration. CharacterFrame's XML
     -- sets `toplevel="true"`, which causes the frame to raise above other

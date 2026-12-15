@@ -1001,6 +1001,140 @@ function VUI.PadScrollFrame(window, scroll, bar)
     if nav and nav.SetScrollFrameForFrame then pcall(nav.SetScrollFrameForFrame, nav, window, scroll) end
 end
 
+-- ── Controller: the Select / Close bar under our windows and lists (owner's request, 2026-12-14) ──
+-- Every Blizzard window and menu has its own footer under it with the Gamepad UI on (Trainer: Blizzard_TrainerUI.lua
+-- :103-108; menus: Blizzard_Menu/Menu.lua:1830-1843, Select + Close). Not Blizzard's footer object: it binds the
+-- binding stack and the shared one tainted Blizzard's next dropdown (landmine 218). Ours is the same art drawn the same
+-- way (forever Blizzard_GamepadSharedUtility/InputPrompts/InputLegendPromptGroup.lua:47-101, :250-310; InputPrompts
+-- .xml:30-49; InputPrompts.lua:215-251; Blizzard_SharedXML/Shared/InputIcons/InputIconTexture.lua:607-642):
+--   legend TOPLEFT at the window's BOTTOMLEFT (PromptedBindingFooter.lua:245-253, LEFT, 0, 0), clamped to screen;
+--   one container with atlas gamepad-footer-slot-bg + gamepad-footer-slot-frameneutral over all of it, at the
+--   window's focus glow strata and level + 1 (level 4 without one);
+--   prompts left to right: a 24 x 24 icon (the active controller's icon set, drop-shadow variant; the 76 x 75 atlases
+--   drawn 5 px past each edge), GameFontNormal text 4 px right of it; 10 px padding, 15 px between prompts; height
+--   10 + 24 + 10. Select dims (Disabled icon, text alpha 0.5) when the arrow is on nothing clickable.
+-- Blizzard shows a footer from its window's FocusGamepad and hides it from UnfocusGamepad; the controller code calls
+-- both on our window the same way, inside securecallfunction (FrameControlsManager.lua:47, :106, :651, :688;
+-- SecureHelper.lua:210-217), so the bar shows exactly when the controller is on the window. Only our own frames are
+-- touched; Blizzard's tables are only read.
+local PAD_ICON_NORMAL, PAD_ICON_DISABLED = 1, 5   -- InputIconTextureState (a local in InputIconTexture.lua:25-31)
+local function PadIconAtlas(key, state)
+    local u = _G.InputIconTextureSetUtility
+    local variant = _G.InputDeviceIconVariant
+    if not (key and u and u.GetActiveInputIconButtonTextures and variant) then return nil end
+    local ok, set = pcall(u.GetActiveInputIconButtonTextures, key, variant.Standard)
+    return ok and type(set) == "table" and set[state] or nil
+end
+local function PadIconLayout(tex, atlas)
+    tex:ClearAllPoints()
+    local info = atlas and _G.C_Texture and _G.C_Texture.GetAtlasInfo and _G.C_Texture.GetAtlasInfo(atlas)
+    if info and info.width == 76 and info.height == 75 then
+        tex:SetPoint("TOPLEFT", -5, 5)
+        tex:SetPoint("BOTTOMRIGHT", 5, -5)
+    else
+        tex:SetAllPoints()
+    end
+end
+local function PadFooterRefresh(legend)
+    local used, first = 0, true
+    for _, p in ipairs(legend.prompts) do
+        local enabled = true
+        if p.select then
+            local fn = _G.SmartNavigation_IsCurrentButtonClickable
+            local ok, on = false, false
+            if fn then ok, on = pcall(fn) end
+            enabled = ok and on and true or false
+        end
+        local atlas = PadIconAtlas(p.key, enabled and PAD_ICON_NORMAL or PAD_ICON_DISABLED)
+        if atlas and atlas ~= p.atlas then
+            p.icon:SetAtlas(atlas)
+            PadIconLayout(p.icon, atlas)
+            p.atlas = atlas
+        end
+        p.text:SetAlpha(enabled and 1 or 0.5)
+        p.textFrame:SetWidth(p.text:GetStringWidth())
+        local w = 24 + 4 + p.textFrame:GetWidth()
+        p.frame:SetSize(w, 24)
+        p.frame:ClearAllPoints()
+        if first then
+            p.frame:SetPoint("TOPLEFT", legend.container, "TOPLEFT", 10, -10)
+            used = 10 + w + 15
+            first = false
+        else
+            p.frame:SetPoint("TOPLEFT", legend.container, "TOPLEFT", used, -10)
+            used = used + w + 15
+        end
+    end
+    local width = used - 15 + 10
+    legend.container:SetSize(width, 10 + 24 + 10)
+    legend:SetSize(width, 10 + 24 + 10)
+end
+-- prompts (optional): { { key = GAMEPAD_FACE_BOTTOM, label = "Select", select = true }, ... }; default Select + Close.
+function VUI.PadFooter(window, prompts)
+    if not window or window._vuiPadFooter or not _G.GAMEPAD_FACE_BOTTOM then return end
+    prompts = prompts or {
+        { key = _G.GAMEPAD_FACE_BOTTOM, label = _G.ACTION_LABEL_SELECT or "Select", select = true },
+        { key = _G.GAMEPAD_FACE_RIGHT,  label = _G.FRAME_ACTION_CLOSE or "Close" },
+    }
+    local legend = CreateFrame("Frame", nil, window)
+    legend:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 0, 0)
+    legend:SetClampedToScreen(true)
+    legend:Hide()
+    local container = CreateFrame("Frame", nil, legend)
+    container:SetPoint("TOPLEFT", legend, "TOPLEFT")
+    local slot = container:CreateTexture()
+    slot:SetAllPoints()
+    slot:SetAtlas("gamepad-footer-slot-bg", true)
+    local border = container:CreateTexture()
+    border:SetAllPoints()
+    border:SetAtlas("gamepad-footer-slot-frameneutral", true)
+    local glow = window.GetFocusFrameGlow and window:GetFocusFrameGlow()
+    if glow then
+        container:SetFrameStrata(glow:GetFrameStrata())
+        container:SetFrameLevel(glow:GetFrameLevel() + 1)
+    else
+        container:SetFrameLevel(4)
+    end
+    legend.container = container
+    legend.prompts = {}
+    for i, def in ipairs(prompts) do
+        local f = CreateFrame("Frame", nil, container)
+        local iconFrame = CreateFrame("Frame", nil, f)
+        iconFrame:SetSize(24, 24)
+        iconFrame:SetPoint("TOPLEFT")
+        local icon = iconFrame:CreateTexture(nil, "ARTWORK")
+        local textFrame = CreateFrame("Frame", nil, f)
+        textFrame:SetSize(45.2, 11.9)
+        textFrame:SetPoint("LEFT", iconFrame, "RIGHT", 4, 0)
+        local text = textFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        text:SetJustifyH("LEFT")
+        text:SetAllPoints()
+        text:SetText(def.label)
+        legend.prompts[i] = { key = def.key, select = def.select, frame = f, icon = icon, text = text,
+                              textFrame = textFrame }
+    end
+    local elapsed = 0
+    legend:SetScript("OnUpdate", function(self, dt)
+        elapsed = elapsed + dt
+        if elapsed < 0.1 then return end
+        elapsed = 0
+        PadFooterRefresh(self)
+    end)
+    window._vuiPadFooter = legend
+    local focus, unfocus = window.FocusGamepad, window.UnfocusGamepad
+    window.FocusGamepad = function(self, ...)
+        if focus then focus(self, ...) end
+        for _, p in ipairs(legend.prompts) do p.atlas = nil end   -- the controller may have changed (icon set)
+        PadFooterRefresh(legend)
+        legend:Show()
+    end
+    window.UnfocusGamepad = function(self, ...)
+        if unfocus then unfocus(self, ...) end
+        legend:Hide()
+    end
+    return legend
+end
+
 -- Tooltip data the game is still filling in (C_TooltipInfo): it reads "Retrieving item information" IN RED
 -- (RETRIEVING_ITEM_INFO; Blizzard writes it red, forever ContainerFrame.lua:2087), not a requirement the player
 -- fails. Every "can't use" check that reads red lines asks this first (audit 2026-12-11 AH A14/A17, owner-confirmed:

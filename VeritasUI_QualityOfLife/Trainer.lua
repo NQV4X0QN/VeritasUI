@@ -776,6 +776,7 @@ local function BuildWindow()
     win:SetToplevel(true)
     win:EnableMouse(true)
     win:Hide()
+    VUI.PadFooter(win)   -- the controller's Select / Close bar under the window (Lib)
     if win.CloseButton then
         win.CloseButton:SetScript("OnClick", function(self) VUI.CloseManagedPanel(self:GetParent()) end)
     end

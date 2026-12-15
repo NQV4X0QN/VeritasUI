@@ -968,6 +968,7 @@ local function BuildPickList()
         local a = self.anchor
         if not (a and a:IsVisible()) then self:Close() end
     end)
+    VUI.PadFooter(f)   -- Select / Close under the list, as Blizzard's menus have (Menu.lua:1830-1843); our own bar
     return f
 end
 
@@ -989,7 +990,8 @@ function VUI.OpenPickList(anchor, items, onClose, maxHeight)
     pickList:Fill()
     pickList:Show()
     if GamepadUIOn() and GamepadPopup("HandlePopupShown", pickList) then pickList._vuiGamepad = true end
-    -- ⛔ NO Select / Back prompt bar (landmine 218). Blizzard's bar is ONE shared object (PromptedBindingFooter.lua:
+    -- ⛔ NOT BLIZZARD'S Select / Back prompt bar (landmine 218); the list has our own copy (Lib VUI.PadFooter).
+    -- Blizzard's bar is ONE shared object (PromptedBindingFooter.lua:
     -- 394-438, suspendFooter): showing it from our code writes its fields as ours, and the next time Blizzard's own
     -- controller code shows it -- any Blizzard dropdown in Options -- the binding change is blocked and blamed on Lib
     -- (owner 2026-12-11 23:4x, Gamepad settings dropdown, after a222bbb made it permanent). Reverted the same night.

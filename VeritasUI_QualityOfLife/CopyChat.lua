@@ -65,6 +65,7 @@ local win
 
 local function Build()
     win = CreateFrame("Frame", WIN_NAME, UIParent, "ButtonFrameTemplate")
+    VUI.PadFooter(win)   -- the controller's Select / Close bar under the window (Lib)
     win:SetSize(560, 420)
     win:SetPoint("CENTER")
     win:SetFrameStrata("DIALOG")
