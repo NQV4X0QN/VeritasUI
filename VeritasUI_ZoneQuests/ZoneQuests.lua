@@ -324,14 +324,10 @@ local function SetupQuestTimerFrame()
     if timerFrameDone or type(qtf) ~= "table" or not qtf.SetParent then return end
     timerFrameDone = true
     local otf = _G.ObjectiveTrackerFrame
-    -- With the Gamepad UI on the box stays where Blizzard puts it (audit 2026-12-11 Z2): the controller reaches the
-    -- tracker's rows only among the tracker's own children (D-pad Up -> FrameShown(ObjectiveTrackerFrame),
-    -- ShortcutsActionBar.lua:64-71; Utility.lua:280-322 FindButtons walks GetChildren, forever), so moved under
-    -- UIParent its rows could never be selected. With filtering on a timed quest is always tracked, so the tracker
-    -- stays shown.
-    -- Switching the Gamepad UI reloads the game (owner-measured), so this holds for the session.
-    local padUI = VUI.GamepadUIOn and VUI.GamepadUIOn() or false
-    if UIParent and qtf:GetParent() ~= UIParent and not padUI then
+    -- Moved with the Gamepad UI on too. Audit 2026-12-11 Z2 kept it in the tracker so the controller could select
+    -- its rows (source: D-pad Up -> FrameShown(ObjectiveTrackerFrame), ShortcutsActionBar.lua:64-71 forever), but
+    -- the owner measured that D-pad Up does not enter the tracker in Forever (2026-12-14), so that gained nothing.
+    if UIParent and qtf:GetParent() ~= UIParent then
         qtf:SetParent(UIParent)
         if type(otf) == "table" then   -- Blizzard's own anchor, made explicit (the XML's is to its parent)
             qtf:ClearAllPoints()
