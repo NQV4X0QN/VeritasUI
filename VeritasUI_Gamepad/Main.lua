@@ -82,7 +82,7 @@ end
 -- the controller UI is on. Two suspects: the GamepadModeInGameCore binding context Core.lua activates (ctx toggles
 -- it), and SharedUtility's stick listener frame, which takes stick input while enabled (axis turns it off).
 local ctxOff = false
--- luacheck: globals C_KeyBindings C_GamePad GetBindingAction
+-- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames C_Console IsMouselooking
 local function Sticks(sub)
     local listener = _G.inputBindingAxisListener
     if sub == "ctx" then
@@ -119,6 +119,35 @@ local function Sticks(sub)
     end
 end
 
+-- /gamepad scan (temporary, test branch): the ctx and axis toggles did not bring the sticks back (owner,
+-- 2026-12-15), so snapshot everything that can take the sticks -- every frame taking gamepad stick or button input,
+-- and every CVar -- into VeritasUI_GamepadDB.scan[on|off], to be diffed after a /reload saves it.
+local function Scan()
+    local label = db.enabled and "on" or "off"
+    local frames, cvars = {}, {}
+    local f = EnumerateFrames()
+    while f do
+        local ok, stick = pcall(f.IsGamePadStickEnabled, f)
+        local ok2, button = pcall(f.IsGamePadButtonEnabled, f)
+        if (ok and stick) or (ok2 and button) then
+            local okn, name = pcall(f.GetDebugName, f)
+            frames[#frames + 1] = (okn and name or "?") .. (stick and " STICK" or "") .. (button and " BUTTON" or "")
+                .. (f:IsVisible() and " visible" or "")
+        end
+        f = EnumerateFrames(f)
+    end
+    for _, c in ipairs(C_Console.GetAllCommands()) do
+        if c.commandType == Enum.ConsoleCommandType.Cvar then
+            cvars[c.command] = C_CVar.GetCVar(c.command)
+        end
+    end
+    db.scan = db.scan or {}
+    db.scan[label] = { frames = frames, cvars = cvars, time = date("%H:%M:%S"),
+        mouselook = IsMouselooking and IsMouselooking() or nil }
+    VUI.Print(TAG, ("Scan '%s' saved: %d frames take pad input. /reload to write it to disk."):format(label, #frames))
+    for _, line in ipairs(frames) do VUI.Print(TAG, "  " .. line) end
+end
+
 SLASH_VERITASUIGAMEPAD1 = "/gamepad"
 SLASH_VERITASUIGAMEPAD2 = "/gp"
 SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
@@ -126,6 +155,7 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     if (msg or ""):lower():match("^%s*debug") then Debug(); return end
     local sub = (msg or ""):lower():match("^%s*(%a+)")
     if sub == "sticks" or sub == "ctx" or sub == "axis" then Sticks(sub); return end
+    if sub == "scan" then Scan(); return end
     if VUI.IS_FOREVER then
         VUI.Print(TAG, "WoW Forever has Blizzard's own: Options > Gameplay > Gamepad.")
         return
