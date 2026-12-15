@@ -223,11 +223,55 @@ local function Context()
         before, okA and "ok" or a, during, okD == true and "ok" or (okD == "skipped" and "skipped" or d), after))
 end
 
+-- Probe 3: which controller-bar art Retail can draw. Retail's atlas table has 273 gamepad atlases (sheet file 8367162,
+-- the older art); Forever's bar uses newer ones (sheet file 8532526, e.g. ...-border-normal) that Retail's atlas table
+-- lacks (KethoDoc AtlasInfo dumps, 12.1.7.71263 vs 1.60.1.71139). Top row: Forever's file drawn by ID with Forever's
+-- coordinates -- blank cells = the file is not in Retail. Bottom row: Retail's own atlases (red = atlas missing).
+local FOREVER_SHEET = 8532526
+local FOREVER_ART = {   -- label, left, right, top, bottom (Forever AtlasInfo)
+    { "circle border", 0.49853515625, 0.52978515625, 0.0009765625, 0.0634765625 },
+    { "square border", 0.75634765625, 0.78759765625, 0.0654296875, 0.1279296875 },
+    { "circle A", 0.82080078125, 0.85205078125, 0.0009765625, 0.0634765625 },
+    { "square D-pad", 0.56298828125, 0.59423828125, 0.2587890625, 0.3212890625 },
+    { "trigger glow", 0.93701171875, 0.99951171875, 0.18798828125, 0.25244140625 },
+}
+local RETAIL_ART = {
+    "gamepad-actionbar-circleslot-frame", "gamepad-actionbar-squareslot-frame",
+    "gamepad-actionbar-circleslot-empty-xba", "gamepad-actionbar-squareslot-empty-dpadleft", "gamepad-actionbar-bg",
+}
+local artFrame
+local function Art()
+    if artFrame then artFrame:SetShown(not artFrame:IsShown()); return end
+    artFrame = CreateFrame("Frame", nil, UIParent)
+    artFrame:SetSize(5 * 90, 2 * 100)
+    artFrame:SetPoint("CENTER", 0, 120)
+    local function Cell(row, col, label)
+        local t = artFrame:CreateTexture(nil, "ARTWORK")
+        t:SetSize(64, 64)
+        t:SetPoint("TOPLEFT", (col - 1) * 90, -(row - 1) * 100)
+        local fs = artFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetPoint("TOP", t, "BOTTOM", 0, -2)
+        fs:SetText(label)
+        return t
+    end
+    for i, a in ipairs(FOREVER_ART) do
+        local t = Cell(1, i, "F: " .. a[1])
+        t:SetTexture(FOREVER_SHEET)
+        t:SetTexCoord(a[2], a[3], a[4], a[5])
+    end
+    for i, name in ipairs(RETAIL_ART) do
+        local t = Cell(2, i, "R: " .. (name:gsub("^gamepad%-actionbar%-", "")))
+        if not t:SetAtlas(name) then t:SetColorTexture(1, 0, 0, 0.5) end
+    end
+    VUI.Print("Gamepad", "Art shown above the centre of the screen; " .. C.YELLOW .. "/vui gamepad art|r hides it.")
+end
+
 function VUI.ProbeRetailPad(arg)
     if arg == "target" then Target()
     elseif arg == "context" then Context()
     elseif arg == "load" then Load()
     elseif arg == "place" then Place()
     elseif arg == "clear" then Clear()
+    elseif arg == "art" then Art()
     else Report() end
 end
