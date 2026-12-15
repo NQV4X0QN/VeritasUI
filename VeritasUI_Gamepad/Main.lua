@@ -78,11 +78,52 @@ local function Debug()
     end
 end
 
+-- /gamepad sticks | ctx | axis (temporary, test branch): owner 2026-12-15 -- thumbsticks do nothing in Retail while
+-- the controller UI is on. Two suspects: the GamepadModeInGameCore binding context Core.lua activates (ctx toggles
+-- it), and SharedUtility's stick listener frame, which takes stick input while enabled (axis turns it off).
+local ctxOff = false
+local function Sticks(sub)
+    local listener = _G.inputBindingAxisListener
+    if sub == "ctx" then
+        ctxOff = not ctxOff
+        if ctxOff then
+            C_KeyBindings.DeactivateBindingContext(Enum.BindingContext.GamepadModeInGameCore)
+        else
+            C_KeyBindings.ActivateBindingContext(Enum.BindingContext.GamepadModeInGameCore)
+        end
+        VUI.Print(TAG, "Gamepad binding context " .. (ctxOff and "OFF" or "ON") .. " -- try the sticks now.")
+        return
+    elseif sub == "axis" and listener then
+        listener:EnableGamePadStick(false)
+        VUI.Print(TAG, "Stick listener OFF -- try the sticks now.")
+        return
+    end
+    VUI.Print(TAG, ("GamePadEnable=%s  listener stick=%s  context=%s"):format(tostring(GetCVar("GamePadEnable")),
+        tostring(listener and listener:IsGamePadStickEnabled()), ctxOff and "off (by ctx)" or "as Blizzard set it"))
+    local b = {}
+    for _, k in ipairs({ "PADLSTICKUP", "PADLSTICKLEFT", "PADRSTICKUP", "PADRSTICKLEFT", "PADLSTICK", "PADRSTICK" }) do
+        b[#b + 1] = k .. "=" .. tostring(GetBindingAction(k, true))
+    end
+    VUI.Print(TAG, "bindings: " .. table.concat(b, "  "))
+    local st = C_GamePad.GetDeviceMappedState()
+    if st and st.sticks then
+        for i = 1, st.stickCount do
+            local s = st.sticks[i]
+            VUI.Print(TAG, ("stick %d %s x=%.2f y=%.2f len=%.2f"):format(i, tostring(C_GamePad.StickIndexToConfigName(i - 1)),
+                s.x or 0, s.y or 0, s.len or 0))
+        end
+    else
+        VUI.Print(TAG, "No controller state (C_GamePad.GetDeviceMappedState returned nil).")
+    end
+end
+
 SLASH_VERITASUIGAMEPAD1 = "/gamepad"
 SLASH_VERITASUIGAMEPAD2 = "/gp"
 SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     if not db then return end
     if (msg or ""):lower():match("^%s*debug") then Debug(); return end
+    local sub = (msg or ""):lower():match("^%s*(%a+)")
+    if sub == "sticks" or sub == "ctx" or sub == "axis" then Sticks(sub); return end
     if VUI.IS_FOREVER then
         VUI.Print(TAG, "WoW Forever has Blizzard's own: Options > Gameplay > Gamepad.")
         return
