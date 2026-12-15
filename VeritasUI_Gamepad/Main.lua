@@ -82,7 +82,7 @@ end
 -- the controller UI is on. Two suspects: the GamepadModeInGameCore binding context Core.lua activates (ctx toggles
 -- it), and SharedUtility's stick listener frame, which takes stick input while enabled (axis turns it off).
 local ctxOff = false
--- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames C_Console IsMouselooking
+-- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames ConsoleGetAllCommands
 local function Sticks(sub)
     local listener = _G.inputBindingAxisListener
     if sub == "ctx" then
@@ -150,13 +150,29 @@ local function Scan()
         if stick == nil or button == nil then unknown = unknown + 1 end
         if stick or button then
             local okn, name = pcall(f.GetDebugName, f)
-            frames[#frames + 1] = (okn and Truth(name) ~= nil and name or "?") .. (stick and " STICK" or "")
-                .. (button and " BUTTON" or "") .. (Truth(f:IsVisible()) and " visible" or "")
+            name = okn and Truth(name) ~= nil and name or "?"
+            local extra = ""
+            if name == "inputBindingAxisListener" then
+                -- Which stick a bound function (or a wait for the stick to centre) is holding the listener on.
+                local function side(t)
+                    return t and ((t.func and "func" or "-") .. (t.waitForCentering and "/wait" or ""))
+                end
+                extra = (" [%s] L=%s R=%s"):format(f == _G.inputBindingAxisListener and "ours" or "Retail's",
+                    tostring(side(f.left)), tostring(side(f.right)))
+            end
+            frames[#frames + 1] = name .. (stick and " STICK" or "") .. (button and " BUTTON" or "")
+                .. (Truth(f:IsVisible()) and " visible" or "") .. extra
         end
         f = EnumerateFrames(f)
     end
-    for _, c in ipairs(C_Console.GetAllCommands()) do
-        if c.commandType == Enum.ConsoleCommandType.Cvar then
+    local sn = _G.SmartNavigation
+    if sn then
+        frames[#frames + 1] = ("Retail SmartNavigation: shown=%s bindingActive=%s rightStickScrolling=%s"):format(
+            tostring(Truth(sn:IsShown())), tostring(sn.bindingActive), tostring(sn.rightStickScrolling))
+    end
+    local okc, cmds = pcall(ConsoleGetAllCommands)
+    for _, c in ipairs(okc and type(cmds) == "table" and cmds or {}) do
+        if c.commandType == (Enum.ConsoleCommandType and Enum.ConsoleCommandType.Cvar or 0) then
             local ok, v = pcall(C_CVar.GetCVar, c.command)
             if ok and Truth(v) ~= nil then cvars[c.command] = v end
         end
