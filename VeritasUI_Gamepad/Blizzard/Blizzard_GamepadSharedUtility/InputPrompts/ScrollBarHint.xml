@@ -1,0 +1,21 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\..\Blizzard_SharedXML\UI.xsd">
+	<Frame name="VUIGP_GamepadScrollBarHintTemplate" mixin="VUIGP_GamepadScrollBarHintMixin" hidden="true" virtual="true">
+		<Size x="32" y="32"/>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+		<Layers>
+			<Layer level="ARTWORK" textureSubLevel="1">
+				<Texture parentKey="Texture" file="Interface\AddOns\VeritasUI_Gamepad\Art\8281847"><TexCoords left="0.4580078125" right="0.5322265625" top="0.6025390625" bottom="0.67578125"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="-8" y="8"/>
+						<Anchor point="BOTTOMRIGHT" x="8" y="-8"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+	</Frame>
+	
+	<Frame name="VUIGP_GamepadScrollBarHint" inherits="VUIGP_GamepadScrollBarHintTemplate" parent="UIParent"/>
+</Ui>

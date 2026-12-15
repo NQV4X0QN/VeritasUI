@@ -1,0 +1,82 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\Blizzard_SharedXML\UI.xsd">
+
+	<CheckButton name="VUIGP_GamepadFlyoutPopupButtonBaseTemplate" inherits="SmallActionButtonTemplate, FlyoutPopupButtonTemplate, SecureFrameTemplate" virtual="true">
+		<Size x="32" y="32"/>
+		<DisabledTexture parentKey="DisabledTexture"/>
+		<Layers>
+			<Layer level="OVERLAY">
+				<Texture parentKey="CheckedOverlayTexture"/>
+			</Layer>
+		</Layers>
+	</CheckButton>
+
+	<CheckButton name="VUIGP_GamepadFlyoutPopupButtonTemplate" inherits="VUIGP_GamepadFlyoutPopupButtonBaseTemplate" virtual="true">
+		<Mixins>
+			<Mixin key="VUIGP_GamepadFlyoutPopupButtonMixin"/>
+		</Mixins>
+		<Scripts>
+			<OnShow method="OnShow"/>
+			<OnHide method="OnHide"/>
+			<OnEvent method="OnEvent"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+			<OnMouseDown method="OnMouseDown"/>
+			<OnMouseUp method="OnMouseUp"/>
+		</Scripts>
+	</CheckButton>
+
+	<Frame name="VUIGP_GamepadFlyoutTemplate" frameStrata="DIALOG" frameLevel="10" inherits="SecureFrameTemplate" virtual="true">
+		<Size x="200" y="200"/>
+		<Mixins>
+			<Mixin key="FlyoutPopupMixin"/>
+			<Mixin key="VUIGP_GamepadFlyoutMixin"/>
+		</Mixins>
+		<KeyValues>
+			<KeyValue key="buttonTemplate" type="string" value="VUIGP_GamepadFlyoutPopupButtonTemplate"/>
+			<KeyValue key="showAllRanks" type="boolean" value="false"/>
+		</KeyValues>
+		<Layers>
+			<Layer level="BACKGROUND" textureSubLevel="0">
+				<Texture parentKey="Background">
+					<Anchors>
+						<Anchor point="CENTER"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="BACKGROUND" textureSubLevel="1">
+				<Texture parentKey="SlotBackdrop1" parentArray="SlotBackdrops"/>
+				<Texture parentKey="SlotBackdrop2" parentArray="SlotBackdrops"/>
+				<Texture parentKey="SlotBackdrop3" parentArray="SlotBackdrops"/>
+				<Texture parentKey="SlotBackdrop4" parentArray="SlotBackdrops"/>
+				<Texture parentKey="SlotBackdrop5" parentArray="SlotBackdrops"/>
+				<Texture parentKey="SlotBackdrop6" parentArray="SlotBackdrops"/>
+				<Texture parentKey="SlotBackdrop7" parentArray="SlotBackdrops"/>
+				<Texture parentKey="SlotBackdrop8" parentArray="SlotBackdrops"/>
+			</Layer>
+			<Layer level="BACKGROUND" textureSubLevel="2">
+				<Texture parentKey="SelectionIndicator" file="Interface\AddOns\VeritasUI_Gamepad\Art\8244963" hidden="true"><Size x="34" y="100"/><TexCoords left="0.7392578125" right="0.8056640625" top="0.0009765625" bottom="0.1962890625"/>
+					<Anchors>
+						<Anchor point="CENTER"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnShow method="OnShow"/>
+			<OnHide method="OnHide"/>
+		</Scripts>
+		<Frames>
+			<Frame parentKey="SelectionArrow" hidden="true">
+				<Size x="21" y="35"/>
+				<Layers>
+					<Layer level="OVERLAY">
+						<Texture parentKey="Texture" file="Interface\AddOns\VeritasUI_Gamepad\Art\6227249" setAllPoints="true"><TexCoords left="0.01708984375" right="0.03759765625" top="0.1298828125" bottom="0.1982421875"/></Texture>
+					</Layer>
+				</Layers>
+			</Frame>
+		</Frames>
+	</Frame>
+
+</Ui>
