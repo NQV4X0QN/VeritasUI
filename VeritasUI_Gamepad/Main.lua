@@ -104,6 +104,26 @@ end
 
 local function CharKey() return UnitName("player") .. "-" .. GetRealmName() end
 
+-- Edit Mode hiding bars 1-8 is not the last word: Retail's ActionBarController shows Action Bar 1 itself whenever the
+-- action bar state changes (ActionBarController.lua ValidateActionBarTransition: MainActionBar:Show(), then
+-- MultiActionBar_Update), gated only on InputUtil.IsMKBUIEnabled(), which Retail always reports (probe 1). Owner
+-- 2026-12-15: dismounting (bonus bar 5 -> none) brought Action Bar 1 back, in the top left corner because
+-- "Gamepad" holds no position for it; the same call is the likely cause of the bars shown for 3 s after login.
+-- Forever never shows them with the controller UI on (that gate is false there). Here they go under a hidden
+-- parent while the controller UI is on, so Blizzard's Show() leaves them unseen and unclickable; turning the
+-- controller UI off reloads, which puts them back.
+local BAR_FRAMES = { "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft",
+    "MultiBar5", "MultiBar6", "MultiBar7" }
+local barHider = CreateFrame("Frame")
+barHider:Hide()
+local function HideKeyboardBars()
+    if InCombatLockdown() then NS.AfterCombat(barHider, "hide", HideKeyboardBars); return end
+    for _, name in ipairs(BAR_FRAMES) do
+        local bar = _G[name]
+        if bar and bar:GetParent() ~= barHider then bar:SetParent(barHider) end
+    end
+end
+
 local function SetGamepadLayout(on)
     local info = C_EditMode.GetLayouts()
     if not (info and info.activeLayout) then return end
@@ -117,6 +137,7 @@ local function SetGamepadLayout(on)
         end
         if info.activeLayout ~= index then db.prevLayout[key] = db.prevLayout[key] or info.activeLayout end
         C_EditMode.SetActiveLayout(index)
+        HideKeyboardBars()
         -- TEMPORARY (test branch): what the game made of it, after Edit Mode's login reconcile and our re-apply.
         C_Timer.After(5, function()
             local now = C_EditMode.GetLayouts()
