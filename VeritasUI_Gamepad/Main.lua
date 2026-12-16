@@ -630,11 +630,10 @@ local function UnitTitle(u)
     return text
 end
 
-local function PlateProbe(arg)
-    if InCombatLockdown() then VUI.Print(TAG, "Not in combat."); return end
-    -- Probe 3f (owner 2026-12-16): calibrate our name's size against Blizzard's by measurement, not by reading the
-    -- nameplate (restricted). Each toggle prints what an AddOn CAN read that might drive Blizzard's size: camera zoom
-    -- (GetCameraZoom, camera to player) and the coarse distance checks to the interact target.
+-- Probe 3f (owner 2026-12-16): calibrate our name's size against Blizzard's by measurement, not by reading the
+-- nameplate (restricted). /gamepad measure prints what an AddOn CAN read that might drive Blizzard's size (camera
+-- zoom, camera to player; coarse distance checks to the interact target) without touching anything on screen.
+local function Measure()
     local okD, d = pcall(function()
         local t = "softinteract"
         return ("zoom=%.2f interactRange=%s within8yd=%s within28yd=%s"):format(GetCameraZoom(),
@@ -642,6 +641,10 @@ local function PlateProbe(arg)
             tostring(CheckInteractDistance(t, 4)))
     end)
     VUI.Print(TAG, "measure: " .. (okD and d or ("error " .. tostring(d))))
+end
+
+local function PlateProbe(arg)
+    if InCombatLockdown() then VUI.Print(TAG, "Not in combat."); return end
     local k, n = (arg or ""):match("^(%a+)%s+(%-?%d+%.?%d*)")
     if k and PLATE_KEYS[k] then
         db[PLATE_KEYS[k]] = tonumber(n)
@@ -833,6 +836,7 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     if sub == "sticks" or sub == "ctx" or sub == "axis" then Sticks(sub); return end
     if sub == "scan" then Scan(); return end
     if sub == "stance" then Stance(); return end
+    if sub == "measure" then Measure(); return end
     if sub == "plate" then PlateProbe((msg or ""):lower():match("^%s*plate%s+(.+)")); return end
     if VUI.IS_FOREVER then
         VUI.Print(TAG, "WoW Forever has Blizzard's own: Options > Gameplay > Gamepad.")
