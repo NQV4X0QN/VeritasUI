@@ -13,6 +13,7 @@ local _, NS = ...
 -- luacheck: globals TargetFrame_OpenMenu TargetFrame C_GamepadUI SetRaidTarget ERR_GENERIC_NO_TARGET UnitClassBase
 -- luacheck: globals VUIGP_GetNextHostileRaidTargetMarkerIndex VUIGP_GetNextFriendlyRaidTargetMarkerIndex
 -- luacheck: globals INVSLOT_RANGED INVSLOT_MAINHAND C_SpellBook GetCVarBool RunNextFrame VUIGP_TrackedNextMarker
+-- luacheck: globals GetUIPanel GameMenuFrame UISpecialFrames ContainerFrameCombinedBags NUM_CONTAINER_FRAMES
 
 -- GAMEPADACTIONBUTTON1-8 (probe 5b): D-pad left/up/right/down, then X/Y/B/A (PAD3/PAD4/PAD2/PAD1).
 local KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
@@ -251,6 +252,48 @@ header:SetAttribute("_onstate-lshoulder", [[
 -- with the right stick through its own binding code, which is AddOn code here and is refused in combat; so in
 -- combat Menu is Blizzard's TOGGLEGAMEMENU (the owner's own Menu binding) and the radial is out of combat only.
 -- View (TOGGLEUIFOCUS, window navigation) is not built: it keeps the player's own binding.
+--
+-- Circle on a window. Forever's B closes the window it is on (FrameControlsManager, not built here); with no window
+-- it is Back. Here, while any window is open, B is Blizzard's TOGGLEGAMEMENU -- the Escape key, which closes the open
+-- windows first -- and Back otherwise. Which windows are open is not visible to secure code, so it is looked at
+-- out of combat (the panel manager's slots, UISpecialFrames, the bags, the game menu: what Escape closes) and
+-- handed to the header; in combat B keeps what it was when combat began. Owner 2026-12-15: B did not close bags,
+-- the map, talents or the game menu.
+local CLOSE_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
+local function AnyWindowOpen()
+    for _, slot in ipairs(CLOSE_SLOTS) do
+        if GetUIPanel(slot) then return true end
+    end
+    if GameMenuFrame and GameMenuFrame:IsShown() then return true end
+    for _, name in ipairs(UISpecialFrames or {}) do
+        local f = _G[name]
+        if f and f.IsShown and f:IsShown() then return true end
+    end
+    if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then return true end
+    for i = 1, NUM_CONTAINER_FRAMES or 0 do
+        local f = _G["ContainerFrame" .. i]
+        if f and f:IsShown() then return true end
+    end
+    return false
+end
+local winWatch = CreateFrame("Frame")
+local winElapsed, winOpen = 0, nil
+winWatch:SetScript("OnUpdate", function(_, elapsed)
+    winElapsed = winElapsed + elapsed
+    if winElapsed < 0.1 or InCombatLockdown() then return end
+    winElapsed = 0
+    local open = AnyWindowOpen()
+    if open == winOpen then return end
+    winOpen = open
+    header:SetAttribute("winopen", open and 1 or 0)
+    if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
+end)
+winWatch:Hide()
+local function WatchWindows(on)
+    winOpen = nil
+    header:SetAttribute("winopen", 0)
+    winWatch:SetShown(on)
+end
 local menuButton = CreateFrame("Button", "VUIGP_PressMenu", header)
 menuButton:SetScript("OnClick", function()
     if VUIGP_GamepadMode and VUIGP_GamepadMode.OpenRadial then VUIGP_GamepadMode.OpenRadial() end
@@ -292,7 +335,11 @@ header:SetAttribute("apply", [[
                 self:SetBinding(true, m .. "PAD3", "INTERACTTARGET")
             end
             self:SetBindingClick(true, m .. "PAD4", "VUIGP_PressInspect", "LeftButton")
-            self:SetBindingClick(true, m .. "PAD2", "VUIGP_PressBack", "LeftButton")
+            if self:GetAttribute("winopen") == 1 then
+                self:SetBinding(true, m .. "PAD2", "TOGGLEGAMEMENU")
+            else
+                self:SetBindingClick(true, m .. "PAD2", "VUIGP_PressBack", "LeftButton")
+            end
             self:SetBinding(true, m .. "PAD1", "JUMP")
         end
     end
@@ -490,6 +537,7 @@ function NS.SetPressPath(on)
     UnregisterStateDriver(header, "interact")
     UnregisterStateDriver(header, "lshoulder")
     UnregisterStateDriver(header, "menu")
+    WatchWindows(on)
     header:SetAttribute("ldown", 0)
     header:SetAttribute("rdown", 0)
     header:SetAttribute("lsdown", 0)
