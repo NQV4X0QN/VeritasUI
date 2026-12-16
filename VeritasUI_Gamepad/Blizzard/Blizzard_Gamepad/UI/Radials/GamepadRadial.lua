@@ -1169,7 +1169,7 @@ function VUIGP_GamepadRadialContextMenuMixin:Init(radial)
 		[GAMEPAD_DPAD_TOP] = emoteContextOptionHandler,
 		[GAMEPAD_DPAD_BOTTOM] = BasicContextOptionHandler.Create({
 			label = VUIGP_RADIAL_LABEL_TOGGLE_SIT,
-			action = ToggleSit,
+			action = function() VUIGP_ToggleSit(); end, -- VeritasUI: see PATCHES
 		}),
 	};
 

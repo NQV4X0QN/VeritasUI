@@ -14,6 +14,7 @@ local _, NS = ...
 -- luacheck: globals VUIGP_GetNextHostileRaidTargetMarkerIndex VUIGP_GetNextFriendlyRaidTargetMarkerIndex
 -- luacheck: globals INVSLOT_RANGED INVSLOT_MAINHAND C_SpellBook GetCVarBool RunNextFrame VUIGP_TrackedNextMarker
 -- luacheck: globals GetUIPanel GameMenuFrame UISpecialFrames ContainerFrameCombinedBags NUM_CONTAINER_FRAMES
+-- luacheck: globals VUIGP_ToggleSit
 
 -- GAMEPADACTIONBUTTON1-8 (probe 5b): D-pad left/up/right/down, then X/Y/B/A (PAD3/PAD4/PAD2/PAD1).
 local KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
@@ -294,6 +295,18 @@ local function WatchWindows(on)
     header:SetAttribute("winopen", 0)
     winWatch:SetShown(on)
 end
+
+-- The main radial's Sit / Stand (D-pad down). Forever calls ToggleSit, which the game refuses to AddOn code; the sit
+-- and stand emotes are open to it (C_ChatInfo.PerformEmote, as Forever's own emote page uses). Whether the character
+-- is sitting is not something AddOn code can read, so the radial remembers its own sit until the character moves.
+local sitting = false
+function VUIGP_ToggleSit()
+    sitting = not sitting
+    C_ChatInfo.PerformEmote(sitting and "Sit" or "Stand")
+end
+local moveWatch = CreateFrame("Frame")
+moveWatch:RegisterEvent("PLAYER_STARTED_MOVING")
+moveWatch:SetScript("OnEvent", function() sitting = false end)
 local menuButton = CreateFrame("Button", "VUIGP_PressMenu", header)
 menuButton:SetScript("OnClick", function()
     if VUIGP_GamepadMode and VUIGP_GamepadMode.OpenRadial then VUIGP_GamepadMode.OpenRadial() end
