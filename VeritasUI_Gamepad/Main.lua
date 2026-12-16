@@ -654,12 +654,33 @@ local function PlateProbe(arg)
         f.name:Hide()
         f.title:Hide()
         local function Restore()
-            if f.hidden then f.hidden:SetAlpha(1); f.hidden = nil end
+            if f.hidden then f.hidden:SetAlpha(1); f.hidden, f.hiddenPlate = nil, nil end
         end
         f.Restore = Restore
+        -- Hide the moment the nameplate arrives, not on the next 0.1 s tick (owner 2026-12-16: a nameplate flashed
+        -- when walking up to an NPC); restore only when THAT nameplate goes (the first version restored on any
+        -- nameplate's removal, so the hidden one came back until the next tick).
+        local elapsed = 0
+        f:RegisterEvent("NAME_PLATE_UNIT_ADDED")
         f:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
-        f:SetScript("OnEvent", Restore)
-        local last, elapsed = nil, 0
+        f:SetScript("OnEvent", function(_, event, token)
+            local plate = C_NamePlate.GetNamePlateForUnit(token)
+            local uf = plate and plate.UnitFrame
+            if event == "NAME_PLATE_UNIT_REMOVED" then
+                -- Blizzard's own handler may already have released the UnitFrame (plate.UnitFrame nil), so match
+                -- the nameplate itself; a pooled UnitFrame must never go back into the pool invisible.
+                if plate and plate == f.hiddenPlate then Restore() end
+                return
+            end
+            local ok, isSoft = pcall(UnitIsUnit, token, "softinteract")
+            if ok and isSoft and uf and PlateIsOursOnly(token) then
+                Restore()
+                uf:SetAlpha(0)
+                f.hidden, f.hiddenPlate = uf, plate
+                elapsed = 1         -- draw our name and icon this frame too
+            end
+        end)
+        local last = nil
         f:SetScript("OnUpdate", function(self, dt)
             elapsed = elapsed + dt
             if elapsed < 0.1 then return end
@@ -676,7 +697,10 @@ local function PlateProbe(arg)
                 local ours = PlateIsOursOnly(u)
                 local uf = self.plate and self.plate.UnitFrame
                 if uf ~= self.hidden then Restore() end
-                if uf and ours and not self.hidden then uf:SetAlpha(0); self.hidden = uf end
+                if uf and ours and not self.hidden then
+                    uf:SetAlpha(0)
+                    self.hidden, self.hiddenPlate = uf, self.plate
+                end
                 local okG = SetUnitCursorTexture(self.test, u, nil, nil, true)
                 local gTex = TexId(self.test)
                 local okN = SetUnitCursorTexture(self.test, u, nil, nil, false)
