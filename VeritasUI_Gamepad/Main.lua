@@ -5,6 +5,7 @@
 local _, NS = ...
 -- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames ConsoleGetAllCommands debugstack
 -- luacheck: globals IsGamePadCursorControlEnabled GetBonusBarOffset C_GamepadUI C_EditMode Constants
+-- luacheck: globals GAMEPAD_FACE_LEFT UnitIsGameObject C_NamePlate UnitIsInInteractRange UnitIsDead
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
 
@@ -559,6 +560,67 @@ local function Scan()
     for _, line in ipairs(frames) do VUI.Print(TAG, "  " .. line) end
 end
 
+-- TEMPORARY (test branch): interact-icon probe. Forever swaps the soft-interact icon for the Interact button art
+-- with SetPreferredGamepadInteractTarget, which Retail keeps for Blizzard's code (ADDON_ACTION_FORBIDDEN, measured
+-- 2026-12-15). Question: does the soft-interact target get a nameplate we may anchor to (NPCs, objects, corpses)
+-- once Blizzard's own CVar SoftTargetNameplateInteract asks for one? /gamepad plate toggles it; each change of
+-- target prints one line, and a Square is drawn above the nameplate when one is usable and in range.
+local plateProbe
+local function PlateProbe()
+    if InCombatLockdown() then VUI.Print(TAG, "Not in combat."); return end
+    if not plateProbe then
+        local f = CreateFrame("Frame", nil, UIParent)
+        f.icon = CreateFrame("Frame", nil, UIParent, "VUIGP_InputIconTextureFrameTemplate")
+        f.icon:SetSize(32, 32)
+        f.icon:SetFrameStrata("LOW")
+        pcall(f.icon.SetInputKey, f.icon, GAMEPAD_FACE_LEFT)
+        f.icon:Hide()
+        local last, elapsed = nil, 0
+        f:SetScript("OnUpdate", function(self, dt)
+            elapsed = elapsed + dt
+            if elapsed < 0.2 then return end
+            elapsed = 0
+            local u = "softinteract"
+            local exists = UnitExists(u) or UnitIsGameObject(u)
+            local ok, line = pcall(function()
+                if not exists then return "none" end
+                local plate = C_NamePlate.GetNamePlateForUnit(u, true)
+                local forbidden = plate and plate:IsForbidden() or false
+                local inRange = UnitIsInInteractRange(u)
+                self.plate = (plate and not forbidden) and plate or nil
+                self.inRange = inRange
+                return ("%s  object=%s dead=%s  inRange=%s  nameplate=%s forbidden=%s"):format(tostring(UnitName(u)),
+                    tostring(UnitIsGameObject(u)), tostring(UnitIsDead(u)), tostring(inRange),
+                    tostring(plate ~= nil), tostring(forbidden))
+            end)
+            if not ok then line = "error: " .. tostring(line) end
+            if not exists then self.plate = nil end
+            if line ~= last then last = line; VUI.Print(TAG, "plate: " .. line) end
+            local icon = self.icon
+            if self.plate and self.inRange then
+                icon:ClearAllPoints()
+                icon:SetPoint("BOTTOM", self.plate, "TOP", 0, 0)
+                icon:Show()
+            else
+                icon:Hide()
+            end
+        end)
+        plateProbe = f
+        f:Hide()
+    end
+    if plateProbe:IsShown() then
+        plateProbe:Hide()
+        plateProbe.icon:Hide()
+        C_CVar.RemoveTempCVar("SoftTargetNameplateInteract")
+        VUI.Print(TAG, "plate probe off.")
+    else
+        C_CVar.SetTempCVar("SoftTargetNameplateInteract", 1)
+        plateProbe:Show()
+        VUI.Print(TAG, ("plate probe on (SoftTargetNameplateInteract=%s)."):format(
+            tostring(GetCVar("SoftTargetNameplateInteract"))))
+    end
+end
+
 SLASH_VERITASUIGAMEPAD1 = "/gamepad"
 SLASH_VERITASUIGAMEPAD2 = "/gp"
 SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
@@ -568,6 +630,7 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     if sub == "sticks" or sub == "ctx" or sub == "axis" then Sticks(sub); return end
     if sub == "scan" then Scan(); return end
     if sub == "stance" then Stance(); return end
+    if sub == "plate" then PlateProbe(); return end
     if VUI.IS_FOREVER then
         VUI.Print(TAG, "WoW Forever has Blizzard's own: Options > Gameplay > Gamepad.")
         return
