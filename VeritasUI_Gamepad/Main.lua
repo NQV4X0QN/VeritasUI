@@ -315,6 +315,11 @@ local function Debug()
             tostring(GetBindingAction("PAD1", true)), tostring(GetBindingAction("PADRTRIGGER", true)),
             table.concat(slots, "/"), GetCVar("GamePadEmulateShift"), GetCVar("GamePadEmulateCtrl"),
             GetCVar("GamePadEmulateAlt")))
+        local rel = {}
+        for i = 1, 8 do rel[i] = tostring(ph:GetAttribute("srel" .. i)) end
+        VUI.Print(TAG, ("stance: bonus=%s  overridden bar state=%s  stance base=%s  positions=%s"):format(
+            tostring(ph:GetAttribute("bonus")), tostring(ph:GetAttribute("ostate")),
+            tostring(ph:GetAttribute("stancebase")), table.concat(rel, ",")))
     end
     local bar = _G.VUIGP_GamepadMainActionBarFrame
     local pu = bar and bar.PageUnit

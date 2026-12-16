@@ -10,7 +10,7 @@
 -- modifier, so a state driver ([mod:shift] etc.) reads it; a trigger that is not emulated is a key, bound to a
 -- secure button whose wrapped OnClick sees down and up.
 local _, NS = ...
--- luacheck: globals TargetFrame_OpenMenu TargetFrame
+-- luacheck: globals TargetFrame_OpenMenu TargetFrame C_GamepadUI
 
 -- GAMEPADACTIONBUTTON1-8 (probe 5b): D-pad left/up/right/down, then X/Y/B/A (PAD3/PAD4/PAD2/PAD1).
 local KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
@@ -145,20 +145,78 @@ local active, syncPending = false, false
 
 -- Point every proxy at its bar button's current action slot (ActionButton's self.action, from the button's ID
 -- and the page: ActionBarButton.lua UpdateWithStorageId). Out of combat only: SetAttribute on a protected frame.
+--
+-- Stance / form / skyriding bars. Forever's stance bar takes over one bar while the game has a bonus bar up (CVar
+-- GamepadStanceBarOverride: 2 L2, 3 R2, 4 L2+R2 on page 1; 5-12 the same on pages 2-3; StanceBar.lua
+-- InitializeStanceBar) and casts from the gamepad stance slots
+-- (C_GamepadUI.GetFirstGamepadActionBarStorageSlotIndexForActiveStance). Those follow the normal bars: 5 stance bars
+-- of 8 after the 96 pageable slots less the 12 reserved (ActionButtonUtil.lua IsSlotOnGamepadNormalBar), so bonus bar
+-- n starts at normal first + 84 + (n-1)*8 -- measured 2026-12-15: normal first 181, bonus offset 5, stance slot 297.
+-- The bonus bar changes in combat, so a state driver on [bonusbar:n] picks the slots in restricted code; the normal
+-- slots and which bar is taken over are set out of combat.
+local OVERRIDE_STATE = { [2] = 1, [3] = 2, [4] = 3, [5] = 0, [6] = 1, [7] = 2, [8] = 3, [9] = 0, [10] = 1, [11] = 2,
+    [12] = 3 }
+local OVERRIDE_PAGE = { [2] = 1, [3] = 1, [4] = 1, [5] = 2, [6] = 2, [7] = 2, [8] = 2, [9] = 3, [10] = 3, [11] = 3,
+    [12] = 3 }
+local BONUS_DRIVER = "[bonusbar:1] 1; [bonusbar:2] 2; [bonusbar:3] 3; [bonusbar:4] 4; [bonusbar:5] 5; 0"
+for s = 0, 3 do
+    for i = 1, #KEYS do header:SetFrameRef("p" .. s .. "_" .. i, proxies[s][i]) end
+end
+header:SetAttribute("slots", [[
+    local bonus = tonumber(self:GetAttribute("bonus")) or 0
+    local ostate = self:GetAttribute("ostate") or -1
+    local base = self:GetAttribute("stancebase")
+    for s = 0, 3 do
+        for i = 1, 8 do
+            local slot = self:GetAttribute("slot" .. s .. "_" .. i)
+            if s == ostate and bonus > 0 and base then
+                local rel = self:GetAttribute("srel" .. i)
+                if rel then slot = base + (bonus - 1) * 8 + rel end
+            end
+            self:GetFrameRef("p" .. s .. "_" .. i):SetAttribute("action", slot)
+        end
+    end
+]])
+header:SetAttribute("_onstate-bonus", [[
+    self:SetAttribute("bonus", tonumber(newstate) or 0)
+    self:RunAttribute("slots")
+]])
+
 local function SyncSlots()
     if not active then return end
     if InCombatLockdown() then syncPending = true; return end
     syncPending = false
     local frame = _G.VUIGP_GamepadMainActionBarFrame
-    local bars = frame and frame.PageUnit and frame.PageUnit.actionBars
+    local pu = frame and frame.PageUnit
+    local bars = pu and pu.actionBars
     if not bars then return end
     local order = { bars.topBar, bars.leftBar, bars.rightBar, bars.bottomBar }   -- barstate 0-3
     for s, bar in ipairs(order) do
         for i = 1, #KEYS do
             local b = BarButton(bar, i)
-            proxies[s - 1][i]:SetAttribute("action", b and b.action or nil)
+            header:SetAttribute("slot" .. (s - 1) .. "_" .. i, b and b.action or nil)
         end
     end
+    -- Which bar the stance bar takes over on the page shown now, and where each key sits within that bar's 8 slots
+    -- (the stance bar's buttons take their slots in the same order: StanceBar.lua UpdateStanceBarState).
+    local cvar = tonumber(GetCVar("GamepadStanceBarOverride"))
+    local ostate = cvar and OVERRIDE_STATE[cvar]
+    if ostate and OVERRIDE_PAGE[cvar] == (pu.GetCurrentPage and pu:GetCurrentPage()) then
+        local bar, first = order[ostate + 1], nil
+        for i = 1, #KEYS do
+            local b = BarButton(bar, i)
+            if b and b.action and (not first or b.action < first) then first = b.action end
+        end
+        for i = 1, #KEYS do
+            local b = BarButton(bar, i)
+            header:SetAttribute("srel" .. i, (b and b.action and first) and (b.action - first) or nil)
+        end
+        header:SetAttribute("ostate", ostate)
+    else
+        header:SetAttribute("ostate", -1)
+    end
+    header:SetAttribute("stancebase", C_GamepadUI.GetFirstGamepadActionStorageSlotIndex() + 84)
+    header:Execute([[ self:RunAttribute("slots") ]])
 end
 NS.SyncPressSlots = SyncSlots
 
@@ -179,6 +237,7 @@ function NS.SetPressPath(on)
     ClearOverrideBindings(header)
     UnregisterStateDriver(header, "lmod")
     UnregisterStateDriver(header, "rmod")
+    UnregisterStateDriver(header, "bonus")
     header:SetAttribute("ldown", 0)
     header:SetAttribute("rdown", 0)
     active = on and true or false
@@ -191,6 +250,7 @@ function NS.SetPressPath(on)
     HookModifierQuery()
     HookPageChanges()
     SyncSlots()
+    RegisterStateDriver(header, "bonus", BONUS_DRIVER)
     for side, key in pairs(TRIGGERS) do
         local mod = EmulatedModifier(key)
         if mod then
