@@ -260,23 +260,38 @@ header:SetAttribute("_onstate-lshoulder", [[
 -- out of combat (the panel manager's slots, UISpecialFrames, the bags, the game menu: what Escape closes) and
 -- handed to the header; in combat B keeps what it was when combat began. Owner 2026-12-15: B did not close bags,
 -- the map, talents or the game menu.
+-- Windows Escape does not close (owner 2026-12-15: the clock, opened from the main radial, stayed open; Retail's
+-- TimeManagerFrame is neither a UI panel nor in UISpecialFrames). While one is open, B hides it.
 local CLOSE_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
-local function AnyWindowOpen()
-    for _, slot in ipairs(CLOSE_SLOTS) do
-        if GetUIPanel(slot) then return true end
+local MANUAL_CLOSE = { "TimeManagerFrame" }
+local function OpenManualWindow()
+    for _, name in ipairs(MANUAL_CLOSE) do
+        local f = _G[name]
+        if f and f:IsShown() then return f end
     end
-    if GameMenuFrame and GameMenuFrame:IsShown() then return true end
+end
+local function AnyWindowOpen()
+    if OpenManualWindow() then return 2 end
+    for _, slot in ipairs(CLOSE_SLOTS) do
+        if GetUIPanel(slot) then return 1 end
+    end
+    if GameMenuFrame and GameMenuFrame:IsShown() then return 1 end
     for _, name in ipairs(UISpecialFrames or {}) do
         local f = _G[name]
-        if f and f.IsShown and f:IsShown() then return true end
+        if f and f.IsShown and f:IsShown() then return 1 end
     end
-    if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then return true end
+    if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then return 1 end
     for i = 1, NUM_CONTAINER_FRAMES or 0 do
         local f = _G["ContainerFrame" .. i]
-        if f and f:IsShown() then return true end
+        if f and f:IsShown() then return 1 end
     end
-    return false
+    return 0
 end
+local closeButton = CreateFrame("Button", "VUIGP_PressClose", header)
+closeButton:SetScript("OnClick", function()
+    local f = OpenManualWindow()
+    if f then f:Hide() end
+end)
 local winWatch = CreateFrame("Frame")
 local winElapsed, winOpen = 0, nil
 winWatch:SetScript("OnUpdate", function(_, elapsed)
@@ -286,7 +301,7 @@ winWatch:SetScript("OnUpdate", function(_, elapsed)
     local open = AnyWindowOpen()
     if open == winOpen then return end
     winOpen = open
-    header:SetAttribute("winopen", open and 1 or 0)
+    header:SetAttribute("winopen", open)
     if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
 end)
 winWatch:Hide()
@@ -348,7 +363,10 @@ header:SetAttribute("apply", [[
                 self:SetBinding(true, m .. "PAD3", "INTERACTTARGET")
             end
             self:SetBindingClick(true, m .. "PAD4", "VUIGP_PressInspect", "LeftButton")
-            if self:GetAttribute("winopen") == 1 then
+            local w = self:GetAttribute("winopen")
+            if w == 2 then
+                self:SetBindingClick(true, m .. "PAD2", "VUIGP_PressClose", "LeftButton")
+            elseif w == 1 then
                 self:SetBinding(true, m .. "PAD2", "TOGGLEGAMEMENU")
             else
                 self:SetBindingClick(true, m .. "PAD2", "VUIGP_PressBack", "LeftButton")

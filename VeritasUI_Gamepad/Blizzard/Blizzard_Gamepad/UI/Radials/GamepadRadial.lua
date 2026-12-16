@@ -764,6 +764,7 @@ function VUIGP_GamepadRadialMixin:InitializeRadialData()
 				down = "gamepad-radial-icon-shop-down",
 				disabled = "gamepad-radial-icon-shop-disabled",
 			},
+			IsEnabled = function() return false; end, -- VeritasUI: see PATCHES
 		}),
 
 		talents = MicroMenuButtonHandler.Create(TalentMicroButton, {
