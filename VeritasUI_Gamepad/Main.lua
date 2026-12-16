@@ -4,18 +4,43 @@
 -- same transition through VUIGP_InputUtil, and the choice is remembered.
 local _, NS = ...
 -- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames ConsoleGetAllCommands debugstack
--- luacheck: globals IsGamePadCursorControlEnabled GetBonusBarOffset C_GamepadUI
+-- luacheck: globals IsGamePadCursorControlEnabled GetBonusBarOffset C_GamepadUI C_EditMode
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
 
 local TAG = "Gamepad"
 local db
 
+-- Forever's controller UI runs on Blizzard's Gamepad Edit Mode preset. Retail ships the same preset
+-- (Blizzard_EditMode/Mainline/EditModePresetLayouts.lua EDIT_MODE_GAMEPAD_SYSTEM_MAP), and Blizzard's Edit Mode hides
+-- every system a layout lacks (EditModeManager.lua UpdateSystem), which the preset does for the keyboard action bars.
+-- On: remember this character's layout and select the preset. Off: put that layout back. Blizzard's own Edit Mode
+-- applies the switch from its layout event, so no Blizzard frame is touched from here. Out of combat only (Apply).
+local GAMEPAD_LAYOUT = Enum.EditModePresetLayouts.Gamepad + 1
+local MODERN_LAYOUT = Enum.EditModePresetLayouts.Modern + 1
+local function CharKey() return UnitName("player") .. "-" .. GetRealmName() end
+local function SetEditModeLayout(on)
+    local info = C_EditMode.GetLayouts()
+    if not (info and info.activeLayout) then return end
+    db.prevLayout = db.prevLayout or {}
+    local key = CharKey()
+    if on then
+        if info.activeLayout ~= GAMEPAD_LAYOUT then
+            db.prevLayout[key] = info.activeLayout
+            C_EditMode.SetActiveLayout(GAMEPAD_LAYOUT)
+        end
+    elseif info.activeLayout == GAMEPAD_LAYOUT then
+        C_EditMode.SetActiveLayout(db.prevLayout[key] or MODERN_LAYOUT)
+        db.prevLayout[key] = nil
+    end
+end
+
 local function Apply()
     if VUI.IS_FOREVER then return end      -- Forever has Blizzard's own; this module is for Retail only
     if not db.enabled then NS.SetPressPath(false) end
     VUIGP_InputUtil.SetGamepadUI(db.enabled)
     if db.enabled then NS.SetPressPath(true) end
+    SetEditModeLayout(db.enabled)
 end
 
 -- Retail's own Blizzard_GamepadSharedUtility has the same stick listener as our port (same code, same frame name;
@@ -152,6 +177,18 @@ local function Debug()
     VUI.Print(TAG, "UI focused=" .. tostring(fcm and fcm.isUIFocused) .. "  focused frame="
         .. tostring(fcm and fcm.focusedFrame and (fcm.focusedFrame.GetName and fcm.focusedFrame:GetName()) or "none"))
     VUI.Print(TAG, ("now %.1f  in combat=%s"):format(GetTime(), tostring(InCombatLockdown())))
+    -- Edit Mode: the active layout (3 = Gamepad preset), what it hid, and where the cast bar ended up (the preset
+    -- anchors it to Blizzard's GamepadMainActionBarFrame, which Retail never creates).
+    local layouts = C_EditMode.GetLayouts()
+    local cb = _G.PlayerCastingBarFrame
+    local point, rel, relPoint, x, y
+    if cb then point, rel, relPoint, x, y = cb:GetPoint(1) end
+    VUI.Print(TAG, ("layout active=%s saved=%s  MainActionBar shown=%s  MultiBarBottomLeft shown=%s  cast bar %s %s %s"
+        .. " %s %s"):format(tostring(layouts and layouts.activeLayout), tostring(db.prevLayout and
+        db.prevLayout[UnitName("player") .. "-" .. GetRealmName()]),
+        tostring(_G.MainActionBar and _G.MainActionBar:IsShown()),
+        tostring(_G.MultiBarBottomLeft and _G.MultiBarBottomLeft:IsShown()), tostring(point),
+        tostring(rel and rel.GetName and rel:GetName() or rel), tostring(relPoint), tostring(x), tostring(y)))
     -- Pad presses and trigger states, oldest first (Press.lua).
     for _, line in ipairs(NS.pressLog or {}) do print("   " .. line) end
     -- Who turns on the game's own stick cursor (owner 2026-12-15: after a fight the right stick moved the cursor

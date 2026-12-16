@@ -799,6 +799,7 @@ end
 
 function VUIGP_GamepadActionBarButtonFlyoutMixin:EnumFlyoutSlotInfo(onlyKnown)
 	local _, _, numSlots = GetFlyoutInfo(self.flyoutID);
+	numSlots = numSlots or 0; -- VeritasUI: Forever-only flyout IDs are unknown in Retail (see PATCHES).
 	local i = 0;
 
 	return function()
