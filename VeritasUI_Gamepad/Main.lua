@@ -8,6 +8,7 @@ local _, NS = ...
 -- luacheck: globals GAMEPAD_FACE_LEFT UnitIsGameObject C_NamePlate UnitIsInInteractRange UnitIsDead
 -- luacheck: globals SetUnitCursorTexture GetPhysicalScreenSize UnitCanAttack GetCVarBool TOOLTIP_UNIT_LEVEL
 -- luacheck: globals C_TooltipInfo UnitSelectionColor STANDARD_TEXT_FONT GetCameraZoom CheckInteractDistance
+-- luacheck: globals GetUIPanel
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
 
@@ -630,6 +631,74 @@ local function UnitTitle(u)
     return text
 end
 
+-- TEMPORARY (test branch): window-navigation probe 1 (2026-12-16). Retail ships Forever's SmartNavigation, but it stays
+-- off under keyboard-and-mouse style (SmartNavigation.lua:135, set true only in InitializeGamepad :189-194, reached
+-- from InputUtil's Gamepad transition) and the windows' controller footers are never built (ContainerFrame.lua
+-- :3669-3672 indexes gamepadFooter, assigned only in SetupGamepad). So the plan is our own D-pad navigator over
+-- Retail's window buttons. This asks what it would have to work with, per window open now: how many clickable
+-- buttons, how many have a global name (a key can be bound to click a NAMED button securely, even in combat), how
+-- many are protected, and what Retail's own SmartNavigation state is. /gamepad navprobe with a window open; saved to
+-- db.navProbe (read from the Mac's SavedVariables after /reload).
+local function NavCandidates(root)
+    local out, seen = {}, {}
+    local function walk(f, depth)
+        if depth > 14 or #out >= 400 or seen[f] then return end
+        seen[f] = true
+        if f.IsForbidden and f:IsForbidden() then return end
+        if not f:IsVisible() then return end
+        if f:IsObjectType("Button") and f:IsMouseEnabled() and f:GetWidth() > 2 then
+            out[#out + 1] = f
+        end
+        for _, child in ipairs({ f:GetChildren() }) do walk(child, depth + 1) end
+    end
+    walk(root, 0)
+    return out
+end
+
+local function NavProbe()
+    local windows = {}
+    for _, key in ipairs({ "left", "center", "right", "doublewide", "fullscreen" }) do
+        local w = GetUIPanel(key)
+        if w then windows[#windows + 1] = w end
+    end
+    for _, name in ipairs({ "ContainerFrameCombinedBags", "GameMenuFrame" }) do
+        local w = _G[name]
+        if w and w:IsVisible() then windows[#windows + 1] = w end
+    end
+    for i = 1, 13 do
+        local w = _G["ContainerFrame" .. i]
+        if w and w:IsVisible() then windows[#windows + 1] = w end
+    end
+    db.navProbe = db.navProbe or {}
+    if #windows == 0 then VUI.Print(TAG, "navprobe: no window open."); return end
+    local sn = _G.SmartNavigation
+    VUI.Print(TAG, ("navprobe: Retail SmartNavigation enabled=%s active=%s; combat=%s"):format(
+        tostring(sn and sn.enabled), tostring(sn and sn.GetActiveFrame and sn:GetActiveFrame() and true),
+        tostring(InCombatLockdown())))
+    for _, w in ipairs(windows) do
+        local ok, err = pcall(function()
+            local list = NavCandidates(w)
+            local named, protected = 0, 0
+            local lines = {}
+            for i, b in ipairs(list) do
+                local n = b:GetName()
+                if n then named = named + 1 end
+                if b:IsProtected() then protected = protected + 1 end
+                if i <= 40 then
+                    local x, y = b:GetCenter()
+                    lines[#lines + 1] = ("%s prot=%s at %.0f,%.0f %dx%d"):format(n or ("<" .. (b:GetDebugName() or "?")
+                        .. ">"), tostring(b:IsProtected()), x or -1, y or -1, b:GetWidth(), b:GetHeight())
+                end
+            end
+            local wname = w:GetName() or w:GetDebugName() or "?"
+            local summary = ("%s: %d buttons, %d named, %d protected"):format(wname, #list, named, protected)
+            VUI.Print(TAG, "navprobe: " .. summary)
+            db.navProbe[wname] = { time = date("%H:%M:%S"), summary = summary, buttons = lines }
+        end)
+        if not ok then VUI.Print(TAG, "navprobe error: " .. tostring(err)) end
+    end
+end
+
 -- Probe 3f (owner 2026-12-16): calibrate our name's size against Blizzard's by measurement, not by reading the
 -- nameplate (restricted). /gamepad measure prints what an AddOn CAN read that might drive Blizzard's size (camera
 -- zoom, camera to player; coarse distance checks to the interact target) without touching anything on screen.
@@ -837,6 +906,7 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     if sub == "scan" then Scan(); return end
     if sub == "stance" then Stance(); return end
     if sub == "measure" then Measure(); return end
+    if sub == "navprobe" then NavProbe(); return end
     if sub == "plate" then PlateProbe((msg or ""):lower():match("^%s*plate%s+(.+)")); return end
     if VUI.IS_FOREVER then
         VUI.Print(TAG, "WoW Forever has Blizzard's own: Options > Gameplay > Gamepad.")
