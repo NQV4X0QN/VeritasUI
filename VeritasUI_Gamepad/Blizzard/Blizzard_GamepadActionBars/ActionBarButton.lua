@@ -1143,7 +1143,9 @@ function VUIGP_GamepadActionBarStandardButtonMixin:TriggerSecureClick(button, do
 
 	if not self:HandleFlyoutClickOverride(button, down) then
 		local isSecureAction = true;
-		SecureActionButton_OnClick(self, button, down, isKeyPress, isSecureAction);
+		if self:IsProtected() then -- VeritasUI: our bar buttons are not secure (see PATCHES)
+			SecureActionButton_OnClick(self, button, down, isKeyPress, isSecureAction);
+		end
 	end
 end
 
@@ -1192,7 +1194,7 @@ function VUIGP_GamepadActionBarPetButtonMixin:OnClick(button, down)
 		PickupPetAction(self:GetID());
 		return;
 	elseif (button == "LeftButton" and (down or self.clickedUsingMouse)) then
-		CastPetAction(self:GetID());
+		-- VeritasUI: protected; the button is not secure (see PATCHES).
 		self.clickedUsingMouse = false;
 	end
 

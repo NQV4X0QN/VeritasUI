@@ -1453,7 +1453,9 @@ end
 function VUIGP_ActionBarActionButtonMixin:TriggerSecureClick(button, down)
 	local isKeyPress = false;
 	local isSecureAction = true;
-	SecureActionButton_OnClick(self, button, down, isKeyPress, isSecureAction);
+	if self:IsProtected() then -- VeritasUI: our bar buttons are not secure (see PATCHES)
+		SecureActionButton_OnClick(self, button, down, isKeyPress, isSecureAction);
+	end
 end
 
 function VUIGP_ActionBarActionButtonMixin:HandleInsufficientResourceFlash(down)

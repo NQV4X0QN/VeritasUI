@@ -174,7 +174,7 @@
 		</CheckedTexture>
 	</CheckButton>
 
-	<CheckButton name="VUIGP_ActionBarButtonCodeTemplate" inherits="SecureActionButtonTemplate, QuickKeybindButtonTemplate, VUIGP_ActionButtonSpellFXTemplate" virtual="true" mixin="VUIGP_ActionBarActionButtonDerivedMixin">
+	<CheckButton name="VUIGP_ActionBarButtonCodeTemplate" inherits="QuickKeybindButtonTemplate, VUIGP_ActionButtonSpellFXTemplate" virtual="true" mixin="SecureActionButtonMixin, VUIGP_ActionBarActionButtonDerivedMixin">
 		<Scripts>
 			<OnLoad method="ActionBarActionButtonDerivedMixin_OnLoad"/>
 			<OnAttributeChanged method="ActionBarActionButtonDerivedMixin_OnAttributeChanged"/>

@@ -65,7 +65,12 @@ header:WrapScript(cast, "OnClick", [[
         -- the stick being back inside Forever's deadzone on any let-go, whatever the held flags say (FlyoutRadial.lua
         -- UpdateSelection clicks the selection once the stick is under TRIGGER_SENSITIVITY). Owner 2026-12-15 on
         -- 59bcb7e (0.25 here): the first try after a reload, Defensive -> Berserker, still stayed open.
-        if not down and stick.len < 0.5 then released = true end
+        -- Owner 2026-12-15 on 2595d1a, saved log: "U+ R+ R-(0.33,0.53,0.63)s2[U]" and nothing after -- the stick was
+        -- let go, R's key-up came while it was still 0.63 out, and U's never came. Of 8 logged opens no diagonal
+        -- ever delivered a second key-up, so a diagonal's first let-go is the only one there is. The handler only
+        -- sees the stick at key events, not continuously as Forever does, so the line is set where sliding along
+        -- the rim (about 1.06 on a DualSense, never under 0.86 in the log) and letting go (0.63 and under) part.
+        if not down and stick.len < 0.8 then released = true end
         local ev = format("%s%s(%.2f,%.2f,%.2f)s%d[%s%s%s%s]", button, down and "+" or "-", stick.x, stick.y,
             stick.len, seg, u and "U" or "", r and "R" or "", d and "D" or "", l and "L" or "")
         local log = (owner:GetAttribute("rlast") or "") .. " " .. ev

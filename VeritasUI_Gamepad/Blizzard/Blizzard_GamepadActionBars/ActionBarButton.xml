@@ -108,7 +108,7 @@
 	</CheckButton>
 
 	<!-- Variant of the gamepad action bar button used for the gamepad pet action bar -->
-	<CheckButton name="VUIGP_GamepadActionBarPetButtonTemplate" inherits="QuickKeybindButtonTemplate, SecureFrameTemplate, VUIGP_ActionButtonTemplate" mixin="VUIGP_GamepadActionBarPetButtonMixin" virtual="true">
+	<CheckButton name="VUIGP_GamepadActionBarPetButtonTemplate" inherits="QuickKeybindButtonTemplate, VUIGP_ActionButtonTemplate" mixin="VUIGP_GamepadActionBarPetButtonMixin" virtual="true">
 		<Layers>
 			<Layer level="BACKGROUND">
 				<Texture parentKey="SpecialActionIcon" file="Interface\Cursor\Interact" hidden="true" setAllPoints="true"/>
