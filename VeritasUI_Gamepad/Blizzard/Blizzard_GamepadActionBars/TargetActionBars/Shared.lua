@@ -18,6 +18,7 @@ end
 
 local function GetNextRaidTargetMarkerIndex(direction)
 	local currentMarker = GetRaidTargetIndex("target");
+	if issecretvalue(currentMarker) then return nil, true; end -- VeritasUI: see PATCHES
 	local firstMarker = (direction > 0) and 1 or Constants.RaidMarkerConsts.MAX_RAID_TARGETS_USER;
 	local lastMarker = firstMarker + direction * (Constants.RaidMarkerConsts.MAX_RAID_TARGETS_USER - 1);
 	local firstMarkerToCheck = currentMarker and (currentMarker + direction) or firstMarker;
@@ -62,7 +63,8 @@ end
 
 function Shared.SetUpTargetMarkerButton(actionBar, actionButton, direction)
 	local function UpdateState()
-		local nextMarker = GetNextRaidTargetMarkerIndex(direction);
+		local nextMarker, isSecret = GetNextRaidTargetMarkerIndex(direction);
+		if isSecret then RunNextFrame(UpdateState); return; end -- VeritasUI: see PATCHES
 		local markerToShow = nextMarker or GetRaidTargetIndex("target");
 		local targetExists = UnitExists("target");
 

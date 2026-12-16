@@ -467,7 +467,8 @@ function VUIGP_GamepadPersistentInputLegendMixin:PostVariableSetUp()
 		end
 
 		local indexGetter = _G[getterName];
-		local nextMarker = indexGetter();
+		local nextMarker, isSecret = indexGetter();
+		if isSecret then RunNextFrame(function() RefreshTargetMarker(entry, getterName); end); return; end
 
 		entry:EnablePrompt();
 

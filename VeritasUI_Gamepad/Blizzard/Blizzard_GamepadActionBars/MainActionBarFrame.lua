@@ -590,14 +590,15 @@ local function SetupNonBindableInspect(gamepadActionBarFrame)
 		clearOverlay:Hide();
 
 		if VUIGP_GamepadMode.IsTargetingModifierDown() then
-			local nextMarker;
+			local nextMarker, isSecret;
 
 			if VUIGP_GamepadMode.IsTargetingModifierDown(VUIGP_GamepadTargetingState.FRIENDLY) then
-				nextMarker = VUIGP_GetNextFriendlyRaidTargetMarkerIndex();
+				nextMarker, isSecret = VUIGP_GetNextFriendlyRaidTargetMarkerIndex();
 			else
-				nextMarker = VUIGP_GetNextHostileRaidTargetMarkerIndex();
+				nextMarker, isSecret = VUIGP_GetNextHostileRaidTargetMarkerIndex();
 			end
 
+			if isSecret then RunNextFrame(UpdateInspectIcon); return; end -- VeritasUI: see PATCHES
 			local marker = nextMarker or GetRaidTargetIndex("target");
 
 			clearOverlay:SetShown(not nextMarker);

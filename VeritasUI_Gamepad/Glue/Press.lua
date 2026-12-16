@@ -402,8 +402,14 @@ NS.SyncPressSlots = SyncSlots
 local function SyncMarkers()
     if InCombatLockdown() then return end
     for _, b in ipairs(markerButtons) do
-        local nextMarker = b.vuiMarkerDirection > 0 and VUIGP_GetNextFriendlyRaidTargetMarkerIndex()
-            or (b.vuiMarkerDirection < 0 and VUIGP_GetNextHostileRaidTargetMarkerIndex())
+        local nextMarker, isSecret
+        if b.vuiMarkerDirection > 0 then
+            nextMarker, isSecret = VUIGP_GetNextFriendlyRaidTargetMarkerIndex()
+        else
+            nextMarker, isSecret = VUIGP_GetNextHostileRaidTargetMarkerIndex()
+        end
+        -- Inside our own marker press the marker reads secret (see the TargetLogic.lua patch): look next frame.
+        if isSecret then RunNextFrame(SyncMarkers); return end
         -- Forever: past the last marker the press takes the marker off (GetNextRaidTargetMarkerIndex returns nil).
         b:SetAttribute("action", nextMarker and "set" or "clear")
         b:SetAttribute("marker", nextMarker)
