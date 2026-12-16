@@ -119,12 +119,29 @@ local function SyncForms()
     header:SetAttribute("nforms", #formSpells)
 end
 
+-- The stick's directions only arrive as PADRSTICKUP/RIGHT/DOWN/LEFT key presses with CVar GamePadStickAxisButtons on
+-- ("Enables virtual buttons for the GamePad stick cardinal directions", Retail client). Measured 2026-12-15: it is 0
+-- in Retail, and the stick only turned the camera with the radial open. Forever reads the stick itself instead
+-- (InputAxisBinding.lua OnGamepadStick), which also keeps it off the camera; here the camera's stick speed is set
+-- to 0 while the radial is open.
+local function TempCVar(cvar, val)
+    local ok, err = pcall(function()
+        if val ~= nil then C_CVar.SetTempCVar(cvar, val) else C_CVar.RemoveTempCVar(cvar) end
+    end)
+    -- TEMPORARY (test branch): whether the game refuses these in combat. /gamepad debug prints NS.refusals.
+    if not ok and #NS.refusals < 20 then
+        NS.refusals[#NS.refusals + 1] = { time = GetTime(), last = GetTime(), count = 1,
+            stack = ("%s %s (combat=%s): %s"):format(cvar, tostring(val), tostring(InCombatLockdown()), tostring(err)) }
+    end
+end
+
 local enabled = false
 function NS.SetRadialPath(on)
     enabled = on and true or false
     header:Execute([[ self:RunAttribute("radialclose") ]])
     header:SetAttribute("rsdown", 0)
     header:SetAttribute("rboth", 0)
+    TempCVar("GamePadStickAxisButtons", on and 1 or nil)
     if not on then return end
     SyncForms()
     -- SetPressPath cleared every binding this header owns just before, so R1 is bound again here.
@@ -178,8 +195,9 @@ arrow:SetTexCoord(0.01708984375, 0.03759765625, 0.1298828125, 0.1982421875)
 arrow:SetSize(21, 35)
 arrow:Hide()
 
--- Layers as Forever's popup button (FlyoutRadial.lua UpdateButtonArt): normal and checked slot art under the icon
--- (BACKGROUND), icon (BORDER) masked by the slot mask at its atlas size, hover border (ARTWORK), checked overlay on top.
+-- Layers as Forever's popup button (FlyoutRadial.lua UpdateButtonArt): normal and checked slot art under the
+-- icon (BACKGROUND), icon (BORDER) masked by the slot mask at its atlas size, hover border (ARTWORK), checked
+-- overlay on top.
 -- Owner 2026-12-15: with the slot art over the icon (ARTWORK) the slots showed empty.
 local function MakeSlot(parent)
     local slot = CreateFrame("Frame", nil, parent)
@@ -290,8 +308,14 @@ header:HookScript("OnAttributeChanged", function(_, name, value)
             NS.RefreshRadial()
             ShowSelection(0)
             radial:Show()
+            TempCVar("GamePadCameraYawSpeed", 0)
+            TempCVar("GamePadCameraPitchSpeed", 0)
         else
             ShowSelection(0)
+            if radial:IsShown() then
+                TempCVar("GamePadCameraYawSpeed", nil)
+                TempCVar("GamePadCameraPitchSpeed", nil)
+            end
             radial:Hide()
         end
     elseif name == "rseg" and radial:IsShown() then
