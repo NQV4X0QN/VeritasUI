@@ -25,6 +25,9 @@ local db
 -- Two places differ from the preset: the cast bar sits on Blizzard's GamepadMainActionBarFrame, which Retail never
 -- creates, so it gets the same spot measured from UIParent (our bar: BOTTOM +110, 202 high, then the preset's +20);
 -- and the tooltip uses Forever's corner (forever EditModePresetLayouts.lua: -9, 9; Retail's copy says -96, 96).
+-- The damage meter also moves (owner 2026-12-16): the preset keeps Modern's spot, UIParent TOPLEFT 0, 0, under the
+-- controller hint box (GamepadPersistentInputLegend: UIParent TOPLEFT 5, -5; its default box is 20 + 300 wide), so
+-- it goes to the right of that box, tops level.
 -- The player can move anything in "Gamepad" afterwards; only bars 1-8 are taken out again.
 local LAYOUT_NAME = "Gamepad"
 local KEYBOARD_BAR_INDICES = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true,
@@ -36,6 +39,12 @@ end
 local function SameAnchor(a, b)
     return a and b and a.point == b.point and a.relativeTo == b.relativeTo and a.relativePoint == b.relativePoint
         and a.offsetX == b.offsetX and a.offsetY == b.offsetY
+end
+
+local DAMAGE_METER_X, DAMAGE_METER_Y = 5 + 320 + 10, -5
+local function PlaceDamageMeter(a)
+    a.point, a.relativeTo, a.relativePoint, a.offsetX, a.offsetY = "TOPLEFT", "UIParent", "TOPLEFT", DAMAGE_METER_X,
+        DAMAGE_METER_Y
 end
 
 local function GamepadPresetSystems()
@@ -58,6 +67,8 @@ local function GamepadPresetSystems()
                 a.point, a.relativeTo, a.relativePoint, a.offsetX, a.offsetY = "BOTTOM", "UIParent", "BOTTOM", 0, 332
             elseif s.system == Enum.EditModeSystem.HudTooltip then
                 a.offsetX, a.offsetY = -9, 9
+            elseif s.system == Enum.EditModeSystem.DamageMeter then
+                PlaceDamageMeter(a)
             end
             -- A system the preset moves must keep its anchor: "default position" puts it back at Modern's.
             local m = modern[s.system .. ":" .. tostring(s.systemIndex)]
@@ -95,6 +106,14 @@ local function EnsureGamepadLayout()
         local keep = {}
         for _, s in ipairs(info.layouts[pos].systems) do
             if IsKeyboardBar(s) then changed = true else keep[#keep + 1] = s end
+            -- A "Gamepad" made before the damage meter moved: move it once, only if it still sits at Modern's spot.
+            local a = s.anchorInfo
+            if s.system == Enum.EditModeSystem.DamageMeter and a and a.point == "TOPLEFT"
+                and a.relativePoint == "TOPLEFT" and a.offsetX == 0 and a.offsetY == 0 then
+                PlaceDamageMeter(a)
+                s.isInDefaultPosition = false
+                changed = true
+            end
         end
         info.layouts[pos].systems = keep
     end
