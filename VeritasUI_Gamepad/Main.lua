@@ -4,6 +4,7 @@
 -- same transition through VUIGP_InputUtil, and the choice is remembered.
 local _, NS = ...
 -- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames ConsoleGetAllCommands debugstack
+-- luacheck: globals IsGamePadCursorControlEnabled
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
 
@@ -115,28 +116,24 @@ local function Debug()
     local fcm = VUIGP_GamepadMode and VUIGP_GamepadMode.FrameControlsManager
     VUI.Print(TAG, "UI focused=" .. tostring(fcm and fcm.isUIFocused) .. "  focused frame="
         .. tostring(fcm and fcm.focusedFrame and (fcm.focusedFrame.GetName and fcm.focusedFrame:GetName()) or "none"))
-    -- The left trigger label (PageUnit.LeftIcon, ActionBarTemplates.xml): what each of its state textures draws.
-    local icon = pu and pu.LeftIcon
-    if icon then
-        local ok, w, h = pcall(icon.GetSize, icon)
-        VUI.Print(TAG, ("L2 label: visible=%s alpha=%.2f eff=%.2f size=%sx%s key=%s"):format(tostring(icon:IsVisible()),
-            icon:GetAlpha(), icon:GetEffectiveAlpha(), tostring(ok and w), tostring(ok and h),
-            tostring(icon.mappedButtonKey)))
-        for _, k in ipairs({ "NormalTexture", "PressedTexture", "DisabledTexture", "ActiveTexture" }) do
-            local t = icon[k]
-            if t then
-                local tw, th = t:GetSize()
-                VUI.Print(TAG, ("  %s shown=%s alpha=%.2f %dx%d atlas=%s tex=%s"):format(k, tostring(t:IsShown()),
-                    t:GetAlpha(), tw or 0, th or 0, tostring(t.vuiAtlas or t:GetAtlas()), tostring(t:GetTexture())))
-            end
-        end
+    VUI.Print(TAG, ("now %.1f  in combat=%s"):format(GetTime(), tostring(InCombatLockdown())))
+    -- Pad presses and trigger states, oldest first (Press.lua).
+    for _, line in ipairs(NS.pressLog or {}) do print("   " .. line) end
+    -- Who turns on the game's own stick cursor (owner 2026-12-15: after a fight the right stick moved the cursor
+    -- for a few seconds). GamePadCursorAutoEnable lets Retail windows such as LootFrame turn it on.
+    local cursorOn = IsGamePadCursorControlEnabled and IsGamePadCursorControlEnabled()
+    VUI.Print(TAG, ("stick cursor on=%s  GamePadCursorAutoEnable=%s"):format(tostring(cursorOn),
+        GetCVar("GamePadCursorAutoEnable")))
+    for _, c in ipairs(NS.cursorLog or {}) do
+        print(("   %.1f %s by %s"):format(c.time, c.on, c.by))
     end
-    for i, t in ipairs(db.stickTrace or {}) do
-        VUI.Print(TAG, "stick trace " .. i .. ":")
-        for line in t:gmatch("[^\n]+") do print("   " .. line) end
+    local traces = db.stickTrace or {}
+    if traces[1] then
+        VUI.Print(TAG, ("stick traces: %d, latest:"):format(#traces))
+        print("   " .. (traces[1]:match("[^\n]+") or ""))
     end
     for i, r in ipairs(NS.refusals or {}) do
-        VUI.Print(TAG, ("refusal %d at %.1f:"):format(i, r.time))
+        VUI.Print(TAG, ("refusal %d: %dx, first %.1f, last %.1f:"):format(i, r.count, r.time, r.last))
         for line in r.stack:gmatch("[^\n]+") do print("   " .. line) end
     end
 end

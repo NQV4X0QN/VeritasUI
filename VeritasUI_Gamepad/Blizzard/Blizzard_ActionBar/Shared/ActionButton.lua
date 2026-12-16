@@ -555,6 +555,11 @@ function VUIGP_ActionBarActionButtonMixin:UpdatePressAndHoldAction()
 		end
 	end
 
+	-- VeritasUI: our buttons are AddOn frames; in combat the attribute waits (see PATCHES).
+	if InCombatLockdown() then
+		NS.AfterCombat(self, "pressAndHold", function() self:UpdatePressAndHoldAction(); end);
+		return;
+	end
 	self:SetAttribute("pressAndHoldAction", pressAndHoldAction);
 end
 
@@ -582,7 +587,12 @@ function VUIGP_ActionBarActionButtonMixin:UpdateAction(force)
 
 		self:Update();
 
-		self:UpdatePingAttributes();
+		-- VeritasUI: ping attributes are SetAttribute on our AddOn frame; in combat they wait (see PATCHES).
+		if InCombatLockdown() then
+			NS.AfterCombat(self, "ping", function() self:UpdatePingAttributes(); end);
+		else
+			self:UpdatePingAttributes();
+		end
 
 		-- If on an action bar and layout fields are set, ask it to update visibility of its buttons
 		if (self.index and self.bar) then

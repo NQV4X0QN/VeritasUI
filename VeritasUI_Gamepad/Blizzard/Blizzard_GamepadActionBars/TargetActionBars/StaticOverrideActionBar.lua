@@ -141,7 +141,12 @@ function StaticOverrideActionBarMixin:SetUpActionButtons()
 end
 
 function StaticOverrideActionBarMixin:SetButtonEnabled(actionButton, isEnabled)
-	actionButton:SetEnabled(isEnabled);
+	-- VeritasUI: SetEnabled on our protected button is refused in combat; it waits, the fade does not.
+	if InCombatLockdown() then
+		NS.AfterCombat(actionButton, "enabled", function() actionButton:SetEnabled(isEnabled); end);
+	else
+		actionButton:SetEnabled(isEnabled);
+	end
 	actionButton:SetAlpha(isEnabled and 1 or Shared.INACTIVE_BAR_FADE_OPACITY);
 end
 

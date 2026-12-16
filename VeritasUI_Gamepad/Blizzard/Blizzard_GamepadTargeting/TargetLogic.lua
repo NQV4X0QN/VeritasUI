@@ -105,6 +105,10 @@ function GamepadTargetLogicMixin:UpdateSoftTargetInteract()
 		and UnitExists("target")
 		and UnitCanAttack("player", "target");
 
+	-- VeritasUI: the game refuses this CVar to AddOn code in combat; OnCombatExit sets it again (see PATCHES).
+	if InCombatLockdown() then
+		return;
+	end
 	C_CVar.SetTempCVar("SoftTargetInteract", disableSoftInteract and 0 or 1);
 end
 

@@ -27,6 +27,14 @@ local header = CreateFrame("Frame", "VUIGP_PressHeader", UIParent, "SecureHandle
 -- button runs Forever's TriggerSecureClick / ApplyPressedStyle, AddOn code that resizes a protected button, so in
 -- combat the press was blocked and the spell never cast (ActionBarStyles.lua:156-158). The slots are set out of
 -- combat, and again after a page change once combat ends.
+-- TEMPORARY (test branch): the last presses and trigger states, for /gamepad debug (owner 2026-12-15: L2+R2 did not
+-- cast while the R2 bar was empty). Post-hooks run after the secure click, so they cannot change it.
+NS.pressLog = {}
+local function Log(text)
+    table.insert(NS.pressLog, ("%.1f %s"):format(GetTime(), text))
+    if #NS.pressLog > 12 then table.remove(NS.pressLog, 1) end
+end
+
 local proxies = {}
 for s = 0, 3 do
     proxies[s] = {}
@@ -34,6 +42,11 @@ for s = 0, 3 do
         local p = CreateFrame("Button", ("VUIGP_Press%d_%d"):format(s, i), header, "SecureActionButtonTemplate")
         p:RegisterForClicks("AnyDown")
         p:SetAttribute("type", "action")
+        p:HookScript("OnClick", function(self)
+            local slot = self:GetAttribute("action")
+            Log(("press %s slot=%s has=%s"):format(self:GetName(), tostring(slot),
+                tostring(slot and C_ActionBar.HasAction(slot))))
+        end)
         proxies[s][i] = p
     end
 end
@@ -98,6 +111,7 @@ header:SetAttribute("_onstate-rmod", [[
 local leftDown, rightDown = false, false
 header:HookScript("OnAttributeChanged", function(_, name, value)
     if name ~= "barstate" then return end
+    Log("barstate " .. tostring(value))
     local l, r = value == 1 or value == 3, value == 2 or value == 3
     local mode = VUIGP_GamepadMode
     if l ~= leftDown then leftDown = l; if mode then mode.OnCrossBarModifierChanged("left", l) end end
