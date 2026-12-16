@@ -244,6 +244,28 @@ header:SetAttribute("_onstate-lshoulder", [[
     self:RunAttribute("tcheck")
 ]])
 
+-- Forever's Menu / L3 / R3 (Blizzard_Gamepad/Bindings.xml, GamepadModeInGameCore context; owner's Forever map):
+-- Menu opens Forever's main menu radial (OPENRADIAL -> GamepadMode.OpenRadial), L3 is Blizzard's TOGGLEAUTORUN,
+-- R3 is Blizzard's TOGGLEPINGLISTENER (Retail's ping binding, Blizzard_PingUI/Bindings.xml: tap pings, hold opens
+-- the ping wheel -- what Forever's TogglePingSystem does with the same PingListenerFrame). Forever's radial picks
+-- with the right stick through its own binding code, which is AddOn code here and is refused in combat; so in
+-- combat Menu is Blizzard's TOGGLEGAMEMENU (the owner's own Menu binding) and the radial is out of combat only.
+-- View (TOGGLEUIFOCUS, window navigation) is not built: it keeps the player's own binding.
+local menuButton = CreateFrame("Button", "VUIGP_PressMenu", header)
+menuButton:SetScript("OnClick", function()
+    if VUIGP_GamepadMode and VUIGP_GamepadMode.OpenRadial then VUIGP_GamepadMode.OpenRadial() end
+end)
+header:SetAttribute("_onstate-menu", [[
+    local mods = newtable("", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-CTRL-SHIFT-")
+    for n = 1, 8 do
+        if newstate == "radial" then
+            self:SetBindingClick(true, mods[n] .. "PADFORWARD", "VUIGP_PressMenu", "LeftButton")
+        else
+            self:SetBinding(true, mods[n] .. "PADFORWARD", "TOGGLEGAMEMENU")
+        end
+    end
+]])
+
 header:SetAttribute("apply", [[
     local l = self:GetAttribute("ldown") == 1
     local r = self:GetAttribute("rdown") == 1
@@ -467,6 +489,7 @@ function NS.SetPressPath(on)
     UnregisterStateDriver(header, "bonus")
     UnregisterStateDriver(header, "interact")
     UnregisterStateDriver(header, "lshoulder")
+    UnregisterStateDriver(header, "menu")
     header:SetAttribute("ldown", 0)
     header:SetAttribute("rdown", 0)
     header:SetAttribute("lsdown", 0)
@@ -519,6 +542,11 @@ function NS.SetPressPath(on)
             "LeftButton")
     end
     if lmod then RegisterStateDriver(header, "lshoulder", ("[mod:%s] 1; 0"):format(lmod)) end
+    for _, m in ipairs(MODS) do
+        SetOverrideBinding(header, true, m .. "PADLSTICK", "TOGGLEAUTORUN")
+        SetOverrideBinding(header, true, m .. "PADRSTICK", "TOGGLEPINGLISTENER")
+    end
+    RegisterStateDriver(header, "menu", "[combat] gamemenu; radial")
     SyncShoot()
     ResetMarkers()
     header:Execute([[ self:RunAttribute("apply") ]])
