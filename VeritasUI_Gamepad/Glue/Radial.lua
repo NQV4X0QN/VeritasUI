@@ -298,7 +298,8 @@ function NS.RefreshRadial()
     local activeSpell
     for i = 1, GetNumShapeshiftForms() or 0 do
         local _, isActive, _, spellID = GetShapeshiftFormInfo(i)
-        if isActive then activeSpell = spellID end
+        -- Combat may hand AddOn code secret values (owner 2026-12-15: IsActiveSpell, UnitAttackSpeed).
+        if not issecretvalue(isActive) and not issecretvalue(spellID) and isActive then activeSpell = spellID end
     end
     for seg = 1, SEGMENTS do
         local spellID = formSpells[seg]

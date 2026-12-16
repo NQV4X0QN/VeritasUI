@@ -60,6 +60,8 @@ VUIGP_GamepadReticleSwingTimerMixin = {};
 
 local function HasMeleeOffHandWeapon()
 	local _, offHandAttackSpeed = UnitAttackSpeed("player");
+	-- VeritasUI: secret in combat for AddOn code; nil keeps what was known (see PATCHES).
+	if issecretvalue(offHandAttackSpeed) then return nil; end
 	return offHandAttackSpeed ~= nil and offHandAttackSpeed > 0;
 end
 
@@ -139,7 +141,7 @@ end
 
 function VUIGP_GamepadReticleSwingTimerMixin:RefreshOffHand()
 	local hasOffHandWeapon = HasMeleeOffHandWeapon();
-	if self.hasOffHand == hasOffHandWeapon then
+	if hasOffHandWeapon == nil or self.hasOffHand == hasOffHandWeapon then -- VeritasUI: nil = secret
 		return;
 	end
 

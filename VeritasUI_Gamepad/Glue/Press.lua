@@ -65,6 +65,31 @@ inspect:SetScript("OnClick", function()
     if UnitExists("target") then TargetFrame_OpenMenu(TargetFrame) end
 end)
 
+-- Forever's Interact (MainActionBarFrame.lua interactActions, first match wins): the soft-interact unit, else the
+-- target's loot or interaction, else attack the target, else target and attack the mouseover enemy, else the soft
+-- enemy. Forever calls InteractUnit / TargetUnit / AttackTarget, which the game refuses to AddOn code (owner
+-- 2026-12-15: ADDON_ACTION_FORBIDDEN AttackTarget()). Here the key is Blizzard's INTERACTTARGET binding (soft
+-- interact or the target; on an enemy target it starts the attack), except when there is no target and no soft
+-- interact unit but an enemy under the reticle or soft-targeted: then a macro targets that enemy and attacks.
+-- A state driver picks between the two, so it works in combat. Known difference: a soft-interact object (herb,
+-- mailbox) is not a unit to macro conditions, so with an enemy soft-targeted as well, the attack wins.
+local attack = CreateFrame("Button", "VUIGP_PressAttack", header, "SecureActionButtonTemplate")
+attack:RegisterForClicks("AnyDown")
+attack:SetAttribute("type", "macro")
+attack:SetAttribute("macrotext", "/target [@mouseover,harm,nodead][@softenemy,harm,nodead]\n"
+    .. "/startattack [@target,harm,nodead]")
+local INTERACT_DRIVER = "[@softinteract,exists] interact; [@target,exists] interact; "
+    .. "[@mouseover,harm,nodead] attack; [@softenemy,harm,nodead] attack; interact"
+
+-- The bar's Interact button runs Forever's insecure chain on a mouse click (the refused AttackTarget above); the
+-- pad key no longer goes through it, so a click on it does nothing protected.
+do
+    local frame = _G.VUIGP_GamepadMainActionBarFrame
+    local bars = frame and frame.PageUnit and frame.PageUnit.actionBars
+    local ib = bars and bars.topBar and bars.topBar.Right and bars.topBar.Right.ActionButton1
+    if ib then ib:SetScript("OnClick", nil) end
+end
+
 local modButtons = {}
 for side in pairs(TRIGGERS) do
     local b = CreateFrame("Button", "VUIGP_Mod" .. side, header, "SecureActionButtonTemplate")
@@ -89,7 +114,11 @@ header:SetAttribute("apply", [[
             self:SetBindingClick(true, m .. keys[i], "VUIGP_Press" .. s .. "_" .. i, "LeftButton")
         end
         if s == 0 then
-            self:SetBinding(true, m .. "PAD3", "INTERACTTARGET")
+            if self:GetAttribute("interactmode") == "attack" then
+                self:SetBindingClick(true, m .. "PAD3", "VUIGP_PressAttack", "LeftButton")
+            else
+                self:SetBinding(true, m .. "PAD3", "INTERACTTARGET")
+            end
             self:SetBindingClick(true, m .. "PAD4", "VUIGP_PressInspect", "LeftButton")
             self:SetBindingClick(true, m .. "PAD2", "VUIGP_PressBack", "LeftButton")
             self:SetBinding(true, m .. "PAD1", "JUMP")
@@ -106,6 +135,11 @@ header:SetAttribute("_onstate-lmod", [[
 header:SetAttribute("_onstate-rmod", [[
     self:SetAttribute("rdown", tonumber(newstate) or 0)
     self:RunAttribute("apply")
+]])
+header:SetAttribute("_onstate-interact", [[
+    if self:GetAttribute("interactmode") == newstate then return end
+    self:SetAttribute("interactmode", newstate)
+    if (self:GetAttribute("barstate") or 0) == 0 then self:RunAttribute("apply") end
 ]])
 
 -- Visual side (insecure, after the secure part has run): Forever reads the trigger state through
@@ -240,6 +274,7 @@ function NS.SetPressPath(on)
     UnregisterStateDriver(header, "lmod")
     UnregisterStateDriver(header, "rmod")
     UnregisterStateDriver(header, "bonus")
+    UnregisterStateDriver(header, "interact")
     header:SetAttribute("ldown", 0)
     header:SetAttribute("rdown", 0)
     active = on and true or false
@@ -254,6 +289,7 @@ function NS.SetPressPath(on)
     HookPageChanges()
     SyncSlots()
     RegisterStateDriver(header, "bonus", BONUS_DRIVER)
+    RegisterStateDriver(header, "interact", INTERACT_DRIVER)
     for side, key in pairs(TRIGGERS) do
         local mod = EmulatedModifier(key)
         if mod then

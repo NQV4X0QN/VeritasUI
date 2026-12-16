@@ -967,7 +967,19 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:GetActiveSpellID()
 	if self.isFlyoutAction then
 		local onlyKnown = true;
 		for _, overrideSpellID in self:EnumFlyoutSlotInfo(onlyKnown) do
-			if C_Spell.IsActiveSpell(overrideSpellID) then
+			-- VeritasUI: secret in combat for AddOn code; then the stance bar's own flag (see PATCHES).
+			local isActive = C_Spell.IsActiveSpell(overrideSpellID);
+			if issecretvalue(isActive) then
+				isActive = false;
+				for i = 1, GetNumShapeshiftForms() or 0 do
+					local _, formActive, _, formSpellID = GetShapeshiftFormInfo(i);
+					if not issecretvalue(formSpellID) and not issecretvalue(formActive)
+						and formSpellID == overrideSpellID and formActive then
+						isActive = true;
+					end
+				end
+			end
+			if isActive then
 				return overrideSpellID;
 			end
 		end
