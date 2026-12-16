@@ -12,7 +12,7 @@
 local _, NS = ...
 -- luacheck: globals TargetFrame_OpenMenu TargetFrame C_GamepadUI SetRaidTarget ERR_GENERIC_NO_TARGET UnitClassBase
 -- luacheck: globals VUIGP_GetNextHostileRaidTargetMarkerIndex VUIGP_GetNextFriendlyRaidTargetMarkerIndex
--- luacheck: globals INVSLOT_RANGED INVSLOT_MAINHAND C_SpellBook GetCVarBool
+-- luacheck: globals INVSLOT_RANGED INVSLOT_MAINHAND C_SpellBook GetCVarBool RunNextFrame
 
 -- GAMEPADACTIONBUTTON1-8 (probe 5b): D-pad left/up/right/down, then X/Y/B/A (PAD3/PAD4/PAD2/PAD1).
 local KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
