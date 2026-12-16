@@ -593,9 +593,13 @@ end
 -- Probe 3 (owner 2026-12-16): the game stops drawing a unit's floating name once it has a nameplate, so hiding the
 -- nameplate hid the merchant's name too. Our copy of the name and title is drawn where Blizzard's was, in Blizzard's
 -- unit-name font (UNIT_NAME_FONT), only while Blizzard's nameplate is hidden for a unit. Placement, size, outline
--- and line gap are tuned live: /gamepad plate ny|ns|ng|no <n> (name y, size in screen px, gap, outline 0/1).
-local PLATE_DEFAULTS = { plateY = -2, plateNameY = -22, plateNameSize = 70, plateNameGap = 0, plateNameOutline = 0 }
-local PLATE_KEYS = { y = "plateY", ny = "plateNameY", ns = "plateNameSize", ng = "plateNameGap",
+-- and line gap are tuned live: /gamepad plate ny|ns|ng|no <n> (screen px: icon centre to name centre, name size,
+-- name centre to title centre; outline 0/1).
+-- Measured from the owner's screenshots of Aerith Primrose without the probe (Mac, SoftTargetWorldtextSize 64): the
+-- name is 287 screen px wide (our 46 px FRIZQT gave 443), its centre 61 px under the icon's centre, the title's centre
+-- 34 px under the name's. Name and title are placed by their centres from the icon, all in screen pixels.
+local PLATE_DEFAULTS = { plateY = -2, plateNameDy = 61, plateNamePx = 30, plateTitleDy = 34, plateNameOutline = 0 }
+local PLATE_KEYS = { y = "plateY", ny = "plateNameDy", ns = "plateNamePx", ng = "plateTitleDy",
     no = "plateNameOutline" }
 local function PV(key)
     local v = db[key]
@@ -680,12 +684,12 @@ local function PlateProbe(arg)
                 if okN and type(nm) == "string" then
                     local title = UnitTitle(u)
                     local r, g, b = UnitSelectionColor(u, true)
-                    local key = table.concat({ nm, title or "", PV("plateNameSize"), PV("plateNameOutline") }, "|")
+                    local key = table.concat({ nm, title or "", PV("plateNamePx"), PV("plateNameOutline") }, "|")
                     if key ~= self.nameKey then
                         self.nameKey = key
                         local font = _G.UNIT_NAME_FONT or STANDARD_TEXT_FONT
                         local flags = PV("plateNameOutline") == 1 and "OUTLINE" or ""
-                        local size = PxToUnits(PV("plateNameSize"))
+                        local size = PxToUnits(PV("plateNamePx"))
                         for _, fs in ipairs({ self.name, self.title }) do
                             fs:SetFont(font, size, flags)
                             fs:SetShadowOffset(1, -1)
@@ -694,15 +698,15 @@ local function PlateProbe(arg)
                         self.name:SetText(nm)
                         self.title:SetText(title or "")
                         VUI.Print(TAG, ("name: font=%s size=%spx (%.1f units) colour=%.2f %.2f %.2f title=%s"):format(
-                            tostring(font), tostring(PV("plateNameSize")), size, r or -1, g or -1, b or -1,
+                            tostring(font), tostring(PV("plateNamePx")), size, r or -1, g or -1, b or -1,
                             tostring(title)))
                     end
                     self.name:SetTextColor(r or 1, g or 1, b or 1)
                     self.title:SetTextColor(r or 1, g or 1, b or 1)
                     self.name:ClearAllPoints()
-                    self.name:SetPoint("TOP", self.plate, "TOP", 0, PV("plateNameY"))
+                    self.name:SetPoint("CENTER", self.plate, "TOP", 0, PV("plateY") - PxToUnits(PV("plateNameDy")))
                     self.title:ClearAllPoints()
-                    self.title:SetPoint("TOP", self.name, "BOTTOM", 0, -PV("plateNameGap"))
+                    self.title:SetPoint("CENTER", self.name, "CENTER", 0, -PxToUnits(PV("plateTitleDy")))
                     self.name:Show()
                     self.title:SetShown(title ~= nil)
                     showName = true
@@ -738,7 +742,7 @@ local function PlateProbe(arg)
         plateProbe:Show()
         VUI.Print(TAG, ("plate probe on (SoftTargetNameplateInteract=%s) y=%s ny=%s ns=%s ng=%s no=%s; fonts:"
             .. " UNIT_NAME_FONT=%s STANDARD_TEXT_FONT=%s"):format(tostring(GetCVar("SoftTargetNameplateInteract")),
-            PV("plateY"), PV("plateNameY"), PV("plateNameSize"), PV("plateNameGap"), PV("plateNameOutline"),
+            PV("plateY"), PV("plateNameDy"), PV("plateNamePx"), PV("plateTitleDy"), PV("plateNameOutline"),
             tostring(_G.UNIT_NAME_FONT), tostring(STANDARD_TEXT_FONT)))
     end
 end
