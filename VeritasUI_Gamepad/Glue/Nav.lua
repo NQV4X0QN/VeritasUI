@@ -184,17 +184,25 @@ local function ByScreenOrder(windows)
     return windows
 end
 
--- Keeps `focus` on an open window that has buttons: a window that just opened takes it (a UI panel before bags
--- when both open together, as at a merchant); if the focused one closed, the first open one in screen order.
+-- Keeps `focus` on an open window that has buttons: a window that just opened takes it -- a UI panel first (at a
+-- merchant the bags open with it), then the backpack (owner 2026-12-16: Open All Bags put the focus on the reagent
+-- bag), then any other; if the focused one closed, the first open one in screen order.
+local function FocusRank(w)
+    for _, key in ipairs(PANEL_SLOTS) do if GetUIPanel(key) == w then return 3 end end
+    if w == ContainerFrameCombinedBags then return 2 end
+    local bag = w.GetBagID and w:GetBagID()
+    if bag == 0 then return 2 end
+    return 1
+end
+
 local function UpdateFocus()
     local windows = ByScreenOrder(OpenWindows())
-    local now, fresh = {}, nil
+    local now, fresh, freshRank = {}, nil, 0
     for _, w in ipairs(windows) do
         now[w] = true
         if not known[w] then
-            local isPanel = false
-            for _, key in ipairs(PANEL_SLOTS) do if GetUIPanel(key) == w then isPanel = true end end
-            if not fresh or isPanel then fresh = w end
+            local rank = FocusRank(w)
+            if rank > freshRank then fresh, freshRank = w, rank end
         end
     end
     known = now
