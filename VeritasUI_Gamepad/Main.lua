@@ -6,7 +6,8 @@ local _, NS = ...
 -- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames ConsoleGetAllCommands debugstack
 -- luacheck: globals IsGamePadCursorControlEnabled GetBonusBarOffset C_GamepadUI C_EditMode Constants
 -- luacheck: globals GAMEPAD_FACE_LEFT UnitIsGameObject C_NamePlate UnitIsInInteractRange UnitIsDead
--- luacheck: globals SetUnitCursorTexture GetPhysicalScreenSize UnitCanAttack GetCVarBool
+-- luacheck: globals SetUnitCursorTexture GetPhysicalScreenSize UnitCanAttack GetCVarBool TOOLTIP_UNIT_LEVEL
+-- luacheck: globals C_TooltipInfo UnitSelectionColor STANDARD_TEXT_FONT
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
 
@@ -589,12 +590,41 @@ local function TexId(tex)
     return atlas and ("atlas " .. atlas) or tostring(tex:GetTexture())
 end
 
+-- Probe 3 (owner 2026-12-16): the game stops drawing a unit's floating name once it has a nameplate, so hiding the
+-- nameplate hid the merchant's name too. Our copy of the name and title is drawn where Blizzard's was, in Blizzard's
+-- unit-name font (UNIT_NAME_FONT), only while Blizzard's nameplate is hidden for a unit. Placement, size, outline
+-- and line gap are tuned live: /gamepad plate ny|ns|ng|no <n> (name y, size in screen px, gap, outline 0/1).
+local PLATE_DEFAULTS = { plateY = -2, plateNameY = -22, plateNameSize = 70, plateNameGap = 0, plateNameOutline = 0 }
+local PLATE_KEYS = { y = "plateY", ny = "plateNameY", ns = "plateNameSize", ng = "plateNameGap",
+    no = "plateNameOutline" }
+local function PV(key)
+    local v = db[key]
+    if v == nil then v = PLATE_DEFAULTS[key] end
+    return v
+end
+
+local function PxToUnits(px)
+    local _, physH = GetPhysicalScreenSize()
+    return px * UIParent:GetHeight() / physH
+end
+
+local LEVEL_PATTERN = "^" .. TOOLTIP_UNIT_LEVEL:gsub("%%s", ".+")
+local function UnitTitle(u)
+    local ok, info = pcall(C_TooltipInfo.GetUnit, u)
+    local line = ok and info and info.lines and info.lines[2]
+    local text = line and line.leftText
+    if type(text) ~= "string" or text == "" or text:match(LEVEL_PATTERN) then return nil end
+    if not text:match("^<") then text = "<" .. text .. ">" end
+    return text
+end
+
 local function PlateProbe(arg)
     if InCombatLockdown() then VUI.Print(TAG, "Not in combat."); return end
-    local y = arg and tonumber(arg:match("^y%s+(%-?%d+%.?%d*)"))
-    if y then
-        db.plateY = y
-        VUI.Print(TAG, "plate: icon offset y = " .. y)
+    local k, n = (arg or ""):match("^(%a+)%s+(%-?%d+%.?%d*)")
+    if k and PLATE_KEYS[k] then
+        db[PLATE_KEYS[k]] = tonumber(n)
+        VUI.Print(TAG, ("plate: %s = %s"):format(k, n))
+        if plateProbe then plateProbe.nameKey = nil end
         return
     end
     if not plateProbe then
@@ -605,6 +635,10 @@ local function PlateProbe(arg)
         f.icon:Hide()
         f.test = f:CreateTexture()
         f.test:Hide()
+        f.name = UIParent:CreateFontString(nil, "BACKGROUND")
+        f.title = UIParent:CreateFontString(nil, "BACKGROUND")
+        f.name:Hide()
+        f.title:Hide()
         local function Restore()
             if f.hidden then f.hidden:SetAlpha(1); f.hidden = nil end
         end
@@ -640,6 +674,41 @@ local function PlateProbe(arg)
                     tostring(self.hidden ~= nil), tostring(okG), gTex, tostring(okN), nTex, tostring(px))
             end)
             if not ok then line = "error: " .. tostring(line) end
+            local showName = false
+            if self.hidden and self.plate and not UnitIsGameObject(u) then
+                local okN, nm = pcall(UnitName, u)
+                if okN and type(nm) == "string" then
+                    local title = UnitTitle(u)
+                    local r, g, b = UnitSelectionColor(u, true)
+                    local key = table.concat({ nm, title or "", PV("plateNameSize"), PV("plateNameOutline") }, "|")
+                    if key ~= self.nameKey then
+                        self.nameKey = key
+                        local font = _G.UNIT_NAME_FONT or STANDARD_TEXT_FONT
+                        local flags = PV("plateNameOutline") == 1 and "OUTLINE" or ""
+                        local size = PxToUnits(PV("plateNameSize"))
+                        for _, fs in ipairs({ self.name, self.title }) do
+                            fs:SetFont(font, size, flags)
+                            fs:SetShadowOffset(1, -1)
+                            fs:SetShadowColor(0, 0, 0, 1)
+                        end
+                        self.name:SetText(nm)
+                        self.title:SetText(title or "")
+                        VUI.Print(TAG, ("name: font=%s size=%spx (%.1f units) colour=%.2f %.2f %.2f title=%s"):format(
+                            tostring(font), tostring(PV("plateNameSize")), size, r or -1, g or -1, b or -1,
+                            tostring(title)))
+                    end
+                    self.name:SetTextColor(r or 1, g or 1, b or 1)
+                    self.title:SetTextColor(r or 1, g or 1, b or 1)
+                    self.name:ClearAllPoints()
+                    self.name:SetPoint("TOP", self.plate, "TOP", 0, PV("plateNameY"))
+                    self.title:ClearAllPoints()
+                    self.title:SetPoint("TOP", self.name, "BOTTOM", 0, -PV("plateNameGap"))
+                    self.name:Show()
+                    self.title:SetShown(title ~= nil)
+                    showName = true
+                end
+            end
+            if not showName then self.name:Hide(); self.title:Hide() end
             if not self.plate then Restore() end
             if line ~= last then last = line; VUI.Print(TAG, "plate: " .. line) end
             local icon = self.icon
@@ -647,7 +716,7 @@ local function PlateProbe(arg)
                 local size = IconSizeUnits()
                 icon:SetSize(size, size)
                 icon:ClearAllPoints()
-                icon:SetPoint("CENTER", self.plate, "TOP", 0, db.plateY or -2)
+                icon:SetPoint("CENTER", self.plate, "TOP", 0, PV("plateY"))
                 icon:Show()
             else
                 icon:Hide()
@@ -659,14 +728,18 @@ local function PlateProbe(arg)
     if plateProbe:IsShown() then
         plateProbe:Hide()
         plateProbe.icon:Hide()
+        plateProbe.name:Hide()
+        plateProbe.title:Hide()
         plateProbe.Restore()
         C_CVar.RemoveTempCVar("SoftTargetNameplateInteract")
         VUI.Print(TAG, "plate probe off.")
     else
         C_CVar.SetTempCVar("SoftTargetNameplateInteract", 1)
         plateProbe:Show()
-        VUI.Print(TAG, ("plate probe on (SoftTargetNameplateInteract=%s, icon y=%s)."):format(
-            tostring(GetCVar("SoftTargetNameplateInteract")), tostring(db.plateY or -2)))
+        VUI.Print(TAG, ("plate probe on (SoftTargetNameplateInteract=%s) y=%s ny=%s ns=%s ng=%s no=%s; fonts:"
+            .. " UNIT_NAME_FONT=%s STANDARD_TEXT_FONT=%s"):format(tostring(GetCVar("SoftTargetNameplateInteract")),
+            PV("plateY"), PV("plateNameY"), PV("plateNameSize"), PV("plateNameGap"), PV("plateNameOutline"),
+            tostring(_G.UNIT_NAME_FONT), tostring(STANDARD_TEXT_FONT)))
     end
 end
 
