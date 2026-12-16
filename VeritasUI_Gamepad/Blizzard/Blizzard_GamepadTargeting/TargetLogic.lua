@@ -163,11 +163,11 @@ function GamepadTargetLogicMixin:EndTargeting()
 	if (not self.wasModifierUsed) and (not targetAlreadySelected) then
 		if targetNextHostile then
 			if CVarCallbackRegistry:GetCVarValueBool("GamepadTabHostileTargetAction") then
-				self:TargetNextHostile();
+				-- VeritasUI: the tap target is Glue/Press.lua's secure shoulder button (see PATCHES).
 			end
 		else
 			if CVarCallbackRegistry:GetCVarValueBool("GamepadTabFriendlyTargetAction") then
-				self:TargetNextFriendly();
+				-- VeritasUI: the tap target is Glue/Press.lua's secure shoulder button (see PATCHES).
 			end
 		end
 	end

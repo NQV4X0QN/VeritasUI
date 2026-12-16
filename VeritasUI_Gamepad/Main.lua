@@ -341,6 +341,10 @@ local function Debug()
         VUI.Print(TAG, ("stance: bonus=%s  overridden bar state=%s  stance base=%s  positions=%s"):format(
             tostring(ph:GetAttribute("bonus")), tostring(ph:GetAttribute("ostate")),
             tostring(ph:GetAttribute("stancebase")), table.concat(rel, ",")))
+        VUI.Print(TAG, ("targeting: state=%s  L1=%s  R1=%s  used=%s  PADLSHOULDER=%s  emulate ctrl=%s"):format(
+            tostring(ph:GetAttribute("tstate")), tostring(ph:GetAttribute("lsdown")),
+            tostring(ph:GetAttribute("rsdown")), tostring(ph:GetAttribute("tused")),
+            tostring(GetBindingAction("PADLSHOULDER", true)), tostring(GetCVar("GamePadEmulateCtrl"))))
         VUI.Print(TAG, ("radial: stick index=%s  forms=%s  events since last open:%s"):format(
             tostring(ph:GetAttribute("rstick")), tostring(ph:GetAttribute("nforms")),
             tostring(ph:GetAttribute("rlast"))))

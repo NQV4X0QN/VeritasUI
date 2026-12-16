@@ -24,9 +24,14 @@ local mods = NS.pressMods
 -- ── Secure part ───────────────────────────────────────────────────────────────
 local shoulder = CreateFrame("Button", "VUIGP_ModRS", header, "SecureActionButtonTemplate")
 shoulder:RegisterForClicks("AnyDown", "AnyUp")
+shoulder:SetAttribute("useOnKeyDown", false)
+-- R1 is also the hostile targeting shoulder (Glue/Press.lua tcheck): a release with nothing used is its tap macro.
 header:WrapScript(shoulder, "OnClick", [[
+    local was = owner:GetAttribute("rsdown") == 1
     owner:SetAttribute("rsdown", down and 1 or 0)
     owner:RunAttribute("radialcheck")
+    owner:RunAttribute("tcheck")
+    if not down and was and owner:GetAttribute("tused") ~= 1 then return "LeftButton" end
     return false
 ]])
 
@@ -121,6 +126,7 @@ header:SetAttribute("radialclose", [[
 
 header:SetAttribute("radialcheck", [[
     local both = self:GetAttribute("rsdown") == 1 and self:GetAttribute("rdown") == 1
+    if both then self:SetAttribute("tused", 1) end     -- R1+R2 is the radial, not an R1 tap
     local was = self:GetAttribute("rboth") == 1
     self:SetAttribute("rboth", both and 1 or 0)
     if not both or was then return end

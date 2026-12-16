@@ -10,7 +10,9 @@
 -- modifier, so a state driver ([mod:shift] etc.) reads it; a trigger that is not emulated is a key, bound to a
 -- secure button whose wrapped OnClick sees down and up.
 local _, NS = ...
--- luacheck: globals TargetFrame_OpenMenu TargetFrame C_GamepadUI
+-- luacheck: globals TargetFrame_OpenMenu TargetFrame C_GamepadUI SetRaidTarget ERR_GENERIC_NO_TARGET UnitClassBase
+-- luacheck: globals VUIGP_GetNextHostileRaidTargetMarkerIndex VUIGP_GetNextFriendlyRaidTargetMarkerIndex
+-- luacheck: globals INVSLOT_RANGED INVSLOT_MAINHAND C_SpellBook GetCVarBool
 
 -- GAMEPADACTIONBUTTON1-8 (probe 5b): D-pad left/up/right/down, then X/Y/B/A (PAD3/PAD4/PAD2/PAD1).
 local KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
@@ -102,18 +104,156 @@ for side in pairs(TRIGGERS) do
     modButtons[side] = b
 end
 
+-- L1/R1 targeting (Forever: Blizzard_GamepadTargeting/TargetLogic.lua, TargetActionBars/*). Holding a shoulder alone
+-- swaps the top bar for that side's targeting bar (L1 friendly, R1 hostile: HoldBindings.lua
+-- GetLeft/RightTargetModifierFlag, CVar GamepadSwapTargetModifiers); letting go without using any of it targets the
+-- next enemy / friend (EndTargeting, CVars GamepadTabHostile/FriendlyTargetAction). Both shoulders together are
+-- Forever's HUD modifier, not built: neither bar, no tap. Forever's buttons call TargetUnit / TargetLastEnemy /
+-- TargetNearestEnemy, refused to AddOn code, so here each key of a targeting bar is a secure button of its own and
+-- the header binds them while the bar is up. Forever's per-button layout:
+--   hostile (HostileTargetingActionBar.lua): D-pad nothing; X shoot (ranged weapon spell); Y next raid marker
+--     backwards; B target of target; A last enemy.
+--   friendly (FriendlyTargetingActionBar.lua): D-pad party 1-4 (up, right, down, left; in a raid Forever moves
+--     over the raid frames, not built: nothing); X pet; Y next raid marker; B target of target; A yourself.
+-- Not built: Forever's D-pad/face swap CVars (GamepadSwapHostile/FriendlyTargetActions, both 0 for the owner) and
+-- the analog pick of C_GamepadTargeting (Forever skips the tap when that picked a target).
+local HOSTILE, FRIENDLY = 1, 2      -- VUIGP_GamepadTargetingState flags
+local function MarkerButton(name, getter)
+    local b = CreateFrame("Button", name)
+    -- SetRaidTarget is open to AddOn code; Forever's next-marker search (Shared.lua ApplyOrClearMarker).
+    b:SetScript("OnClick", function()
+        if UnitExists("target") then
+            SetRaidTarget("target", getter() or 0)
+        else
+            UIErrorsFrame:AddExternalErrorMessage(ERR_GENERIC_NO_TARGET)
+        end
+    end)
+    return b
+end
+local markerDown = MarkerButton("VUIGP_TgtMarkerDown", function()
+    return VUIGP_GetNextHostileRaidTargetMarkerIndex()
+end)
+local markerUp = MarkerButton("VUIGP_TgtMarkerUp", function() return VUIGP_GetNextFriendlyRaidTargetMarkerIndex() end)
+local TARGET_ACTIONS = {
+    [HOSTILE] = { nil, nil, nil, nil, { shoot = true }, { click = markerDown }, { unit = "targettarget" },
+        { macro = "/targetlastenemy" } },
+    [FRIENDLY] = { { unit = "party4" }, { unit = "party1" }, { unit = "party2" }, { unit = "party3" },
+        { unit = "pet" }, { click = markerUp }, { unit = "targettarget" }, { unit = "player" } },
+}
+local targetButtons = {}
+for state, actions in pairs(TARGET_ACTIONS) do
+    for i = 1, #KEYS do
+        local b = CreateFrame("Button", ("VUIGP_Tgt%d_%d"):format(state, i), header, "SecureActionButtonTemplate")
+        b:RegisterForClicks("AnyDown")
+        local a = actions[i]
+        if a and a.unit then
+            b:SetAttribute("type", "target")
+            b:SetAttribute("unit", a.unit)
+        elseif a and a.macro then
+            b:SetAttribute("type", "macro")
+            b:SetAttribute("macrotext", a.macro)
+        elseif a and a.click then
+            b:SetAttribute("type", "click")
+            b:SetAttribute("clickbutton", a.click)
+        end
+        b.vuiShoot = a and a.shoot
+        -- Any use of the bar means the shoulder's release is not a tap (Forever: ConsumeModifier).
+        header:WrapScript(b, "OnClick", [[ owner:SetAttribute("tused", 1) ]])
+        b:HookScript("OnClick", function(self) Log("targeting " .. self:GetName()) end)   -- TEMPORARY (test)
+        targetButtons[#targetButtons + 1] = b
+    end
+end
+
+-- Forever's shoot button (HostileTargetingActionBar.lua RefreshShootButton): Auto Shot for hunters, else the spell
+-- of the ranged weapon held; only if known. Out of combat (equipment changes).
+local SHOOT_SPELLS = { [Enum.ItemWeaponSubclass.Bows] = 2480, [Enum.ItemWeaponSubclass.Guns] = 7918,
+    [Enum.ItemWeaponSubclass.Thrown] = 2764, [Enum.ItemWeaponSubclass.Crossbow] = 7919,
+    [Enum.ItemWeaponSubclass.Wand] = 5019 }
+local function SyncShoot()
+    if InCombatLockdown() then return end
+    local spellID
+    -- Retail has no ranged slot (INVSLOT_RANGED is Forever's); its bows and guns are main-hand weapons.
+    local weapon = GetInventoryItemID("player", INVSLOT_RANGED or INVSLOT_MAINHAND)
+    if weapon then
+        if UnitClassBase("player") == "HUNTER" then
+            spellID = 75
+        else
+            local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(weapon)
+            spellID = classID == Enum.ItemClass.Weapon and SHOOT_SPELLS[subclassID] or nil
+        end
+    end
+    if spellID and not C_SpellBook.IsSpellKnown(spellID) then spellID = nil end
+    for _, b in ipairs(targetButtons) do
+        if b.vuiShoot then
+            b:SetAttribute("type", spellID and "spell" or nil)
+            b:SetAttribute("spell", spellID)
+        end
+    end
+end
+
+-- A shoulder that is a key (not emulated as a modifier) is a secure button that sees down and up; R1's is
+-- Glue/Radial.lua's VUIGP_ModRS, which also opens the class radial. The tap is the button's own macro, let through
+-- on the release only when nothing on the bar was used.
+local shoulderL = CreateFrame("Button", "VUIGP_ModLS", header, "SecureActionButtonTemplate")
+shoulderL:RegisterForClicks("AnyDown", "AnyUp")
+shoulderL:SetAttribute("useOnKeyDown", false)
+header:WrapScript(shoulderL, "OnClick", [[
+    local was = owner:GetAttribute("lsdown") == 1
+    owner:SetAttribute("lsdown", down and 1 or 0)
+    owner:RunAttribute("tcheck")
+    if not down and was and owner:GetAttribute("tused") ~= 1 then return "LeftButton" end
+    return false
+]])
+-- An emulated L1 (CVar GamePadEmulateCtrl, the owner's) arrives as the modifier while held and as the key itself
+-- when tapped inside GamePadEmulateTapWindowMs (hypothesis, unmeasured): the key is then this plain tap button.
+local tapL = CreateFrame("Button", "VUIGP_TapLS", header, "SecureActionButtonTemplate")
+tapL:RegisterForClicks("AnyDown")
+-- TEMPORARY (test branch): whether the emulated L1's tap arrives as the key at all.
+tapL:HookScript("OnClick", function() Log("L1 tap key") end)
+shoulderL:HookScript("OnClick", function(_, _, down) Log("L1 key " .. (down and "down" or "up")) end)
+
+header:SetAttribute("tcheck", [[
+    local l = self:GetAttribute("lsdown") == 1
+    local r = self:GetAttribute("rsdown") == 1
+    local st = 0
+    if l and r then
+        self:SetAttribute("tused", 1)
+    elseif l then
+        st = self:GetAttribute("lflag") or 2
+    elseif r then
+        st = self:GetAttribute("rflag") or 1
+    end
+    local prev = self:GetAttribute("tstate") or 0
+    if st == prev then return end
+    if prev == 0 then self:SetAttribute("tused", 0) end
+    self:SetAttribute("tstate", st)
+    self:RunAttribute("apply")
+]])
+header:SetAttribute("_onstate-lshoulder", [[
+    self:SetAttribute("lsdown", tonumber(newstate) or 0)
+    self:RunAttribute("tcheck")
+]])
+
 header:SetAttribute("apply", [[
     local l = self:GetAttribute("ldown") == 1
     local r = self:GetAttribute("rdown") == 1
     local s = (l and r) and 3 or (l and 1) or (r and 2) or 0
+    local t = self:GetAttribute("tstate") or 0
+    if s > 0 and t > 0 then self:SetAttribute("tused", 1) end
     local keys = newtable("PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1")
     local mods = newtable("", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-CTRL-SHIFT-")
     for n = 1, 8 do
         local m = mods[n]
-        for i = 1, 8 do
-            self:SetBindingClick(true, m .. keys[i], "VUIGP_Press" .. s .. "_" .. i, "LeftButton")
+        if s == 0 and t > 0 then
+            for i = 1, 8 do
+                self:SetBindingClick(true, m .. keys[i], "VUIGP_Tgt" .. t .. "_" .. i, "LeftButton")
+            end
+        else
+            for i = 1, 8 do
+                self:SetBindingClick(true, m .. keys[i], "VUIGP_Press" .. s .. "_" .. i, "LeftButton")
+            end
         end
-        if s == 0 then
+        if s == 0 and t == 0 then
             if self:GetAttribute("interactmode") == "attack" then
                 self:SetBindingClick(true, m .. "PAD3", "VUIGP_PressAttack", "LeftButton")
             else
@@ -146,10 +286,22 @@ header:SetAttribute("_onstate-interact", [[
 -- GamepadMode.IsBindingDown("GAMEPADLEFTMOD"/"GAMEPADRIGHTMOD"), keys Retail never binds, so it reads ours.
 local leftDown, rightDown = false, false
 header:HookScript("OnAttributeChanged", function(_, name, value)
+    local mode = VUIGP_GamepadMode
+    -- The targeting bars, the shoulder icons and Forever's targeting state follow the shoulders (HoldBindings.lua).
+    if name == "lsdown" or name == "rsdown" then
+        local down = value == 1
+        if name == "lsdown" and down ~= (NS.lsVisual or false) then
+            NS.lsVisual = down
+            if mode then mode.OnLeftTargetModifierChanged(down) end
+        elseif name == "rsdown" and down ~= (NS.rsVisual or false) then
+            NS.rsVisual = down
+            if mode then mode.OnRightTargetModifierChanged(down) end
+        end
+        return
+    end
     if name ~= "barstate" then return end
     Log("barstate " .. tostring(value))
     local l, r = value == 1 or value == 3, value == 2 or value == 3
-    local mode = VUIGP_GamepadMode
     if l ~= leftDown then leftDown = l; if mode then mode.OnCrossBarModifierChanged("left", l) end end
     if r ~= rightDown then rightDown = r; if mode then mode.OnCrossBarModifierChanged("right", r) end end
 end)
@@ -258,7 +410,16 @@ NS.SyncPressSlots = SyncSlots
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
-events:SetScript("OnEvent", function() if syncPending then SyncSlots() end end)
+events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+events:RegisterEvent("SPELLS_CHANGED")
+events:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_ENABLED" then
+        if syncPending then SyncSlots() end
+        if active then SyncShoot() end
+    elseif active then
+        SyncShoot()
+    end
+end)
 
 local hookedPages = false
 local function HookPageChanges()
@@ -275,8 +436,12 @@ function NS.SetPressPath(on)
     UnregisterStateDriver(header, "rmod")
     UnregisterStateDriver(header, "bonus")
     UnregisterStateDriver(header, "interact")
+    UnregisterStateDriver(header, "lshoulder")
     header:SetAttribute("ldown", 0)
     header:SetAttribute("rdown", 0)
+    header:SetAttribute("lsdown", 0)
+    header:SetAttribute("tstate", 0)
+    header:SetAttribute("tused", 1)
     active = on and true or false
     if not on then
         header:SetAttribute("barstate", 0)
@@ -300,6 +465,31 @@ function NS.SetPressPath(on)
             end
         end
     end
+    -- Targeting shoulders: which side is friendly, the tap macros, and L1's input (key or emulated modifier).
+    local swap = GetCVarBool("GamepadSwapTargetModifiers")
+    local lflag, rflag = swap and HOSTILE or FRIENDLY, swap and FRIENDLY or HOSTILE
+    header:SetAttribute("lflag", lflag)
+    header:SetAttribute("rflag", rflag)
+    local function TapMacro(flag)
+        if flag == HOSTILE then
+            return GetCVarBool("GamepadTabHostileTargetAction") and "/targetenemy" or nil
+        end
+        return GetCVarBool("GamepadTabFriendlyTargetAction") and "/targetfriend" or nil
+    end
+    local rs = _G.VUIGP_ModRS
+    for _, b in ipairs({ shoulderL, tapL, rs }) do
+        local flag = b == rs and rflag or lflag
+        local macro = TapMacro(flag)
+        b:SetAttribute("type", macro and "macro" or nil)
+        b:SetAttribute("macrotext", macro)
+    end
+    local lmod = EmulatedModifier("PADLSHOULDER")
+    for _, m in ipairs(MODS) do
+        SetOverrideBindingClick(header, true, m .. "PADLSHOULDER", (lmod and tapL or shoulderL):GetName(),
+            "LeftButton")
+    end
+    if lmod then RegisterStateDriver(header, "lshoulder", ("[mod:%s] 1; 0"):format(lmod)) end
+    SyncShoot()
     header:Execute([[ self:RunAttribute("apply") ]])
     if NS.SetRadialPath then NS.SetRadialPath(true) end
 end
