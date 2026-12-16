@@ -39,6 +39,8 @@ local function SetupCVarsForInputMode( useGamepad )
 	SetupTempCVar("TargetAutoFriend", 1);
 	SetupTempCVar("TargetEnemyAttacker", 1);
 	SetupTempCVar("TargetAutoLock", 1);
+	-- VeritasUI: Retail windows must not hand the right stick to the cursor (see PATCHES).
+	SetupTempCVar("GamePadCursorAutoEnable", 0);
 
 	-- CameraFollow[*]
 	SetupTempCVar("CameraFollowYawSpeed", 1.0);
