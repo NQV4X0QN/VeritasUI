@@ -175,8 +175,36 @@ local function SetGamepadLayout(on)
     end
 end
 
+-- The hint box is LOW strata with its backgrounds in BACKGROUND (GamepadPersistentInputLegend.xml), and Retail's
+-- damage meter is MEDIUM (parent UIParent, no strata of its own: Blizzard_DamageMeter DamageMeter.xml), so the wider
+-- boxes shown while L1 / R1 are held went behind the meter next to it (owner 2026-12-16). Both move to MEDIUM above
+-- the meter's levels (its windows use 1..n, DamageMeter.lua), backgrounds under their entries.
+local HINT_LEVEL = 100
+local function RaiseHintBox()
+    local legend = _G.VUIGP_GamepadPersistentInputLegend
+    if not (legend and legend.groups) or legend.vuiRaised then return end
+    legend.vuiRaised = true
+    legend:SetFrameStrata("MEDIUM")
+    legend:SetFrameLevel(HINT_LEVEL)
+    for _, group in pairs(legend.groups) do
+        for _, f in ipairs(group) do
+            f:SetFrameStrata("MEDIUM")
+            if f.HeaderTrim then        -- a group background
+                f:SetFrameLevel(HINT_LEVEL + 1)
+                if f.Background then
+                    f.Background:SetFrameStrata("MEDIUM")
+                    f.Background:SetFrameLevel(HINT_LEVEL + 1)
+                end
+            else
+                f:SetFrameLevel(HINT_LEVEL + 5)
+            end
+        end
+    end
+end
+
 local function Apply()
     if VUI.IS_FOREVER then return end      -- Forever has Blizzard's own; this module is for Retail only
+    RaiseHintBox()
     if not db.enabled then NS.SetPressPath(false) end
     VUIGP_InputUtil.SetGamepadUI(db.enabled)
     if db.enabled then NS.SetPressPath(true) end
