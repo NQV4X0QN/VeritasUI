@@ -6,6 +6,7 @@ local _, NS = ...
 -- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames ConsoleGetAllCommands debugstack
 -- luacheck: globals IsGamePadCursorControlEnabled GetBonusBarOffset C_GamepadUI C_EditMode Constants
 -- luacheck: globals GAMEPAD_FACE_LEFT UnitIsGameObject C_NamePlate UnitIsInInteractRange UnitIsDead
+-- luacheck: globals SetUnitCursorTexture GetPhysicalScreenSize UnitCanAttack GetCVarBool
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
 
@@ -560,46 +561,93 @@ local function Scan()
     for _, line in ipairs(frames) do VUI.Print(TAG, "  " .. line) end
 end
 
--- TEMPORARY (test branch): interact-icon probe. Forever swaps the soft-interact icon for the Interact button art
+-- TEMPORARY (test branch): interact-icon probe 2. Forever swaps the soft-interact icon for the Interact button art
 -- with SetPreferredGamepadInteractTarget, which Retail keeps for Blizzard's code (ADDON_ACTION_FORBIDDEN, measured
--- 2026-12-15). Question: does the soft-interact target get a nameplate we may anchor to (NPCs, objects, corpses)
--- once Blizzard's own CVar SoftTargetNameplateInteract asks for one? /gamepad plate toggles it; each change of
--- target prints one line, and a Square is drawn above the nameplate when one is usable and in range.
+-- 2026-12-15). The only screen position Retail gives an AddOn for something in the world is its nameplate, and
+-- Blizzard's CVar SoftTargetNameplateInteract gives the soft-interact target one (probe 1, 2026-12-16: NPC yes, not
+-- forbidden). This probe asks: (1) can Blizzard's nameplate be made invisible, so only our icon shows, when it exists
+-- only because of that CVar (an object, a corpse, or a friendly unit whose nameplates the player has off);
+-- (2) do objects and corpses get one; (3) where must the icon sit to cover Blizzard's own icon, at Blizzard's size
+-- (hypothesis: SoftTargetWorldtextSize in screen pixels); (4) does SetUnitCursorTexture's preferGamepadIcon give the
+-- button art without the preferred target. /gamepad plate toggles; /gamepad plate y <n> moves the icon.
 local plateProbe
-local function PlateProbe()
+local function PlateIsOursOnly(u)
+    if UnitIsGameObject(u) or UnitIsDead(u) then return true end
+    if UnitCanAttack("player", u) then return false end
+    if UnitIsPlayer(u) then return not GetCVarBool("nameplateShowFriendlyPlayers") end
+    return not GetCVarBool("nameplateShowFriendlyNpcs")
+end
+
+local function IconSizeUnits()
+    local _, physH = GetPhysicalScreenSize()
+    local px = tonumber(GetCVar("SoftTargetWorldtextSize")) or 32
+    return px * UIParent:GetHeight() / physH, px
+end
+
+local function TexId(tex)
+    local atlas = tex:GetAtlas()
+    return atlas and ("atlas " .. atlas) or tostring(tex:GetTexture())
+end
+
+local function PlateProbe(arg)
     if InCombatLockdown() then VUI.Print(TAG, "Not in combat."); return end
+    local y = arg and tonumber(arg:match("^y%s+(%-?%d+%.?%d*)"))
+    if y then
+        db.plateY = y
+        VUI.Print(TAG, "plate: icon offset y = " .. y)
+        return
+    end
     if not plateProbe then
         local f = CreateFrame("Frame", nil, UIParent)
         f.icon = CreateFrame("Frame", nil, UIParent, "VUIGP_InputIconTextureFrameTemplate")
-        f.icon:SetSize(32, 32)
         f.icon:SetFrameStrata("LOW")
         pcall(f.icon.SetInputKey, f.icon, GAMEPAD_FACE_LEFT)
         f.icon:Hide()
+        f.test = f:CreateTexture()
+        f.test:Hide()
+        local function Restore()
+            if f.hidden then f.hidden:SetAlpha(1); f.hidden = nil end
+        end
+        f.Restore = Restore
+        f:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
+        f:SetScript("OnEvent", Restore)
         local last, elapsed = nil, 0
         f:SetScript("OnUpdate", function(self, dt)
             elapsed = elapsed + dt
-            if elapsed < 0.2 then return end
+            if elapsed < 0.1 then return end
             elapsed = 0
             local u = "softinteract"
             local exists = UnitExists(u) or UnitIsGameObject(u)
+            self.plate, self.inRange = nil, false
             local ok, line = pcall(function()
                 if not exists then return "none" end
                 local plate = C_NamePlate.GetNamePlateForUnit(u, true)
                 local forbidden = plate and plate:IsForbidden() or false
-                local inRange = UnitIsInInteractRange(u)
                 self.plate = (plate and not forbidden) and plate or nil
-                self.inRange = inRange
-                return ("%s  object=%s dead=%s  inRange=%s  nameplate=%s forbidden=%s"):format(tostring(UnitName(u)),
-                    tostring(UnitIsGameObject(u)), tostring(UnitIsDead(u)), tostring(inRange),
-                    tostring(plate ~= nil), tostring(forbidden))
+                self.inRange = UnitIsInInteractRange(u)
+                local ours = PlateIsOursOnly(u)
+                local uf = self.plate and self.plate.UnitFrame
+                if uf ~= self.hidden then Restore() end
+                if uf and ours and not self.hidden then uf:SetAlpha(0); self.hidden = uf end
+                local okG = SetUnitCursorTexture(self.test, u, nil, nil, true)
+                local gTex = TexId(self.test)
+                local okN = SetUnitCursorTexture(self.test, u, nil, nil, false)
+                local nTex = TexId(self.test)
+                local _, px = IconSizeUnits()
+                return ("%s object=%s dead=%s inRange=%s | nameplate=%s forbidden=%s hidden=%s | gamepadIcon=%s %s"
+                    .. " normal=%s %s | size %spx"):format(tostring(UnitName(u)), tostring(UnitIsGameObject(u)),
+                    tostring(UnitIsDead(u)), tostring(self.inRange), tostring(plate ~= nil), tostring(forbidden),
+                    tostring(self.hidden ~= nil), tostring(okG), gTex, tostring(okN), nTex, tostring(px))
             end)
             if not ok then line = "error: " .. tostring(line) end
-            if not exists then self.plate = nil end
+            if not self.plate then Restore() end
             if line ~= last then last = line; VUI.Print(TAG, "plate: " .. line) end
             local icon = self.icon
             if self.plate and self.inRange then
+                local size = IconSizeUnits()
+                icon:SetSize(size, size)
                 icon:ClearAllPoints()
-                icon:SetPoint("BOTTOM", self.plate, "TOP", 0, 0)
+                icon:SetPoint("CENTER", self.plate, "TOP", 0, db.plateY or -2)
                 icon:Show()
             else
                 icon:Hide()
@@ -611,13 +659,14 @@ local function PlateProbe()
     if plateProbe:IsShown() then
         plateProbe:Hide()
         plateProbe.icon:Hide()
+        plateProbe.Restore()
         C_CVar.RemoveTempCVar("SoftTargetNameplateInteract")
         VUI.Print(TAG, "plate probe off.")
     else
         C_CVar.SetTempCVar("SoftTargetNameplateInteract", 1)
         plateProbe:Show()
-        VUI.Print(TAG, ("plate probe on (SoftTargetNameplateInteract=%s)."):format(
-            tostring(GetCVar("SoftTargetNameplateInteract"))))
+        VUI.Print(TAG, ("plate probe on (SoftTargetNameplateInteract=%s, icon y=%s)."):format(
+            tostring(GetCVar("SoftTargetNameplateInteract")), tostring(db.plateY or -2)))
     end
 end
 
@@ -630,7 +679,7 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     if sub == "sticks" or sub == "ctx" or sub == "axis" then Sticks(sub); return end
     if sub == "scan" then Scan(); return end
     if sub == "stance" then Stance(); return end
-    if sub == "plate" then PlateProbe(); return end
+    if sub == "plate" then PlateProbe((msg or ""):lower():match("^%s*plate%s+(.+)")); return end
     if VUI.IS_FOREVER then
         VUI.Print(TAG, "WoW Forever has Blizzard's own: Options > Gameplay > Gamepad.")
         return
