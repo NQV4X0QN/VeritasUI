@@ -7,7 +7,7 @@ local _, NS = ...
 -- luacheck: globals IsGamePadCursorControlEnabled GetBonusBarOffset C_GamepadUI C_EditMode Constants
 -- luacheck: globals GAMEPAD_FACE_LEFT UnitIsGameObject C_NamePlate UnitIsInInteractRange UnitIsDead
 -- luacheck: globals SetUnitCursorTexture GetPhysicalScreenSize UnitCanAttack GetCVarBool TOOLTIP_UNIT_LEVEL
--- luacheck: globals C_TooltipInfo UnitSelectionColor STANDARD_TEXT_FONT
+-- luacheck: globals C_TooltipInfo UnitSelectionColor STANDARD_TEXT_FONT GetCameraZoom CheckInteractDistance
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
 
@@ -632,6 +632,16 @@ end
 
 local function PlateProbe(arg)
     if InCombatLockdown() then VUI.Print(TAG, "Not in combat."); return end
+    -- Probe 3f (owner 2026-12-16): calibrate our name's size against Blizzard's by measurement, not by reading the
+    -- nameplate (restricted). Each toggle prints what an AddOn CAN read that might drive Blizzard's size: camera zoom
+    -- (GetCameraZoom, camera to player) and the coarse distance checks to the interact target.
+    local okD, d = pcall(function()
+        local t = "softinteract"
+        return ("zoom=%.2f interactRange=%s within8yd=%s within28yd=%s"):format(GetCameraZoom(),
+            tostring(UnitIsInInteractRange(t)), tostring(CheckInteractDistance(t, 2)),
+            tostring(CheckInteractDistance(t, 4)))
+    end)
+    VUI.Print(TAG, "measure: " .. (okD and d or ("error " .. tostring(d))))
     local k, n = (arg or ""):match("^(%a+)%s+(%-?%d+%.?%d*)")
     if k and PLATE_KEYS[k] then
         db[PLATE_KEYS[k]] = tonumber(n)
