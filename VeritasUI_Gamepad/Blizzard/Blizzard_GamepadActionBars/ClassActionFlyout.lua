@@ -30,7 +30,7 @@ function VUIGP_GamepadClassActionButtonMixin:OnLoad()
 end
 
 function VUIGP_GamepadClassActionButtonMixin:OnShow()
-	ActionBarActionButtonMixin.OnShow(self);
+	VUIGP_ActionBarActionButtonMixin.OnShow(self);
 
 	if self.inputPromptKey then
 		-- This must be remembered, since if the button gets hidden while a flyout is open it will
@@ -41,7 +41,7 @@ function VUIGP_GamepadClassActionButtonMixin:OnShow()
 end
 
 function VUIGP_GamepadClassActionButtonMixin:OnHide()
-	ActionBarActionButtonMixin.OnHide(self);
+	VUIGP_ActionBarActionButtonMixin.OnHide(self);
 
 	self:ClosePopup();
 

@@ -1,0 +1,213 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\..\..\Interface\AddOns\Blizzard_SharedXML\UI.xsd">
+	<!-- Standard action button used by the gamepad action bar system -->
+	<CheckButton name="VUIGP_GamepadActionBarButtonTemplate" inherits="ActionBarButtonTemplate" mixin="VUIGP_GamepadActionBarStandardButtonMixin" virtual="true" >
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture parentKey="SpecialActionIcon" file="Interface\Cursor\Interact" hidden="true" setAllPoints="true"/>
+			</Layer>
+			<Layer level="OVERLAY">
+				<Texture parentKey="PermaboundOverlay" file="Interface\AddOns\VeritasUI_Gamepad\Art\6227336" hidden="true" ><TexCoords left="0.9716796875" right="0.994140625" top="0.05810546875" bottom="0.0810546875"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="3" y="-2"/>
+						<Anchor point="BOTTOMRIGHT" x="-2" y="3"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="BACKGROUND" textureSubLevel="-1">
+				<MaskTexture parentKey="CircleMask" file="Interface\AddOns\VeritasUI_Gamepad\Art\3528314" vWrapMode="CLAMPTOBLACKADDITIVE" hWrapMode="CLAMPTOBLACKADDITIVE" hidden="true"><TexCoords left="0.0" right="1.0" top="0.0" bottom="1.0"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="3" y="-3"/>
+						<Anchor point="BOTTOMRIGHT" x="-3" y="3"/>
+					</Anchors>
+					<MaskedTextures>
+						<MaskedTexture childKey="icon"/>
+						<MaskedTexture childKey="Flash"/>
+						<MaskedTexture childKey="SpecialActionIcon"/>
+					</MaskedTextures>
+				</MaskTexture>
+				<MaskTexture parentKey="SquareMask" file="Interface\AddOns\VeritasUI_Gamepad\Art\4733159" hWrapMode="CLAMPTOBLACKADDITIVE" vWrapMode="CLAMPTOBLACKADDITIVE" hidden="true"><TexCoords left="0.0" right="1.0" top="0.0" bottom="1.0"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="3" y="-3"/>
+						<Anchor point="BOTTOMRIGHT" x="-3" y="3"/>
+					</Anchors>
+					<MaskedTextures>
+						<MaskedTexture childKey="icon"/>
+						<MaskedTexture childKey="Flash"/>
+						<MaskedTexture childKey="SpecialActionIcon"/>
+					</MaskedTextures>
+				</MaskTexture>
+				<Texture parentKey="CircleShadow" file="Interface\AddOns\VeritasUI_Gamepad\Art\8261942" hidden="true"><TexCoords left="0.44873046875" right="0.49169921875" top="0.2001953125" bottom="0.2861328125"/>
+					<Anchors>
+						<Anchor point="TOPLEFT"/>
+						<Anchor point="BOTTOMRIGHT"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="CircleShadowFocus" file="Interface\AddOns\VeritasUI_Gamepad\Art\8269223" hidden="true"><TexCoords left="0.83935546875" right="0.90673828125" top="0.37060546875" bottom="0.43798828125"/>
+					<Anchors>
+						<Anchor point="TOPLEFT"/>
+						<Anchor point="BOTTOMRIGHT"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="SquareShadow" file="Interface\AddOns\VeritasUI_Gamepad\Art\8261942" hidden="true"><TexCoords left="0.44873046875" right="0.49169921875" top="0.2880859375" bottom="0.3740234375"/>
+					<Anchors>
+						<Anchor point="TOPLEFT"/>
+						<Anchor point="BOTTOMRIGHT"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="SquareShadowFocus" file="Interface\AddOns\VeritasUI_Gamepad\Art\8269223" hidden="true"><TexCoords left="0.90771484375" right="0.97509765625" top="0.37060546875" bottom="0.43798828125"/>
+					<Anchors>
+						<Anchor point="TOPLEFT"/>
+						<Anchor point="BOTTOMRIGHT"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="OVERLAY" textureSubLevel="7">
+				<Texture parentKey="CircleGlowFocus" file="Interface\AddOns\VeritasUI_Gamepad\Art\8269223" hidden="true"><TexCoords left="0.70263671875" right="0.75341796875" top="0.12548828125" bottom="0.17626953125"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="-4" y="4" />
+						<Anchor point="BOTTOMRIGHT" x="4" y="-4"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="SquareGlowFocus" file="Interface\AddOns\VeritasUI_Gamepad\Art\8269223" hidden="true"><TexCoords left="0.75439453125" right="0.80517578125" top="0.12548828125" bottom="0.17626953125"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="-5" y="5" />
+						<Anchor point="BOTTOMRIGHT" x="5" y="-5"/>
+					</Anchors>
+				</Texture>
+				<FontString parentKey="RangeIndicator" inherits="NumberFontNormalSmallGray" text="RANGE_INDICATOR" justifyH="CENTER" hidden="true">
+					<Size x="32" y="10"/>
+					<Anchors>
+						<Anchor point="CENTER" x="10" y="10"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Animations>
+			<AnimationGroup parentKey="EditModeSquareFocusStartAnim" setToFinalAlpha="true">
+				<Alpha childKey="SquareGlowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0"/>
+				<Alpha childKey="SquareShadowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0.6"/>
+			</AnimationGroup>
+			<AnimationGroup parentKey="GameplayModeSquareFocusStartAnim" setToFinalAlpha="true">
+				<Alpha childKey="SquareShadowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0.4"/>
+			</AnimationGroup>
+			<AnimationGroup parentKey="EditModeCircleFocusStartAnim" setToFinalAlpha="true">
+				<Alpha childKey="CircleGlowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0"/>
+				<Alpha childKey="CircleShadowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0.6"/>
+			</AnimationGroup>
+			<AnimationGroup parentKey="GameplayModeCircleFocusStartAnim" setToFinalAlpha="true">
+				<Alpha childKey="CircleShadowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0.4"/>
+			</AnimationGroup>
+		</Animations>
+		<Scripts>
+			<OnEvent method="OnEvent"/>
+			<OnLoad method="OnLoad"/>
+			<OnMouseDown method="OnMouseDown"/>
+			<OnDragStart method="OnDragStart"/>
+		</Scripts>
+	</CheckButton>
+
+	<!-- Variant of the gamepad action bar button used for the gamepad pet action bar -->
+	<CheckButton name="VUIGP_GamepadActionBarPetButtonTemplate" inherits="QuickKeybindButtonTemplate, SecureFrameTemplate, ActionButtonTemplate" mixin="VUIGP_GamepadActionBarPetButtonMixin" virtual="true">
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture parentKey="SpecialActionIcon" file="Interface\Cursor\Interact" hidden="true" setAllPoints="true"/>
+			</Layer>
+			<Layer level="BACKGROUND" textureSubLevel="-1">
+				<MaskTexture parentKey="CircleMask" file="Interface\AddOns\VeritasUI_Gamepad\Art\3528314" vWrapMode="CLAMPTOBLACKADDITIVE" hWrapMode="CLAMPTOBLACKADDITIVE" hidden="true"><TexCoords left="0.0" right="1.0" top="0.0" bottom="1.0"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="3" y="-3"/>
+						<Anchor point="BOTTOMRIGHT" x="-3" y="3"/>
+					</Anchors>
+					<MaskedTextures>
+						<MaskedTexture childKey="icon"/>
+						<MaskedTexture childKey="Flash"/>
+						<MaskedTexture childKey="SpecialActionIcon"/>
+					</MaskedTextures>
+				</MaskTexture>
+				<MaskTexture parentKey="SquareMask" file="Interface\AddOns\VeritasUI_Gamepad\Art\4733159" hWrapMode="CLAMPTOBLACKADDITIVE" vWrapMode="CLAMPTOBLACKADDITIVE" hidden="true"><TexCoords left="0.0" right="1.0" top="0.0" bottom="1.0"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="3" y="-3"/>
+						<Anchor point="BOTTOMRIGHT" x="-3" y="3"/>
+					</Anchors>
+					<MaskedTextures>
+						<MaskedTexture childKey="icon"/>
+						<MaskedTexture childKey="Flash"/>
+						<MaskedTexture childKey="SpecialActionIcon"/>
+					</MaskedTextures>
+				</MaskTexture>
+				<Texture parentKey="CircleShadow" file="Interface\AddOns\VeritasUI_Gamepad\Art\8261942" hidden="true"><TexCoords left="0.44873046875" right="0.49169921875" top="0.2001953125" bottom="0.2861328125"/>
+					<Anchors>
+						<Anchor point="TOPLEFT"/>
+						<Anchor point="BOTTOMRIGHT"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="CircleShadowFocus" file="Interface\AddOns\VeritasUI_Gamepad\Art\8269223" hidden="true"><TexCoords left="0.83935546875" right="0.90673828125" top="0.37060546875" bottom="0.43798828125"/>
+					<Anchors>
+						<Anchor point="TOPLEFT"/>
+						<Anchor point="BOTTOMRIGHT"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="SquareShadow" file="Interface\AddOns\VeritasUI_Gamepad\Art\8261942" hidden="true"><TexCoords left="0.44873046875" right="0.49169921875" top="0.2880859375" bottom="0.3740234375"/>
+					<Anchors>
+						<Anchor point="TOPLEFT"/>
+						<Anchor point="BOTTOMRIGHT"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="SquareShadowFocus" file="Interface\AddOns\VeritasUI_Gamepad\Art\8269223" hidden="true"><TexCoords left="0.90771484375" right="0.97509765625" top="0.37060546875" bottom="0.43798828125"/>
+					<Anchors>
+						<Anchor point="TOPLEFT"/>
+						<Anchor point="BOTTOMRIGHT"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="OVERLAY" textureSubLevel="7">
+				<Texture parentKey="CircleGlowFocus" file="Interface\AddOns\VeritasUI_Gamepad\Art\8269223" hidden="true"><TexCoords left="0.70263671875" right="0.75341796875" top="0.12548828125" bottom="0.17626953125"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="-4" y="4" />
+						<Anchor point="BOTTOMRIGHT" x="4" y="-4"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="SquareGlowFocus" file="Interface\AddOns\VeritasUI_Gamepad\Art\8269223" hidden="true"><TexCoords left="0.75439453125" right="0.80517578125" top="0.12548828125" bottom="0.17626953125"/>
+					<Anchors>
+						<Anchor point="TOPLEFT" x="-5" y="5" />
+						<Anchor point="BOTTOMRIGHT" x="5" y="-5"/>
+					</Anchors>
+				</Texture>
+				<FontString parentKey="RangeIndicator" inherits="NumberFontNormalSmallGray" text="RANGE_INDICATOR" justifyH="CENTER" hidden="true">
+					<Size x="32" y="10"/>
+					<Anchors>
+						<Anchor point="CENTER" x="10" y="10"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Animations>
+			<AnimationGroup parentKey="EditModeSquareFocusStartAnim" setToFinalAlpha="true">
+				<Alpha childKey="SquareGlowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0"/>
+				<Alpha childKey="SquareShadowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0.6"/>
+			</AnimationGroup>
+			<AnimationGroup parentKey="GameplayModeSquareFocusStartAnim" setToFinalAlpha="true">
+				<Alpha childKey="SquareShadowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0.4"/>
+			</AnimationGroup>
+			<AnimationGroup parentKey="EditModeCircleFocusStartAnim" setToFinalAlpha="true">
+				<Alpha childKey="CircleGlowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0"/>
+				<Alpha childKey="CircleShadowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0.6"/>
+			</AnimationGroup>
+			<AnimationGroup parentKey="GameplayModeCircleFocusStartAnim" setToFinalAlpha="true">
+				<Alpha childKey="CircleShadowFocus" duration="0.33" order="1" fromAlpha="1" toAlpha="0.4"/>
+			</AnimationGroup>
+		</Animations>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnMouseDown method="OnMouseDown"/>
+			<PreClick method="PetActionButtonMixin_PreClick"/>
+			<OnClick method="OnClick"/>
+			<OnDragStart method="OnDragStart"/>
+			<OnReceiveDrag method="PetActionButtonMixin_OnReceiveDrag"/>
+			<OnEnter method="PetActionButtonMixin_OnEnter"/>
+			<OnLeave method="PetActionButtonMixin_OnLeave"/>
+			<OnUpdate method="PetActionButtonMixin_OnUpdate"/>
+		</Scripts>
+	</CheckButton>
+</Ui>

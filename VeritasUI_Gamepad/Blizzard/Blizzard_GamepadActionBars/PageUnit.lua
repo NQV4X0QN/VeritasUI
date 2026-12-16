@@ -472,7 +472,7 @@ end
 
 function VUIGP_GamepadActionBarPageUnitMixin:ClearSpellMappingHighlights()
 	-- Clear the global list of abilities to highlight
-	ClearOnBarHighlightMarks();
+	VUIGP_ClearOnBarHighlightMarks();
 
 	-- Manually trigger updates to fix the highlight state immediately
 	for _, actionBar in pairs(self.actionBars) do

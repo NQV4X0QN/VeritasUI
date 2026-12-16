@@ -4,11 +4,17 @@
 
 ```
 python3 ~/.agents/skills/veritasui/scripts/port_forever.py OUT forever_atlases.json \
-    <forever>/Blizzard_GamepadActionBars <forever>/Blizzard_GamepadSharedUtility \
-    "<forever>/Blizzard_Gamepad=Utility/Bindings/HoldBindings.lua"
+    <stage>/Blizzard_InputIcons <stage>/Blizzard_StaticPopupGamepad \
+    "<retail>/Blizzard_ActionBar=Shared/ActionButtonUtil.lua,Mainline/ActionButtonUtilOverrides.lua,Shared/ActionButtonSpellAlerts.lua,Shared/ActionButtonSpellAlerts.xml,Shared/ActionButton.lua,Mainline/ActionButtonOverrides.lua,Shared/ActionButtonComponentTemplate.xml,Mainline/ActionButtonTemplate.xml" \
+    <forever>/Blizzard_GamepadSharedUtility <forever>/Blizzard_Gamepad <forever>/Blizzard_GamepadTargeting \
+    <forever>/Blizzard_GamepadActionBars --strings=forever_strings_needed.json
 ```
+Then delete `Blizzard_Gamepad/UI/FrameReforms/StackSplitFrame.lua`.
 
-Sources: Gethe `wow-ui-source`, branch `forever`. Art: `Art/<FileDataID>.blp`, with `AtlasData.lua` generated
+Sources: Gethe `wow-ui-source`, branch `forever`, except `Blizzard_ActionBar`, which is Retail's (`live`): our own
+copy of the action-button code, so the controller bar's buttons never join Blizzard's shared button lists (they
+tainted Blizzard's own buttons' updates, 2026-12-15); its cooldowns use duration objects (PATCHES).
+Art: `Art/<FileDataID>.blp`, with `AtlasData.lua` generated
 from an in-game `C_Texture.GetAtlasInfo` dump of Forever 1.60.1.71427. The BLPs are Forever's files recoloured to
 Retail's grey metal palette (owner decision 2026-12-15) by `~/.agents/skills/veritasui/scripts/retail_tint_blp.py
 <forever BLPs> Art`: low-saturation browns become grey, saturated colour (highlights, Xbox button colours) is kept.

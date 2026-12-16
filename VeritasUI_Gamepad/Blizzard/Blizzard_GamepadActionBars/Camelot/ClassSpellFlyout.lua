@@ -56,7 +56,7 @@ function ClassSpellFlyoutButtonMixin:Update()
 	self:UpdateState();
 	self:UpdateUsable();
 	self:UpdateFlyoutActionIcon();
-	ActionButton_UpdateCooldown(self);
+	VUIGP_ActionButton_UpdateCooldown(self);
 end
 
 EventUtil.ContinueOnPlayerLogin(function()

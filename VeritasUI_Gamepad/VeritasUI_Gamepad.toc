@@ -16,6 +16,17 @@ Glue\InputUtil.lua
 Glue\Owner.lua
 Blizzard\ForeverStrings.lua
 
+# Our own copy of Retail's action-button code (Blizzard_ActionBar subset, Retail's load order; PORT.md), so the
+# controller bar's buttons never join Blizzard's shared button lists.
+Blizzard\Blizzard_ActionBar\Shared\ActionButtonUtil.lua
+Blizzard\Blizzard_ActionBar\Mainline\ActionButtonUtilOverrides.lua
+Blizzard\Blizzard_ActionBar\Shared\ActionButtonSpellAlerts.lua
+Blizzard\Blizzard_ActionBar\Shared\ActionButtonSpellAlerts.xml
+Blizzard\Blizzard_ActionBar\Shared\ActionButton.lua
+Blizzard\Blizzard_ActionBar\Mainline\ActionButtonOverrides.lua
+Blizzard\Blizzard_ActionBar\Shared\ActionButtonComponentTemplate.xml
+Blizzard\Blizzard_ActionBar\Mainline\ActionButtonTemplate.xml
+
 # Blizzard's Forever controller UI, generated (PORT.md), in Forever's own load order.
 Blizzard\Blizzard_InputIcons\InputDeviceIconSetManager.lua
 Blizzard\Blizzard_InputIcons\InputIconTexture.lua

@@ -63,7 +63,7 @@ local SQUARE_STYLE_PROPERTIES = {
 
 VUIGP_GamepadFlyoutPopupButtonMixin = {};
 
--- Overrides BaseActionButtonMixin:UpdateButtonArt
+-- Overrides VUIGP_BaseActionButtonMixin:UpdateButtonArt
 function VUIGP_GamepadFlyoutPopupButtonMixin:UpdateButtonArt()
 	-- The style may not have been determined yet at the point this is first called
 	if not self.style then
@@ -171,7 +171,7 @@ function VUIGP_GamepadFlyoutPopupButtonMixin:GetStateTexture()
 	end
 end
 
--- Overrides ActionBarActionButtonMixin:UpdateState
+-- Overrides VUIGP_ActionBarActionButtonMixin:UpdateState
 function VUIGP_GamepadFlyoutPopupButtonMixin:UpdateState()
 	local isChecked = self.spellID and C_Spell.IsActiveSpell(self.spellID);
 	self:SetChecked(isChecked);

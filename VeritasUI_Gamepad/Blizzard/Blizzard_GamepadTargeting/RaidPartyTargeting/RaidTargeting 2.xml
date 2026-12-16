@@ -1,0 +1,19 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\..\Blizzard_SharedXML\UI.xsd">
+	<Frame name="VUIGP_RaidTargetingFreeSelection" parent="UIParent" hidden="true" mixin="VUIGP_RaidTargetingFreeSelectionMixin">
+		<Frames>
+			<Frame parentKey="TargetHighlight" />
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnShow method="OnShow"/>
+			<OnHide method="OnHide"/>
+		</Scripts>
+	</Frame>
+
+	<Frame name="VUIGP_RaidTargetingManager" hidden="true" mixin="VUIGP_RaidTargetingManagerMixin" >
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+		</Scripts>
+	</Frame>
+</Ui>

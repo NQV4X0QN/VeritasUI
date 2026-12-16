@@ -7,7 +7,7 @@ VUIGP_GamepadPetActionFlyoutButtonMixin = {};
 function VUIGP_GamepadPetActionFlyoutButtonMixin:OnLoad()
 	self.HotKey:ClearAllPoints();
 	self.HotKey:SetPoint("TOPRIGHT");
-	self.HotKey:SetText(RANGE_INDICATOR);
+	self.HotKey:SetText(VUIGP_RANGE_INDICATOR);
 	self.HotKey:Hide();
 
 	-- Re-use the square auto-attack red flash by allowing it to over-scale and be masked, hiding the frame shape.
@@ -93,7 +93,7 @@ end
 
 function VUIGP_GamepadPetActionFlyoutButtonMixin:UpdateRange()
 	local _, _, _, _, _, _, _, checksRange, inRange = GetPetActionInfo(self:GetPetActionID());
-	ActionButton_UpdateRangeIndicator(self, checksRange, inRange);
+	VUIGP_ActionButton_UpdateRangeIndicator(self, checksRange, inRange);
 end
 
 function VUIGP_GamepadPetActionFlyoutButtonMixin:UpdateState()

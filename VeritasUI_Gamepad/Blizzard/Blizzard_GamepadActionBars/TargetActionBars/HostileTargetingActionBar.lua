@@ -77,7 +77,7 @@ end
 
 function VUIGP_GamepadHostileTargetingActionBarMixin:SPELL_UPDATE_COOLDOWN(spellID)
 	if spellID == self.rangedSpellID then
-		ActionButton_UpdateCooldown(self.faceLeftButton);
+		VUIGP_ActionButton_UpdateCooldown(self.faceLeftButton);
 	end
 end
 
@@ -136,7 +136,7 @@ function VUIGP_GamepadHostileTargetingActionBarMixin:RefreshShootButton()
 	self.faceLeftButton:UpdateFlash();
 	self.faceLeftButton:UpdateState();
 
-	ActionButton_UpdateCooldown(self.faceLeftButton);
+	VUIGP_ActionButton_UpdateCooldown(self.faceLeftButton);
 end
 
 function VUIGP_GamepadHostileTargetingActionBarMixin:SetRangedButtonRangeCheckTimerEnabled(enabled)

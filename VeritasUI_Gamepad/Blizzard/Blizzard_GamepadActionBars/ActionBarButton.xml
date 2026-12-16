@@ -1,7 +1,7 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
 ..\..\..\Interface\AddOns\Blizzard_SharedXML\UI.xsd">
 	<!-- Standard action button used by the gamepad action bar system -->
-	<CheckButton name="VUIGP_GamepadActionBarButtonTemplate" inherits="ActionBarButtonTemplate" mixin="VUIGP_GamepadActionBarStandardButtonMixin" virtual="true" >
+	<CheckButton name="VUIGP_GamepadActionBarButtonTemplate" inherits="VUIGP_ActionBarButtonTemplate" mixin="VUIGP_GamepadActionBarStandardButtonMixin" virtual="true" >
 		<Layers>
 			<Layer level="BACKGROUND">
 				<Texture parentKey="SpecialActionIcon" file="Interface\Cursor\Interact" hidden="true" setAllPoints="true"/>
@@ -75,7 +75,7 @@
 						<Anchor point="BOTTOMRIGHT" x="5" y="-5"/>
 					</Anchors>
 				</Texture>
-				<FontString parentKey="RangeIndicator" inherits="NumberFontNormalSmallGray" text="RANGE_INDICATOR" justifyH="CENTER" hidden="true">
+				<FontString parentKey="RangeIndicator" inherits="NumberFontNormalSmallGray" text="VUIGP_RANGE_INDICATOR" justifyH="CENTER" hidden="true">
 					<Size x="32" y="10"/>
 					<Anchors>
 						<Anchor point="CENTER" x="10" y="10"/>
@@ -108,7 +108,7 @@
 	</CheckButton>
 
 	<!-- Variant of the gamepad action bar button used for the gamepad pet action bar -->
-	<CheckButton name="VUIGP_GamepadActionBarPetButtonTemplate" inherits="QuickKeybindButtonTemplate, SecureFrameTemplate, ActionButtonTemplate" mixin="VUIGP_GamepadActionBarPetButtonMixin" virtual="true">
+	<CheckButton name="VUIGP_GamepadActionBarPetButtonTemplate" inherits="QuickKeybindButtonTemplate, SecureFrameTemplate, VUIGP_ActionButtonTemplate" mixin="VUIGP_GamepadActionBarPetButtonMixin" virtual="true">
 		<Layers>
 			<Layer level="BACKGROUND">
 				<Texture parentKey="SpecialActionIcon" file="Interface\Cursor\Interact" hidden="true" setAllPoints="true"/>
@@ -174,7 +174,7 @@
 						<Anchor point="BOTTOMRIGHT" x="5" y="-5"/>
 					</Anchors>
 				</Texture>
-				<FontString parentKey="RangeIndicator" inherits="NumberFontNormalSmallGray" text="RANGE_INDICATOR" justifyH="CENTER" hidden="true">
+				<FontString parentKey="RangeIndicator" inherits="NumberFontNormalSmallGray" text="VUIGP_RANGE_INDICATOR" justifyH="CENTER" hidden="true">
 					<Size x="32" y="10"/>
 					<Anchors>
 						<Anchor point="CENTER" x="10" y="10"/>

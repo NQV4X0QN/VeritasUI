@@ -788,7 +788,7 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:SetArrowRotationRadians(rads)
 	self:UpdateArrowRotation();
 end
 
--- Overrides BaseActionButtonMixin:UpdateFlyoutPopup
+-- Overrides VUIGP_BaseActionButtonMixin:UpdateFlyoutPopup
 function VUIGP_GamepadActionBarButtonFlyoutMixin:UpdateFlyoutPopup(actionType)
 	if not self.isFlyoutAction or self:GetSingleSpellID() then
 		self:ClearPopup();
@@ -812,10 +812,10 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:EnumFlyoutSlotInfo(onlyKnown)
 	end;
 end
 
--- Overrides ActionBarActionButtonMixin:UpdateCount
+-- Overrides VUIGP_ActionBarActionButtonMixin:UpdateCount
 function VUIGP_GamepadActionBarButtonFlyoutMixin:UpdateCount()
 	if not self.isFlyoutAction then
-		return ActionBarActionButtonMixin.UpdateCount(self);
+		return VUIGP_ActionBarActionButtonMixin.UpdateCount(self);
 	end
 
 	-- Assume that if all spells have a reagent cost, it's the same reagent
@@ -835,7 +835,7 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:UpdateCount()
 	self.Count:SetText(displayCount or "");
 end
 
--- Overrides ActionBarActionButtonMixin:UpdateState
+-- Overrides VUIGP_ActionBarActionButtonMixin:UpdateState
 function VUIGP_GamepadActionBarButtonFlyoutMixin:UpdateState()
 	-- Intentionally not checking active spells here, only single spells: For the active spell we
 	-- want to show which spell is active, which isn't really possible when they all have the same
@@ -845,11 +845,11 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:UpdateState()
 	if spellID then
 		self:SetChecked(C_Spell.IsActiveSpell(spellID));
 	else
-		ActionBarActionButtonMixin.UpdateState(self);
+		VUIGP_ActionBarActionButtonMixin.UpdateState(self);
 	end
 end
 
--- Overrides ActionBarActionButtonMixin:UpdateUsable
+-- Overrides VUIGP_ActionBarActionButtonMixin:UpdateUsable
 function VUIGP_GamepadActionBarButtonFlyoutMixin:UpdateUsable(action, isUsable, notEnoughMana, isLevelLinkLocked)
 	if self.isFlyoutAction then
 		isUsable = false;	-- Should be true if _any_ spell is usable
@@ -869,7 +869,7 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:UpdateUsable(action, isUsable, 
 		end
 	end
 
-	ActionBarActionButtonMixin.UpdateUsable(self, action, isUsable, notEnoughMana, isLevelLinkLocked);
+	VUIGP_ActionBarActionButtonMixin.UpdateUsable(self, action, isUsable, notEnoughMana, isLevelLinkLocked);
 end
 
 function VUIGP_GamepadActionBarButtonFlyoutMixin:CalculateAction(button)
@@ -881,9 +881,9 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:CalculateAction(button)
 	return SecureActionButtonMixin.CalculateAction(self, button);
 end
 
--- Overrides ActionBarActionButtonMixin:UpdateAction
+-- Overrides VUIGP_ActionBarActionButtonMixin:UpdateAction
 function VUIGP_GamepadActionBarButtonFlyoutMixin:UpdateAction(force)
-	-- Normally ActionBarActionButtonMixin.UpdateAction will update self.action, but we don't want
+	-- Normally VUIGP_ActionBarActionButtonMixin.UpdateAction will update self.action, but we don't want
 	-- to call that until a bit further down, since it will trigger a bunch of methods that need to
 	-- have up-to-date state, so instead we take a sneak peek.
 	local action = self:CalculateAction();
@@ -902,7 +902,7 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:UpdateAction(force)
 
 		self:UpdateFlyoutActionInfo(isFlyoutAction, flyoutID);
 
-		ActionBarActionButtonMixin.UpdateAction(self, force);
+		VUIGP_ActionBarActionButtonMixin.UpdateAction(self, force);
 	end
 end
 
@@ -974,7 +974,7 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:GetActiveSpellID()
 end
 
 function VUIGP_GamepadActionBarButtonFlyoutMixin:OnEvent(event, ...)
-	ActionBarActionButtonMixin.OnEvent(self, event, ...);
+	VUIGP_ActionBarActionButtonMixin.OnEvent(self, event, ...);
 
 	if event == "UNIT_AURA" then
 		local unitTarget = ...;
@@ -999,9 +999,9 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:OnEvent(event, ...)
 	end
 end
 
--- Overrides ActionBarActionButtonMixin:Update
+-- Overrides VUIGP_ActionBarActionButtonMixin:Update
 function VUIGP_GamepadActionBarButtonFlyoutMixin:Update(...)
-	ActionBarActionButtonMixin.Update(self, ...);
+	VUIGP_ActionBarActionButtonMixin.Update(self, ...);
 	self:UpdateFlyoutActionIcon();
 end
 
@@ -1011,11 +1011,11 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:UpdateCooldown(spellID)
 	-- Also update the cooldown if it's not a single spell flyout, since the button may be showing a
 	-- cooldown from when it _was_ a single spell flyout, and it should no longer be showing that.
 	if not singleSpellID or singleSpellID == spellID then
-		ActionButton_UpdateCooldown(self);
+		VUIGP_ActionButton_UpdateCooldown(self);
 	end
 end
 
--- ActionBarActionButtonMixin:SetTooltip
+-- VUIGP_ActionBarActionButtonMixin:SetTooltip
 function VUIGP_GamepadActionBarButtonFlyoutMixin:SetTooltip()
 	local singleSpellID = self:GetSingleSpellID();
 
@@ -1024,7 +1024,7 @@ function VUIGP_GamepadActionBarButtonFlyoutMixin:SetTooltip()
 		GameTooltip_SetDefaultAnchor(GameTooltip, self);
 		GameTooltip:SetSpellByID(singleSpellID);
 	else
-		ActionBarActionButtonMixin.SetTooltip(self);
+		VUIGP_ActionBarActionButtonMixin.SetTooltip(self);
 	end
 end
 
@@ -1059,11 +1059,11 @@ VUIGP_GamepadActionBarStandardButtonMixin = CreateFromMixins(VUIGP_GamepadAction
 function VUIGP_GamepadActionBarStandardButtonMixin:OnLoad()
 	VUIGP_GamepadActionBarButtonFlyoutMixin.OnLoad(self);
 	VUIGP_GamepadActionBarButtonMixin.OnLoad(self);
-	ActionBarButtonMixin.ActionBarButtonMixin_OnLoad(self);
+	VUIGP_ActionBarButtonMixin.ActionBarButtonMixin_OnLoad(self);
 	self:SetAttribute("useOnKeyDown", true); -- Forces gamepad buttons to run action on button click down instead of up.
 	-- Gamepad buttons use custom indexing so `GetID` is already pre-calculated including our gamepad page.
 	-- Avoid `CalculateAction` asking for the current MKB action bar page and instead it will always use page 1
-	-- which effectively removes any computed `(page - 1) * NUM_ACTIONBAR_BUTTONS` offset.
+	-- which effectively removes any computed `(page - 1) * VUIGP_NUM_ACTIONBAR_BUTTONS` offset.
 	self:SetAttribute("actionpage", 1);
 	self.SetButtonArt = function() end;	-- Prevent the ActionButtonOverride.lua defintion from running again.
 end
@@ -1109,7 +1109,7 @@ function VUIGP_GamepadActionBarStandardButtonMixin:UpdatePageableGamepadButtonAc
 end
 
 --[[
-	Overrides the ActionBarActionButtonMixin version so that the gamepad buttons
+	Overrides the VUIGP_ActionBarActionButtonMixin version so that the gamepad buttons
 	are triggered on down instead of on up.
 ]]
 function VUIGP_GamepadActionBarStandardButtonMixin:TriggerSecureClick(button, down)
@@ -1144,7 +1144,7 @@ function VUIGP_GamepadActionBarStandardButtonMixin:OnMouseDown()
 end
 
 function VUIGP_GamepadActionBarStandardButtonMixin:OnDragStart()
-	ActionBarActionButtonMixin.OnDragStart(self);
+	VUIGP_ActionBarActionButtonMixin.OnDragStart(self);
 
 	--[[
 		Reset the button's mouse click flag so that when the action is dragged off of this
@@ -1165,7 +1165,7 @@ function VUIGP_GamepadActionBarPetButtonMixin:HasAction()
 end
 
 function VUIGP_GamepadActionBarPetButtonMixin:OnLoad()
-	BaseActionButtonMixin.BaseActionButtonMixin_OnLoad(self);
+	VUIGP_BaseActionButtonMixin.BaseActionButtonMixin_OnLoad(self);
 	self:RegisterForDrag("LeftButton", "RightButton");
 	self:RegisterForClicks("AnyUp");
 	self.cooldown:SetSwipeColor(0, 0, 0);

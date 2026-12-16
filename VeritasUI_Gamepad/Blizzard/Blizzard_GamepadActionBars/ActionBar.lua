@@ -266,8 +266,8 @@ end
 function VUIGP_GamepadActionBarMixin:RefreshSpellHighlights()
 	for i = 1, Constants.GamepadActionBarConstants.NUM_SLOTS_PER_GAMEPAD_ACTION_BAR_GROUP do
 		local actionButton = "ActionButton" .. i;
-		SharedActionButton_RefreshSpellHighlight(self.Left[actionButton], false);
-		SharedActionButton_RefreshSpellHighlight(self.Right[actionButton], false);
+		VUIGP_SharedActionButton_RefreshSpellHighlight(self.Left[actionButton], false);
+		VUIGP_SharedActionButton_RefreshSpellHighlight(self.Right[actionButton], false);
 	end
 end
 

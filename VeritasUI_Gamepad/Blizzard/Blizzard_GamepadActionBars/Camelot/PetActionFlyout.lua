@@ -163,7 +163,7 @@ function PetActionFlyoutButtonMixin:SetFlashing(enabled)
 
 	if enabled then
 		if not self.flashTicker then
-			self.flashTicker = C_Timer.NewTicker(ATTACK_BUTTON_FLASH_TIME, function() ToggleFlash(); end);
+			self.flashTicker = C_Timer.NewTicker(VUIGP_ATTACK_BUTTON_FLASH_TIME, function() ToggleFlash(); end);
 			ToggleFlash(true);
 		end
 	elseif self.flashTicker then
