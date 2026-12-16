@@ -372,6 +372,16 @@ header:SetAttribute("apply", [[
                 self:SetBindingClick(true, m .. "PAD2", "VUIGP_PressBack", "LeftButton")
             end
             self:SetBinding(true, m .. "PAD1", "JUMP")
+            -- Window navigation (Glue/Nav.lua): with a window open and nothing held, the D-pad moves the
+            -- highlight, A left-clicks it and X right-clicks it. Out of combat only (navcombat driver).
+            if w == 1 and self:GetAttribute("navon") == 1 and self:GetAttribute("navcombat") ~= 1 then
+                self:SetBindingClick(true, m .. "PADDLEFT", "VUIGP_NavLeft", "LeftButton")
+                self:SetBindingClick(true, m .. "PADDUP", "VUIGP_NavUp", "LeftButton")
+                self:SetBindingClick(true, m .. "PADDRIGHT", "VUIGP_NavRight", "LeftButton")
+                self:SetBindingClick(true, m .. "PADDDOWN", "VUIGP_NavDown", "LeftButton")
+                self:SetBindingClick(true, m .. "PAD1", "VUIGP_NavClick", "LeftButton")
+                self:SetBindingClick(true, m .. "PAD3", "VUIGP_NavClick", "RightButton")
+            end
         end
     end
     self:SetAttribute("barstate", s)
@@ -385,6 +395,10 @@ header:SetAttribute("_onstate-lmod", [[
 header:SetAttribute("_onstate-rmod", [[
     self:SetAttribute("rdown", tonumber(newstate) or 0)
     self:RunAttribute("apply")
+]])
+header:SetAttribute("_onstate-navcombat", [[
+    self:SetAttribute("navcombat", tonumber(newstate) or 0)
+    if (self:GetAttribute("barstate") or 0) == 0 then self:RunAttribute("apply") end
 ]])
 header:SetAttribute("_onstate-interact", [[
     if self:GetAttribute("interactmode") == newstate then return end
@@ -580,6 +594,7 @@ function NS.SetPressPath(on)
     UnregisterStateDriver(header, "interact")
     UnregisterStateDriver(header, "lshoulder")
     UnregisterStateDriver(header, "menu")
+    UnregisterStateDriver(header, "navcombat")
     WatchWindows(on)
     header:SetAttribute("ldown", 0)
     header:SetAttribute("rdown", 0)
@@ -638,6 +653,7 @@ function NS.SetPressPath(on)
         SetOverrideBinding(header, true, m .. "PADRSTICK", "TOGGLEPINGLISTENER")
     end
     RegisterStateDriver(header, "menu", "[combat] gamemenu; radial")
+    RegisterStateDriver(header, "navcombat", "[combat] 1; 0")
     SyncShoot()
     ResetMarkers()
     header:Execute([[ self:RunAttribute("apply") ]])

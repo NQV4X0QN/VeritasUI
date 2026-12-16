@@ -212,6 +212,7 @@ local function Apply()
     if not db.enabled then NS.SetPressPath(false) end
     VUIGP_InputUtil.SetGamepadUI(db.enabled)
     if db.enabled then NS.SetPressPath(true) end
+    if NS.SetNavPath then NS.SetNavPath(db.enabled) end
     SetGamepadLayout(db.enabled)
 end
 
