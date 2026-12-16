@@ -4,7 +4,7 @@
 -- same transition through VUIGP_InputUtil, and the choice is remembered.
 local _, NS = ...
 -- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames ConsoleGetAllCommands debugstack
--- luacheck: globals IsGamePadCursorControlEnabled GetBonusBarOffset C_GamepadUI C_EditMode
+-- luacheck: globals IsGamePadCursorControlEnabled GetBonusBarOffset C_GamepadUI C_EditMode Constants
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
 
@@ -13,48 +13,122 @@ local db
 
 -- Forever's controller UI runs on Blizzard's Gamepad Edit Mode preset, which its client selects itself when the
 -- Gamepad UI turns on (no Lua does it: forever Blizzard_Gamepad/Core.lua only switches back to Modern on the way
--- off). Retail refuses that preset while its interface style is keyboard and mouse: measured 2026-12-15,
--- C_EditMode.SetActiveLayout(3) left Modern (1) active and the keyboard bars back at their default places. Builds
--- 01676b7-4a0e7d5 tried it and saved each character's own layout first; this puts that layout back once.
-local function RestoreSavedLayout()
-    local key = UnitName("player") .. "-" .. GetRealmName()
-    local saved = db.prevLayout and db.prevLayout[key]
-    if not saved then return end
-    local info = C_EditMode.GetLayouts()
-    if not (info and info.activeLayout) then return end
-    if info.activeLayout ~= saved then C_EditMode.SetActiveLayout(saved) end
-    db.prevLayout[key] = nil
-    VUI.Print(TAG, ("Edit Mode: your layout %d is back."):format(saved))
+-- off). Retail refuses that preset while its interface style is keyboard and mouse (measured 2026-12-15:
+-- C_EditMode.SetActiveLayout(3) left Modern active). So the controller UI gets an ordinary Account layout named
+-- "Gamepad", made once from that same preset (Retail ships it: EditModePresetLayouts.lua
+-- EDIT_MODE_GAMEPAD_SYSTEM_MAP), and selects it; off, the character's own layout comes back.
+--
+-- The preset leaves keyboard action bars 1-8 out, and Blizzard's Edit Mode hides every system a layout lacks
+-- (EditModeManager.lua UpdateSystem), from its own code, so the bars are really gone (no mouse, no clicks). An
+-- ordinary layout gets missing systems added back when Edit Mode reconciles layouts at login
+-- (AddNewSystemsAndSettings), so each time the controller UI applies, bars 1-8 are taken out of "Gamepad" again.
+-- Two places differ from the preset: the cast bar sits on Blizzard's GamepadMainActionBarFrame, which Retail never
+-- creates, so it gets the same spot measured from UIParent (our bar: BOTTOM +110, 202 high, then the preset's +20);
+-- and the tooltip uses Forever's corner (forever EditModePresetLayouts.lua: -9, 9; Retail's copy says -96, 96).
+-- The player can move anything in "Gamepad" afterwards; only bars 1-8 are taken out again.
+local LAYOUT_NAME = "Gamepad"
+local KEYBOARD_BAR_INDICES = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true,
+    [8] = true }    -- Enum.EditModeActionBarSystemIndices MainBar .. ExtraBar3; stance 11, pet 12, possess 13 stay
+local function IsKeyboardBar(s)
+    return s.system == Enum.EditModeSystem.ActionBar and KEYBOARD_BAR_INDICES[s.systemIndex]
 end
 
--- What the preset does for the keyboard action bars, bars 1-8: it leaves them out, so Blizzard's Edit Mode hides them
--- (EditModeManager.lua UpdateSystem). It keeps the stance, pet and possess bars (EDIT_MODE_GAMEPAD_SYSTEM_MAP), so
--- those stay. Here they go to alpha 0 instead: Show/Hide on Blizzard's protected bars from AddOn code taints them,
--- alpha does not (VeritasUI_Interface's Fade Action Bars fades these same frames). Shown in full while Edit Mode is
--- open, as Fade Action Bars does. Known limit: an invisible bar still takes the mouse.
-local KEYBOARD_BARS = { "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft",
-    "MultiBar5", "MultiBar6", "MultiBar7" }
-local barsHidden, editHooked = false, false
-local function InEditMode()
-    local em = _G.EditModeManagerFrame
-    return em and em.IsEditModeActive and em:IsEditModeActive()
+local function SameAnchor(a, b)
+    return a and b and a.point == b.point and a.relativeTo == b.relativeTo and a.relativePoint == b.relativePoint
+        and a.offsetX == b.offsetX and a.offsetY == b.offsetY
 end
-local function ApplyBarAlpha()
-    local a = (barsHidden and not InEditMode()) and 0 or 1
-    for _, name in ipairs(KEYBOARD_BARS) do
-        local bar = _G[name]
-        if bar then bar:SetAlpha(a) end
+
+local function GamepadPresetSystems()
+    local mgr = _G.EditModePresetLayoutManager
+    if not mgr then return end
+    local gamepad, modern = nil, {}
+    for _, layout in ipairs(mgr:GetCopyOfPresetLayouts()) do
+        if layout.layoutIndex == Enum.EditModePresetLayouts.Gamepad then gamepad = layout end
+        if layout.layoutIndex == Enum.EditModePresetLayouts.Modern then
+            for _, s in ipairs(layout.systems) do modern[s.system .. ":" .. tostring(s.systemIndex)] = s end
+        end
     end
+    if not gamepad then return end
+    local systems = {}
+    for _, s in ipairs(gamepad.systems) do
+        if s.system ~= Enum.EditModeSystem.GamepadMainActionBar and s.system ~= Enum.EditModeSystem.GamepadInfoHud
+            and not IsKeyboardBar(s) then
+            local a = s.anchorInfo
+            if s.system == Enum.EditModeSystem.CastBar then
+                a.point, a.relativeTo, a.relativePoint, a.offsetX, a.offsetY = "BOTTOM", "UIParent", "BOTTOM", 0, 332
+            elseif s.system == Enum.EditModeSystem.HudTooltip then
+                a.offsetX, a.offsetY = -9, 9
+            end
+            -- A system the preset moves must keep its anchor: "default position" puts it back at Modern's.
+            local m = modern[s.system .. ":" .. tostring(s.systemIndex)]
+            if not (m and SameAnchor(a, m.anchorInfo)) then s.isInDefaultPosition = false end
+            systems[#systems + 1] = s
+        end
+    end
+    return systems
 end
-local function HideKeyboardBars(hide)
-    barsHidden = hide and true or false
-    local em = _G.EditModeManagerFrame
-    if not editHooked and em then
-        editHooked = true
-        pcall(hooksecurefunc, em, "EnterEditMode", ApplyBarAlpha)
-        pcall(hooksecurefunc, em, "ExitEditMode", function() C_Timer.After(0.2, ApplyBarAlpha) end)
+
+-- Makes "Gamepad" if it is missing, takes bars 1-8 out of it, and returns its index in Edit Mode's list (the presets
+-- first, then the saved layouts: C_EditMode.GetLayouts().layouts holds only the saved ones, EditModeManager.lua
+-- UpdateLayoutInfo). nil and a reason when it cannot.
+local function EnsureGamepadLayout()
+    local info = C_EditMode.GetLayouts()
+    local mgr = _G.EditModePresetLayoutManager
+    if not (info and info.layouts and mgr) then return nil, "Edit Mode is not ready" end
+    local numPresets = #mgr:GetCopyOfPresetLayouts()
+    local pos, accountCount = nil, 0
+    for i, layout in ipairs(info.layouts) do
+        if layout.layoutType == Enum.EditModeLayoutType.Account then accountCount = accountCount + 1 end
+        if layout.layoutName == LAYOUT_NAME then pos = i end
     end
-    ApplyBarAlpha()
+    local changed = false
+    if not pos then
+        if accountCount >= Constants.EditModeConsts.EditModeMaxLayoutsPerType then
+            return nil, "you already have the most Account layouts Edit Mode allows"
+        end
+        local systems = GamepadPresetSystems()
+        if not systems then return nil, "Blizzard's Gamepad preset was not found" end
+        info.layouts[#info.layouts + 1] = { layoutName = LAYOUT_NAME, layoutType = Enum.EditModeLayoutType.Account,
+            systems = systems }
+        pos, changed = #info.layouts, true
+    else
+        local keep = {}
+        for _, s in ipairs(info.layouts[pos].systems) do
+            if IsKeyboardBar(s) then changed = true else keep[#keep + 1] = s end
+        end
+        info.layouts[pos].systems = keep
+    end
+    if changed then C_EditMode.SaveLayouts(info) end
+    return numPresets + pos, nil, changed
+end
+
+local function CharKey() return UnitName("player") .. "-" .. GetRealmName() end
+
+local function SetGamepadLayout(on)
+    local info = C_EditMode.GetLayouts()
+    if not (info and info.activeLayout) then return end
+    db.prevLayout = db.prevLayout or {}
+    local key = CharKey()
+    if on then
+        local index, why = EnsureGamepadLayout()
+        if not index then
+            VUI.Print(TAG, "Edit Mode: no Gamepad layout -- " .. why .. ".")
+            return
+        end
+        if info.activeLayout ~= index then db.prevLayout[key] = db.prevLayout[key] or info.activeLayout end
+        C_EditMode.SetActiveLayout(index)
+        -- TEMPORARY (test branch): what the game made of it.
+        C_Timer.After(1, function()
+            local now = C_EditMode.GetLayouts()
+            VUI.Print(TAG, ("Edit Mode: Gamepad layout is %d, active is %s, yours saved %s; Action Bar 1 shown=%s,"
+                .. " Action Bar 2 shown=%s."):format(index, tostring(now and now.activeLayout),
+                tostring(db.prevLayout[key]), tostring(_G.MainActionBar and _G.MainActionBar:IsShown()),
+                tostring(_G.MultiBarBottomLeft and _G.MultiBarBottomLeft:IsShown())))
+        end)
+    elseif db.prevLayout[key] then
+        C_EditMode.SetActiveLayout(db.prevLayout[key])
+        db.prevLayout[key] = nil
+    end
 end
 
 local function Apply()
@@ -62,8 +136,7 @@ local function Apply()
     if not db.enabled then NS.SetPressPath(false) end
     VUIGP_InputUtil.SetGamepadUI(db.enabled)
     if db.enabled then NS.SetPressPath(true) end
-    RestoreSavedLayout()
-    HideKeyboardBars(db.enabled)
+    SetGamepadLayout(db.enabled)
 end
 
 -- Retail's own Blizzard_GamepadSharedUtility has the same stick listener as our port (same code, same frame name;
@@ -145,8 +218,22 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
+events:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
 events:SetScript("OnEvent", function(_, event, name)
     if event == "UPDATE_BONUS_ACTIONBAR" then RecordStance(); return end
+    -- Edit Mode's login reconcile adds bars 1-8 back to "Gamepad" (see EnsureGamepadLayout). After Blizzard's own
+    -- handler has run, take them out again and re-apply; it stops once none are left.
+    if event == "EDIT_MODE_LAYOUTS_UPDATED" then
+        if db and db.enabled and not VUI.IS_FOREVER then
+            C_Timer.After(0, function()
+                if InCombatLockdown() then return end
+                local now = C_EditMode.GetLayouts()
+                local index, _, changed = EnsureGamepadLayout()
+                if index and changed and now and now.activeLayout == index then C_EditMode.SetActiveLayout(index) end
+            end)
+        end
+        return
+    end
     if event == "ADDON_LOADED" and name == "VeritasUI_Gamepad" then
         _G.VeritasUI_GamepadDB = _G.VeritasUI_GamepadDB or {}
         db = _G.VeritasUI_GamepadDB
