@@ -132,9 +132,21 @@ local function Debug()
         VUI.Print(TAG, ("stick traces: %d, latest:"):format(#traces))
         print("   " .. (traces[1]:match("[^\n]+") or ""))
     end
+    -- One line per refusal: the refused call and the two callers above it (the event-routing frames are dropped).
     for i, r in ipairs(NS.refusals or {}) do
-        VUI.Print(TAG, ("refusal %d: %dx, first %.1f, last %.1f:"):format(i, r.count, r.time, r.last))
-        for line in r.stack:gmatch("[^\n]+") do print("   " .. line) end
+        local bits, found = {}, false
+        for line in r.stack:gmatch("[^\n]+") do
+            local fn = line:match("%[C%]: in function '([^']+)'")
+            if not found and fn and fn ~= "DisplayInterfaceActionBlockedMessage" then
+                found = true
+                bits[1] = fn
+            elseif found and #bits < 3 then
+                local short = line:gsub("Interface/AddOns/VeritasUI_Gamepad/Blizzard/", "")
+                short = short:gsub("Interface/AddOns/", ""):gsub("^%s*%[", ""):gsub("%]:(%d+): in function", ":%1")
+                bits[#bits + 1] = short
+            end
+        end
+        VUI.Print(TAG, ("refusal %d (%dx, %.1f): %s"):format(i, r.count, r.time, table.concat(bits, " < ")))
     end
 end
 

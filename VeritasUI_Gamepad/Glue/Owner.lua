@@ -16,7 +16,7 @@ if type(DisplayInterfaceActionBlockedMessage) == "function" then
         for _, r in ipairs(NS.refusals) do
             if r.stack == stack then r.count = r.count + 1; r.last = GetTime(); return end
         end
-        if #NS.refusals < 8 then
+        if #NS.refusals < 20 then
             NS.refusals[#NS.refusals + 1] = { time = GetTime(), last = GetTime(), count = 1, stack = stack }
         end
     end)
@@ -26,7 +26,9 @@ end
 NS.cursorLog = {}
 if type(SetGamePadCursorControl) == "function" then
     hooksecurefunc("SetGamePadCursorControl", function(on)
-        local by = (debugstack(2, 1, 0) or ""):gsub("^%s+", ""):gsub("\n.*", ""):gsub("Interface/AddOns/", "")
+        -- Level 3: level 2 is the C function itself (owner's 7ee3d22 output showed only "[C]").
+        local by = (debugstack(3, 3, 0) or ""):gsub("Interface/AddOns/", ""):gsub("%s*\n%s*", " < ")
+        by = by:gsub("^%s+", ""):gsub(" < $", "")
         table.insert(NS.cursorLog, { time = GetTime(), on = tostring(on), by = by })
         if #NS.cursorLog > 6 then table.remove(NS.cursorLog, 1) end
     end)

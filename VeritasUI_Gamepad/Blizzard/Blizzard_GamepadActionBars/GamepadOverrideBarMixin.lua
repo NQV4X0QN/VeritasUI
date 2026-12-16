@@ -184,6 +184,11 @@ function VUIGP_GamepadOverrideBarMixin:PageChangeHandler(oldPageNum)
 end
 
 function VUIGP_GamepadOverrideBarMixin:ActivateOverrideBar()
+	-- VeritasUI: protected frame changes; in combat they wait (see PATCHES).
+	if InCombatLockdown() then
+		NS.AfterCombat(self, "override", function() self:ActivateOverrideBar(); end);
+		return;
+	end
 	self.isOverrideBarActive = true;
 
 	local overrideBarIndex = self:GetOverrideCVarValue();
@@ -196,6 +201,11 @@ function VUIGP_GamepadOverrideBarMixin:ActivateOverrideBar()
 end
 
 function VUIGP_GamepadOverrideBarMixin:DeactivateOverrideBar()
+	-- VeritasUI: protected frame changes; in combat they wait (see PATCHES).
+	if InCombatLockdown() then
+		NS.AfterCombat(self, "override", function() self:DeactivateOverrideBar(); end);
+		return;
+	end
 	self.isOverrideBarActive = false;
 	self:RevertOverrideBarModifications();
 	self.pagingUnitOwner:RefreshPageTrackerSpecialPageSlotVisibility();

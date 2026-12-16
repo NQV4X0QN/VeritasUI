@@ -32,7 +32,7 @@ local header = CreateFrame("Frame", "VUIGP_PressHeader", UIParent, "SecureHandle
 NS.pressLog = {}
 local function Log(text)
     table.insert(NS.pressLog, ("%.1f %s"):format(GetTime(), text))
-    if #NS.pressLog > 12 then table.remove(NS.pressLog, 1) end
+    if #NS.pressLog > 30 then table.remove(NS.pressLog, 1) end
 end
 
 local proxies = {}

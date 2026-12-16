@@ -50,6 +50,11 @@ function VUIGP_GamepadStanceBarMixin:GetActionBarLinkedWithOverrideBar()
 end
 
 function VUIGP_GamepadStanceBarMixin:UpdateStanceBarState()
+	-- VeritasUI: protected frame changes; in combat they wait (see PATCHES).
+	if InCombatLockdown() then
+		NS.AfterCombat(self, "stance", function() self:UpdateStanceBarState(); end);
+		return;
+	end
 	if (not C_ActionBar.HasBonusActionBar()) then
 		self:DeactivateOverrideBar();
 		return;
