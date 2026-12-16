@@ -40,7 +40,18 @@ local bindOwner = CreateFrame("Frame")
 
 -- Entry key (Forever's segmentOptions name) -> what the secure button does. A frame is clicked; a string is a macro.
 local function SecureTarget(key, handler)
-    if key == "bags" then return MainMenuBarBackpackButton end
+    if key == "bags" then
+        -- The backpack and the reagent bag, as Blizzard's bag bar buttons toggle them (owner 2026-12-16: the
+        -- backpack button alone left the reagent bag shut). Both follow the backpack: open both, or close what is open.
+        local reagent = _G.CharacterReagentBag0Slot
+        local hasReagent = reagent and (C_Container.GetContainerNumSlots(Enum.BagIndex.ReagentBag) or 0) > 0
+        local packOpen = IsBagOpen(Enum.BagIndex.Backpack)
+        local text = "/click MainMenuBarBackpackButton"
+        if hasReagent and IsBagOpen(Enum.BagIndex.ReagentBag) == packOpen then
+            text = text .. "\n/click CharacterReagentBag0Slot"
+        end
+        return text
+    end
     if key == "character" then
         local text = "/click CharacterMicroButton"
         if not IsBagOpen(Enum.BagIndex.Backpack) then text = text .. "\n/click MainMenuBarBackpackButton" end
