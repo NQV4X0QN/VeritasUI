@@ -4,7 +4,7 @@
 -- same transition through VUIGP_InputUtil, and the choice is remembered.
 local _, NS = ...
 -- luacheck: globals C_KeyBindings C_GamePad GetBindingAction EnumerateFrames ConsoleGetAllCommands debugstack
--- luacheck: globals IsGamePadCursorControlEnabled
+-- luacheck: globals IsGamePadCursorControlEnabled GetBonusBarOffset C_GamepadUI
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
 
@@ -59,11 +59,46 @@ local function GuardRetailStickListener()
     end
 end
 
+-- TEMPORARY (test branch): which gamepad storage slots each stance / form uses. Forever's stance bar takes over one
+-- bar (CVar GamepadStanceBarOverride) and casts from
+-- C_GamepadUI.GetFirstGamepadActionBarStorageSlotIndexForActiveStance;
+-- the press path must switch those slots in combat, in restricted code, so it needs the slot for every bonus-bar
+-- offset ahead of time. Recorded each time the bonus bar changes; /gamepad stance prints it.
+local function RecordStance()
+    if not db or VUI.IS_FOREVER then return end
+    local _, class = UnitClass("player")
+    local offset = GetBonusBarOffset()
+    db.stanceSlots = db.stanceSlots or {}
+    db.stanceSlots[class] = db.stanceSlots[class] or {}
+    db.stanceSlots[class][offset] = C_ActionBar.HasBonusActionBar()
+        and C_GamepadUI.GetFirstGamepadActionBarStorageSlotIndexForActiveStance() or false
+end
+
+local function Stance()
+    RecordStance()
+    local _, class = UnitClass("player")
+    VUI.Print(TAG, ("class=%s  bonus offset=%s  bonus bar=%s  stance slot=%s  normal first=%s  pet first=%s")
+        :format(class, tostring(GetBonusBarOffset()), tostring(C_ActionBar.HasBonusActionBar()),
+        tostring(C_GamepadUI.GetFirstGamepadActionBarStorageSlotIndexForActiveStance()),
+        tostring(C_GamepadUI.GetFirstGamepadActionStorageSlotIndex()),
+        tostring(C_GamepadUI.GetFirstGamepadPetActionStorageSlotIndex())))
+    VUI.Print(TAG, ("GamepadStanceBarOverride=%s  GamepadPossessBarOverride=%s"):format(
+        tostring(GetCVar("GamepadStanceBarOverride")), tostring(GetCVar("GamepadPossessBarOverride"))))
+    for c, offsets in pairs(db.stanceSlots or {}) do
+        local parts = {}
+        for o, slot in pairs(offsets) do parts[#parts + 1] = o .. "=" .. tostring(slot) end
+        table.sort(parts)
+        VUI.Print(TAG, ("seen %s: %s"):format(c, table.concat(parts, "  ")))
+    end
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:RegisterEvent("UPDATE_BONUS_ACTIONBAR")
 events:SetScript("OnEvent", function(_, event, name)
+    if event == "UPDATE_BONUS_ACTIONBAR" then RecordStance(); return end
     if event == "ADDON_LOADED" and name == "VeritasUI_Gamepad" then
         _G.VeritasUI_GamepadDB = _G.VeritasUI_GamepadDB or {}
         db = _G.VeritasUI_GamepadDB
@@ -263,6 +298,7 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     local sub = (msg or ""):lower():match("^%s*(%a+)")
     if sub == "sticks" or sub == "ctx" or sub == "axis" then Sticks(sub); return end
     if sub == "scan" then Scan(); return end
+    if sub == "stance" then Stance(); return end
     if VUI.IS_FOREVER then
         VUI.Print(TAG, "WoW Forever has Blizzard's own: Options > Gameplay > Gamepad.")
         return
