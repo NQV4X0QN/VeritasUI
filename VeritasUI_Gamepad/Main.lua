@@ -598,8 +598,16 @@ end
 -- Measured from the owner's screenshots of Aerith Primrose without the probe (Mac, SoftTargetWorldtextSize 64): the
 -- name is 287 screen px wide (our 46 px FRIZQT gave 443), its centre 61 px under the icon's centre, the title's centre
 -- 34 px under the name's. Name and title are placed by their centres from the icon, all in screen pixels.
-local PLATE_DEFAULTS = { plateY = -2, plateNameDy = 61, plateNamePx = 30, plateTitleDy = 34, plateNameOutline = 0 }
-local PLATE_KEYS = { y = "plateY", ny = "plateNameDy", ns = "plateNamePx", ng = "plateTitleDy",
+-- Probe 3c, same Aerith pair (ours vs Blizzard's, character as the vertical ruler, +-10 px): size right (289 vs
+-- 285 px); our block 38 px too high; Blizzard's icon sits ~55 px over the name, ours 82. Hypothesis: once a unit has
+-- a nameplate, Blizzard moves its icon up onto the nameplate (the anvil sat on Rahein's visible plate), so the spot
+-- the Square covered is not where the icon is without one. So for a unit whose name we draw: Blizzard's icons go off
+-- (SoftTargetIconInteract / SoftTargetIconGameObject 0 while the probe runs) and ours sits over our name
+-- (uy, px under the nameplate top); out of range it is Blizzard's own cursor art via SetUnitCursorTexture. Objects
+-- keep y (measured right on the herb). Box centre vs letters: 61 drew 82, 34 drew 41, hence ny 34 and ng 28.
+local PLATE_DEFAULTS = { plateY = -2, plateUnitPx = 69, plateNameDy = 34, plateNamePx = 30, plateTitleDy = 28,
+    plateNameOutline = 0 }
+local PLATE_KEYS = { y = "plateY", uy = "plateUnitPx", ny = "plateNameDy", ns = "plateNamePx", ng = "plateTitleDy",
     no = "plateNameOutline" }
 local function PV(key)
     local v = db[key]
@@ -639,6 +647,8 @@ local function PlateProbe(arg)
         f.icon:Hide()
         f.test = f:CreateTexture()
         f.test:Hide()
+        f.cursor = UIParent:CreateTexture(nil, "BACKGROUND")
+        f.cursor:Hide()
         f.name = UIParent:CreateFontString(nil, "BACKGROUND")
         f.title = UIParent:CreateFontString(nil, "BACKGROUND")
         f.name:Hide()
@@ -704,7 +714,8 @@ local function PlateProbe(arg)
                     self.name:SetTextColor(r or 1, g or 1, b or 1)
                     self.title:SetTextColor(r or 1, g or 1, b or 1)
                     self.name:ClearAllPoints()
-                    self.name:SetPoint("CENTER", self.plate, "TOP", 0, PV("plateY") - PxToUnits(PV("plateNameDy")))
+                    local nameY = -PxToUnits(PV("plateUnitPx") + PV("plateNameDy"))
+                    self.name:SetPoint("CENTER", self.plate, "TOP", 0, nameY)
                     self.title:ClearAllPoints()
                     self.title:SetPoint("CENTER", self.name, "CENTER", 0, -PxToUnits(PV("plateTitleDy")))
                     self.name:Show()
@@ -715,15 +726,24 @@ local function PlateProbe(arg)
             if not showName then self.name:Hide(); self.title:Hide() end
             if not self.plate then Restore() end
             if line ~= last then last = line; VUI.Print(TAG, "plate: " .. line) end
-            local icon = self.icon
+            local icon, cursor = self.icon, self.cursor
+            local y = showName and -PxToUnits(PV("plateUnitPx")) or PV("plateY")
+            local size = IconSizeUnits()
             if self.plate and self.inRange then
-                local size = IconSizeUnits()
                 icon:SetSize(size, size)
                 icon:ClearAllPoints()
-                icon:SetPoint("CENTER", self.plate, "TOP", 0, PV("plateY"))
+                icon:SetPoint("CENTER", self.plate, "TOP", 0, y)
                 icon:Show()
+                cursor:Hide()
+            elseif self.plate and SetUnitCursorTexture(cursor, u, nil, nil, false) then
+                icon:Hide()
+                cursor:SetSize(size, size)
+                cursor:ClearAllPoints()
+                cursor:SetPoint("CENTER", self.plate, "TOP", 0, y)
+                cursor:Show()
             else
                 icon:Hide()
+                cursor:Hide()
             end
         end)
         plateProbe = f
@@ -732,17 +752,24 @@ local function PlateProbe(arg)
     if plateProbe:IsShown() then
         plateProbe:Hide()
         plateProbe.icon:Hide()
+        plateProbe.cursor:Hide()
         plateProbe.name:Hide()
         plateProbe.title:Hide()
         plateProbe.Restore()
         C_CVar.RemoveTempCVar("SoftTargetNameplateInteract")
+        -- Back to the controller UI's own values (Blizzard_Gamepad/Core.lua SetupCVarsForInputMode).
+        C_CVar.SetTempCVar("SoftTargetIconInteract", 1)
+        C_CVar.SetTempCVar("SoftTargetIconGameObject", 1)
         VUI.Print(TAG, "plate probe off.")
     else
         C_CVar.SetTempCVar("SoftTargetNameplateInteract", 1)
+        C_CVar.SetTempCVar("SoftTargetIconInteract", 0)
+        C_CVar.SetTempCVar("SoftTargetIconGameObject", 0)
         plateProbe:Show()
-        VUI.Print(TAG, ("plate probe on (SoftTargetNameplateInteract=%s) y=%s ny=%s ns=%s ng=%s no=%s; fonts:"
+        VUI.Print(TAG, ("plate probe on (SoftTargetNameplateInteract=%s) y=%s uy=%s ny=%s ns=%s ng=%s no=%s; fonts:"
             .. " UNIT_NAME_FONT=%s STANDARD_TEXT_FONT=%s"):format(tostring(GetCVar("SoftTargetNameplateInteract")),
-            PV("plateY"), PV("plateNameDy"), PV("plateNamePx"), PV("plateTitleDy"), PV("plateNameOutline"),
+            PV("plateY"), PV("plateUnitPx"), PV("plateNameDy"), PV("plateNamePx"), PV("plateTitleDy"),
+            PV("plateNameOutline"),
             tostring(_G.UNIT_NAME_FONT), tostring(STANDARD_TEXT_FONT)))
     end
 end
