@@ -62,9 +62,12 @@ header:WrapScript(cast, "OnClick", [[
         -- Owner 2026-12-15 on 71d0766: after letting go of up-right the radial stayed open with the slot picked;
         -- last event "U- len=0.13 seg=2", so the handler still had a direction held (the same stuck direction
         -- explains 40f5bea moving to the blank right-hand slot: R never came back up). Release is therefore also
-        -- the stick being back near the centre on any let-go, whatever the held flags say.
-        if not down and stick.len < 0.25 then released = true end
-        local ev = format("%s%s(%.2f,%.2f,%.2f)s%d", button, down and "+" or "-", stick.x, stick.y, stick.len, seg)
+        -- the stick being back inside Forever's deadzone on any let-go, whatever the held flags say (FlyoutRadial.lua
+        -- UpdateSelection clicks the selection once the stick is under TRIGGER_SENSITIVITY). Owner 2026-12-15 on
+        -- 59bcb7e (0.25 here): the first try after a reload, Defensive -> Berserker, still stayed open.
+        if not down and stick.len < 0.5 then released = true end
+        local ev = format("%s%s(%.2f,%.2f,%.2f)s%d[%s%s%s%s]", button, down and "+" or "-", stick.x, stick.y,
+            stick.len, seg, u and "U" or "", r and "R" or "", d and "D" or "", l and "L" or "")
         local log = (owner:GetAttribute("rlast") or "") .. " " .. ev
         if strlen(log) > 240 then log = strsub(log, strlen(log) - 239) end
         owner:SetAttribute("rlast", log)
@@ -340,9 +343,11 @@ local function ShowSelection(seg)
     end
 end
 
+local radialOpens = math.floor(GetTime() * 1000)     -- per-session start, so a reload never continues an old entry
 header:HookScript("OnAttributeChanged", function(_, name, value)
     if name == "radialopen" then
         if value == 1 then
+            radialOpens = radialOpens + 1
             local button = ClassButton()
             radial:ClearAllPoints()
             if button and button:GetCenter() then
@@ -359,5 +364,20 @@ header:HookScript("OnAttributeChanged", function(_, name, value)
         end
     elseif name == "rseg" and radial:IsShown() then
         ShowSelection(value)
+    elseif name == "rlast" and value and value ~= "" then
+        -- TEMPORARY (test branch): each open's stick events, kept across a /reload for reading from the
+        -- SavedVariables file (newest first, last 8 opens).
+        local db = _G.VeritasUI_GamepadDB
+        if db then
+            db.radialLog = db.radialLog or {}
+            local entry = date("%H:%M:%S") .. " " .. value
+            if (db.radialLogOpen or 0) == radialOpens and db.radialLog[1] then
+                db.radialLog[1] = entry
+            else
+                table.insert(db.radialLog, 1, entry)
+                db.radialLog[9] = nil
+                db.radialLogOpen = radialOpens
+            end
+        end
     end
 end)
