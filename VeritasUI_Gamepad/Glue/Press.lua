@@ -543,6 +543,18 @@ end
 
 -- on: bind every pad key and trigger. Out of combat only (Main.lua defers the switch until combat ends).
 function NS.SetPressPath(on)
+    -- L2 / L1 as the keys themselves while the controller UI is on. The owner emulates them as Shift / Ctrl
+    -- (GamePadEmulateShift / GamePadEmulateCtrl), and then the keyboard's Shift and Ctrl drove the L2 bar and the
+    -- friendly targeting bar too (owner 2026-12-15: Shift highlighted the L2 bar). Temporary CVars: the player's own
+    -- setting comes back when the controller UI is turned off or the game restarts.
+    for _, cvar in ipairs({ "GamePadEmulateShift", "GamePadEmulateCtrl", "GamePadEmulateAlt" }) do
+        local key = GetCVar(cvar)
+        if on and key and key:find("^PAD") and (key:find("TRIGGER") or key:find("SHOULDER")) then
+            pcall(C_CVar.SetTempCVar, cvar, "none")
+        elseif not on then
+            pcall(C_CVar.RemoveTempCVar, cvar)
+        end
+    end
     ClearOverrideBindings(header)
     UnregisterStateDriver(header, "lmod")
     UnregisterStateDriver(header, "rmod")

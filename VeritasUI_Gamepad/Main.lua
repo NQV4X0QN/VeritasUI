@@ -111,9 +111,10 @@ local function CharKey() return UnitName("player") .. "-" .. GetRealmName() end
 -- "Gamepad" holds no position for it; the same call is the likely cause of the bars shown for 3 s after login.
 -- Forever never shows them with the controller UI on (that gate is false there). Here they go under a hidden
 -- parent while the controller UI is on, so Blizzard's Show() leaves them unseen and unclickable; turning the
--- controller UI off reloads, which puts them back.
+-- controller UI off reloads, which puts them back. The stance bar goes with them (owner 2026-12-15: stances are on
+-- the class radial, R1+R2; Forever's preset keeps Retail's stance bar, the owner does not want it).
 local BAR_FRAMES = { "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight", "MultiBarLeft",
-    "MultiBar5", "MultiBar6", "MultiBar7" }
+    "MultiBar5", "MultiBar6", "MultiBar7", "StanceBar" }
 local barHider = CreateFrame("Frame")
 barHider:Hide()
 local function HideKeyboardBars()
