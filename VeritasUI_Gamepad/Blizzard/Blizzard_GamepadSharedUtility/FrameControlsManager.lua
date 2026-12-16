@@ -253,7 +253,8 @@ function VUIGP_GamepadFrameControlsManagerMixin:Init()
 	]]
 	EventRegistry:RegisterCallback("MenuProxy.OnShow", function(_, menu)
 		-- Setup menu popups to work with gamepad smartnav.
-		if not VUIGP_InputUtil.IsGamepadUIEnabled() then
+		-- VeritasUI: not attached to Retail's menus yet (see PATCHES); window navigation is a separate step.
+		if true then
 			return;
 		end
 
@@ -276,7 +277,8 @@ function VUIGP_GamepadFrameControlsManagerMixin:Init()
 		The closed callback is executed synchronously.
 	]]
 	EventRegistry:RegisterCallback("MenuProxy.OnClose", function(_, menu)
-		if not VUIGP_InputUtil.IsGamepadUIEnabled() then
+		-- VeritasUI: see the MenuProxy.OnShow patch.
+		if true then
 			return;
 		end
 

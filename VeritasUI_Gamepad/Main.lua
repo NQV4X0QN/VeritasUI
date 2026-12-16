@@ -26,12 +26,23 @@ local function SetEditModeLayout(on)
     local key = CharKey()
     if on then
         if info.activeLayout ~= GAMEPAD_LAYOUT then
-            db.prevLayout[key] = info.activeLayout
+            -- Keep the first one saved: if the switch did not stick, the layout now active is not the player's.
+            db.prevLayout[key] = db.prevLayout[key] or info.activeLayout
             C_EditMode.SetActiveLayout(GAMEPAD_LAYOUT)
+            -- TEMPORARY (test branch): say what the game made of the switch (owner 2026-12-15: bars came back at
+            -- their default places instead of hiding).
+            C_Timer.After(1, function()
+                local now = C_EditMode.GetLayouts()
+                VUI.Print(TAG, ("Edit Mode: asked for layout %d, active is %s (saved %s); keyboard bar shown=%s.")
+                    :format(GAMEPAD_LAYOUT, tostring(now and now.activeLayout), tostring(db.prevLayout[key]),
+                    tostring(_G.MainActionBar and _G.MainActionBar:IsShown())))
+            end)
         end
-    elseif info.activeLayout == GAMEPAD_LAYOUT then
-        C_EditMode.SetActiveLayout(db.prevLayout[key] or MODERN_LAYOUT)
+    elseif db.prevLayout[key] then
+        C_EditMode.SetActiveLayout(db.prevLayout[key])
         db.prevLayout[key] = nil
+    elseif info.activeLayout == GAMEPAD_LAYOUT then
+        C_EditMode.SetActiveLayout(MODERN_LAYOUT)
     end
 end
 
