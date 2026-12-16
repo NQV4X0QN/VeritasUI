@@ -118,29 +118,18 @@ end
 -- Not built: Forever's D-pad/face swap CVars (GamepadSwapHostile/FriendlyTargetActions, both 0 for the owner) and
 -- the analog pick of C_GamepadTargeting (Forever skips the tap when that picked a target).
 local HOSTILE, FRIENDLY = 1, 2      -- VUIGP_GamepadTargetingState flags
-local function MarkerButton(name, getter)
-    local b = CreateFrame("Button", name)
-    -- SetRaidTarget is open to AddOn code; Forever's next-marker search (Shared.lua ApplyOrClearMarker).
-    b:SetScript("OnClick", function()
-        if UnitExists("target") then
-            SetRaidTarget("target", getter() or 0)
-        else
-            UIErrorsFrame:AddExternalErrorMessage(ERR_GENERIC_NO_TARGET)
-        end
-    end)
-    return b
-end
-local markerDown = MarkerButton("VUIGP_TgtMarkerDown", function()
-    return VUIGP_GetNextHostileRaidTargetMarkerIndex()
-end)
-local markerUp = MarkerButton("VUIGP_TgtMarkerUp", function() return VUIGP_GetNextFriendlyRaidTargetMarkerIndex() end)
+-- Raid markers: SetRaidTarget from AddOn code is ADDON_ACTION_FORBIDDEN (owner 2026-12-15, Triangle on the hostile
+-- bar), so the key is Blizzard's secure "raidtarget" action (SecureTemplates.lua SECURE_ACTIONS.raidtarget). Forever
+-- picks the next free marker on each press (Shared.lua ApplyOrClearMarker); the secure action needs it ahead of
+-- the press, so it is worked out again whenever the target or the markers change -- out of combat only. In combat
+-- the key keeps the marker it had when combat began.
 local TARGET_ACTIONS = {
-    [HOSTILE] = { nil, nil, nil, nil, { shoot = true }, { click = markerDown }, { unit = "targettarget" },
+    [HOSTILE] = { nil, nil, nil, nil, { shoot = true }, { marker = -1 }, { unit = "targettarget" },
         { macro = "/targetlastenemy" } },
     [FRIENDLY] = { { unit = "party4" }, { unit = "party1" }, { unit = "party2" }, { unit = "party3" },
-        { unit = "pet" }, { click = markerUp }, { unit = "targettarget" }, { unit = "player" } },
+        { unit = "pet" }, { marker = 1 }, { unit = "targettarget" }, { unit = "player" } },
 }
-local targetButtons = {}
+local targetButtons, markerButtons = {}, {}
 for state, actions in pairs(TARGET_ACTIONS) do
     for i = 1, #KEYS do
         local b = CreateFrame("Button", ("VUIGP_Tgt%d_%d"):format(state, i), header, "SecureActionButtonTemplate")
@@ -152,9 +141,11 @@ for state, actions in pairs(TARGET_ACTIONS) do
         elseif a and a.macro then
             b:SetAttribute("type", "macro")
             b:SetAttribute("macrotext", a.macro)
-        elseif a and a.click then
-            b:SetAttribute("type", "click")
-            b:SetAttribute("clickbutton", a.click)
+        elseif a and a.marker then
+            b:SetAttribute("type", "raidtarget")
+            b:SetAttribute("unit", "target")
+            b.vuiMarkerDirection = a.marker
+            markerButtons[#markerButtons + 1] = b
         end
         b.vuiShoot = a and a.shoot
         -- Any use of the bar means the shoulder's release is not a tap (Forever: ConsumeModifier).
@@ -408,14 +399,29 @@ local function SyncSlots()
 end
 NS.SyncPressSlots = SyncSlots
 
+local function SyncMarkers()
+    if InCombatLockdown() then return end
+    for _, b in ipairs(markerButtons) do
+        local nextMarker = b.vuiMarkerDirection > 0 and VUIGP_GetNextFriendlyRaidTargetMarkerIndex()
+            or (b.vuiMarkerDirection < 0 and VUIGP_GetNextHostileRaidTargetMarkerIndex())
+        -- Forever: past the last marker the press takes the marker off (GetNextRaidTargetMarkerIndex returns nil).
+        b:SetAttribute("action", nextMarker and "set" or "clear")
+        b:SetAttribute("marker", nextMarker)
+    end
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 events:RegisterEvent("SPELLS_CHANGED")
+events:RegisterEvent("PLAYER_TARGET_CHANGED")
+events:RegisterEvent("RAID_TARGET_UPDATE")
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_ENABLED" then
         if syncPending then SyncSlots() end
-        if active then SyncShoot() end
+        if active then SyncShoot(); SyncMarkers() end
+    elseif event == "PLAYER_TARGET_CHANGED" or event == "RAID_TARGET_UPDATE" then
+        if active then SyncMarkers() end
     elseif active then
         SyncShoot()
     end
@@ -490,6 +496,7 @@ function NS.SetPressPath(on)
     end
     if lmod then RegisterStateDriver(header, "lshoulder", ("[mod:%s] 1; 0"):format(lmod)) end
     SyncShoot()
+    SyncMarkers()
     header:Execute([[ self:RunAttribute("apply") ]])
     if NS.SetRadialPath then NS.SetRadialPath(true) end
 end
