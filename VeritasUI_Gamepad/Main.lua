@@ -749,6 +749,21 @@ local function PlateProbe(arg)
             end
             if not showName then self.name:Hide(); self.title:Hide() end
             if not self.plate then Restore() end
+            -- Probe 3e (owner 2026-12-16): our name rises on approach and drops before vanishing; Blizzard's just
+            -- appears and goes. Ours is anchored to the hidden nameplate, so record what the nameplate does: one row
+            -- per tick while it exists (time, in range, top, bottom, centre y, height, scale, effective scale).
+            if self.plate then
+                local p = self.plate
+                db.plateTrace = db.plateTrace or {}
+                local okT, row = pcall(function()
+                    return ("%.2f r=%s top=%.1f bot=%.1f cy=%.1f h=%.1f sc=%.3f eff=%.3f uf=%s"):format(GetTime(),
+                        tostring(self.inRange), p:GetTop() or -1, p:GetBottom() or -1, select(2, p:GetCenter()) or -1,
+                        p:GetHeight() or -1, p:GetScale() or -1, p:GetEffectiveScale() or -1,
+                        tostring(p.UnitFrame and ("%.3f"):format(p.UnitFrame:GetEffectiveScale())))
+                end)
+                table.insert(db.plateTrace, okT and row or ("error " .. tostring(row)))
+                if #db.plateTrace > 600 then table.remove(db.plateTrace, 1) end
+            end
             if line ~= last then last = line; VUI.Print(TAG, "plate: " .. line) end
             local icon, cursor = self.icon, self.cursor
             local y = showName and -PxToUnits(PV("plateUnitPx")) or PV("plateY")
@@ -789,6 +804,7 @@ local function PlateProbe(arg)
         C_CVar.SetTempCVar("SoftTargetNameplateInteract", 1)
         C_CVar.SetTempCVar("SoftTargetIconInteract", 0)
         C_CVar.SetTempCVar("SoftTargetIconGameObject", 0)
+        db.plateTrace = {}
         plateProbe:Show()
         VUI.Print(TAG, ("plate probe on (SoftTargetNameplateInteract=%s) y=%s uy=%s ny=%s ns=%s ng=%s no=%s; fonts:"
             .. " UNIT_NAME_FONT=%s STANDARD_TEXT_FONT=%s"):format(tostring(GetCVar("SoftTargetNameplateInteract")),
