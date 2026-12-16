@@ -117,8 +117,8 @@ local function SetGamepadLayout(on)
         end
         if info.activeLayout ~= index then db.prevLayout[key] = db.prevLayout[key] or info.activeLayout end
         C_EditMode.SetActiveLayout(index)
-        -- TEMPORARY (test branch): what the game made of it.
-        C_Timer.After(1, function()
+        -- TEMPORARY (test branch): what the game made of it, after Edit Mode's login reconcile and our re-apply.
+        C_Timer.After(5, function()
             local now = C_EditMode.GetLayouts()
             VUI.Print(TAG, ("Edit Mode: Gamepad layout is %d, active is %s, yours saved %s; Action Bar 1 shown=%s,"
                 .. " Action Bar 2 shown=%s."):format(index, tostring(now and now.activeLayout),
@@ -223,13 +223,23 @@ events:SetScript("OnEvent", function(_, event, name)
     if event == "UPDATE_BONUS_ACTIONBAR" then RecordStance(); return end
     -- Edit Mode's login reconcile adds bars 1-8 back to "Gamepad" (see EnsureGamepadLayout). After Blizzard's own
     -- handler has run, take them out again and re-apply; it stops once none are left.
+    -- Re-applying needs a real layout change. Measured 2026-12-15: after the strip and save, Gamepad (6) was active
+    -- but bars 1 and 2 stayed shown until Edit Mode was opened and closed (ExitEditMode -> RevertAllChanges reloads
+    -- C_EditMode.GetLayouts(), EditModeManager.lua); SetActiveLayout of the layout already active sends nothing.
+    -- So it steps to the player's own layout and back, and Blizzard's handler reloads both times from the game's
+    -- data. Calling Blizzard's RevertAllChanges from here would run Edit Mode's layout code as AddOn code instead.
     if event == "EDIT_MODE_LAYOUTS_UPDATED" then
         if db and db.enabled and not VUI.IS_FOREVER then
             C_Timer.After(0, function()
                 if InCombatLockdown() then return end
                 local now = C_EditMode.GetLayouts()
                 local index, _, changed = EnsureGamepadLayout()
-                if index and changed and now and now.activeLayout == index then C_EditMode.SetActiveLayout(index) end
+                if index and changed and now and now.activeLayout == index then
+                    local other = db.prevLayout and db.prevLayout[CharKey()]
+                    if not other or other == index then other = Enum.EditModePresetLayouts.Modern + 1 end
+                    C_EditMode.SetActiveLayout(other)
+                    C_EditMode.SetActiveLayout(index)
+                end
             end)
         end
         return
