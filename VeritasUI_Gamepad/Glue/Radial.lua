@@ -10,7 +10,7 @@
 --     handler's attributes show and hide, so nothing protected is touched outside the handler.
 -- The slots are the stance bar's shapeshift forms, in its order (the class button lists the same: see PATCHES).
 local _, NS = ...
--- luacheck: globals GetNumShapeshiftForms GetShapeshiftFormInfo IsPlayerSpell GameTooltip_SetDefaultAnchor
+-- luacheck: globals GetNumShapeshiftForms GetShapeshiftFormInfo IsPlayerSpell GameTooltip_SetDefaultAnchor C_GamePad
 
 local FLYOUT_CLASSES = { DRUID = "LeftClassAction", PALADIN = "LeftClassAction", WARRIOR = "RightClassAction" }
 local SEGMENTS = 8
@@ -34,6 +34,13 @@ local cast = CreateFrame("Button", "VUIGP_RadialCast", header, "SecureActionButt
 cast:RegisterForClicks("AnyDown", "AnyUp")
 cast:SetAttribute("type", "spell")
 cast:SetAttribute("useOnKeyDown", false)      -- cast on the release (SecureTemplates.lua ShouldUseOnKeyDown)
+-- Which slot: Forever's angle maths (FlyoutRadial.lua UpdateSelection: atan2(x, y), segment centred on its angle),
+-- on the stick's real position, which the handler may read (RestrictedEnvironment.lua GetGamePadState =
+-- C_GamePad.GetDeviceMappedState). The direction presses only say when to look. Owner 2026-12-15 on 40f5bea: with
+-- the slot taken from which directions were held, letting go of a diagonal passed through its neighbour (one
+-- direction lets go first), so the release cast a blank slot. A press always takes the stick's angle; a release
+-- takes it only while the stick is still past Forever's TRIGGER_SENSITIVITY (0.5), so the spring back to the
+-- centre does not move the selection.
 header:WrapScript(cast, "OnClick", [[
     if owner:GetAttribute("radialopen") ~= 1 then return false end
     owner:SetAttribute("held" .. button, down and 1 or 0)
@@ -41,14 +48,26 @@ header:WrapScript(cast, "OnClick", [[
     local r = owner:GetAttribute("heldR") == 1
     local d = owner:GetAttribute("heldD") == 1
     local l = owner:GetAttribute("heldL") == 1
-    local seg = 0
-    if u and r then seg = 2 elseif d and r then seg = 4 elseif d and l then seg = 6 elseif u and l then seg = 8
-    elseif u then seg = 1 elseif r then seg = 3 elseif d then seg = 5 elseif l then seg = 7 end
-    if seg > 0 then
-        owner:SetAttribute("rseg", seg)
-        return false
+    local state = GetGamePadState()
+    local stick = state and state.sticks and state.sticks[owner:GetAttribute("rstick") or 2]
+    if stick and stick.len then
+        local seg = owner:GetAttribute("rseg") or 0
+        if stick.len > 0 and (down or stick.len >= 0.5) then
+            local size = math.pi / 4
+            local angle = (math.atan2(stick.x, stick.y) + size * 0.5) % (math.pi * 2)
+            seg = floor(angle / size) + 1
+            owner:SetAttribute("rseg", seg)
+        end
+        owner:SetAttribute("rlast", format("%s%s x=%.2f y=%.2f len=%.2f seg=%d", button, down and "+" or "-",
+            stick.x, stick.y, stick.len, seg))
+    else
+        local seg = 0
+        if u and r then seg = 2 elseif d and r then seg = 4 elseif d and l then seg = 6 elseif u and l then seg = 8
+        elseif u then seg = 1 elseif r then seg = 3 elseif d then seg = 5 elseif l then seg = 7 end
+        if seg > 0 then owner:SetAttribute("rseg", seg) end
+        owner:SetAttribute("rlast", button .. (down and "+" or "-") .. " no stick state")
     end
-    if down then return false end
+    if u or r or d or l or down then return false end
     local cur = owner:GetAttribute("rseg") or 0
     local spell = cur > 0 and owner:GetAttribute("form" .. cur) or nil
     owner:RunAttribute("radialclose")
@@ -154,6 +173,12 @@ function NS.SetRadialPath(on)
     header:SetAttribute("rboth", 0)
     TempCVar("GamePadStickAxisButtons", on and 1 or nil)
     if not on then return end
+    -- The right stick's place in GetDeviceMappedState().sticks, found as Forever does (InputAxisBinding.lua
+    -- IsStickCentered: StickIndexToConfigName, 0-based, "Camera"); the handler cannot call that.
+    local state = C_GamePad.GetDeviceMappedState()
+    for i = 1, state and state.stickCount or 0 do
+        if C_GamePad.StickIndexToConfigName(i - 1) == "Camera" then header:SetAttribute("rstick", i) end
+    end
     SyncForms()
     -- SetPressPath cleared every binding this header owns just before, so R1 is bound again here.
     for _, m in ipairs(mods) do
