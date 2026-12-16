@@ -18,7 +18,7 @@ end
 
 local function GetNextRaidTargetMarkerIndex(direction)
 	local currentMarker = GetRaidTargetIndex("target");
-	if issecretvalue(currentMarker) then return nil, true; end -- VeritasUI: see PATCHES
+	if issecretvalue(currentMarker) then return VUIGP_TrackedNextMarker(direction), true; end -- VeritasUI
 	local firstMarker = (direction > 0) and 1 or Constants.RaidMarkerConsts.MAX_RAID_TARGETS_USER;
 	local lastMarker = firstMarker + direction * (Constants.RaidMarkerConsts.MAX_RAID_TARGETS_USER - 1);
 	local firstMarkerToCheck = currentMarker and (currentMarker + direction) or firstMarker;
@@ -64,11 +64,10 @@ end
 function Shared.SetUpTargetMarkerButton(actionBar, actionButton, direction)
 	local function UpdateState()
 		local nextMarker, isSecret = GetNextRaidTargetMarkerIndex(direction);
-		if isSecret then RunNextFrame(UpdateState); return; end -- VeritasUI: see PATCHES
-		local markerToShow = nextMarker or GetRaidTargetIndex("target");
+		local markerToShow = nextMarker or (not isSecret and GetRaidTargetIndex("target")) or nil; -- VeritasUI
 		local targetExists = UnitExists("target");
 
-		SetRaidTargetIconTexture(actionButton.SpecialActionIcon, markerToShow);
+		if markerToShow then SetRaidTargetIconTexture(actionButton.SpecialActionIcon, markerToShow); end -- VeritasUI
 		actionBar:SetButtonEnabled(actionButton, targetExists and not Kiosk.IsEnabled());
 		actionButton.IconOverlay:SetShown(not nextMarker);
 	end

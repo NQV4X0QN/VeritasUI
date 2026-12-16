@@ -12,7 +12,7 @@
 local _, NS = ...
 -- luacheck: globals TargetFrame_OpenMenu TargetFrame C_GamepadUI SetRaidTarget ERR_GENERIC_NO_TARGET UnitClassBase
 -- luacheck: globals VUIGP_GetNextHostileRaidTargetMarkerIndex VUIGP_GetNextFriendlyRaidTargetMarkerIndex
--- luacheck: globals INVSLOT_RANGED INVSLOT_MAINHAND C_SpellBook GetCVarBool RunNextFrame
+-- luacheck: globals INVSLOT_RANGED INVSLOT_MAINHAND C_SpellBook GetCVarBool RunNextFrame VUIGP_TrackedNextMarker
 
 -- GAMEPADACTIONBUTTON1-8 (probe 5b): D-pad left/up/right/down, then X/Y/B/A (PAD3/PAD4/PAD2/PAD1).
 local KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
@@ -120,21 +120,39 @@ end
 local HOSTILE, FRIENDLY = 1, 2      -- VUIGP_GamepadTargetingState flags
 -- Raid markers: SetRaidTarget from AddOn code is ADDON_ACTION_FORBIDDEN (owner 2026-12-15, Triangle on the hostile
 -- bar), so the key is Blizzard's secure "raidtarget" action (SecureTemplates.lua SECURE_ACTIONS.raidtarget). Forever
--- picks the next free marker on each press (Shared.lua ApplyOrClearMarker); the secure action needs it ahead of
--- the press, so it is worked out again whenever the target or the markers change -- out of combat only. In combat
--- the key keeps the marker it had when combat began.
+-- reads the target's marker and moves to the next free one (Shared.lua ApplyOrClearMarker); in Retail the marker is
+-- a secret to AddOn code (RaidMarkersDocumentation.lua GetRaidTargetIndex: SecretReturns), so the key counts the
+-- presses itself instead: hostile skull, cross, square ... star, then off; friendly star ... skull, then off
+-- (Forever's direction and its "take it off after the last"). A new target starts the count again. Known
+-- difference: Forever skips markers already on other units.
 local TARGET_ACTIONS = {
     [HOSTILE] = { nil, nil, nil, nil, { shoot = true }, { marker = -1 }, { unit = "targettarget" },
         { macro = "/targetlastenemy" } },
     [FRIENDLY] = { { unit = "party4" }, { unit = "party1" }, { unit = "party2" }, { unit = "party3" },
         { unit = "pet" }, { marker = 1 }, { unit = "targettarget" }, { unit = "player" } },
 }
+local MARKER_STEP = [[
+    local dir = self:GetAttribute("mdir")
+    local first = dir < 0 and 8 or 1
+    local n = self:GetAttribute("mnext") or first
+    if n == 0 then
+        self:SetAttribute("action", "clear")
+        n = first
+    else
+        self:SetAttribute("action", "set")
+        self:SetAttribute("marker", n)
+        n = n + dir
+        if n < 1 or n > 8 then n = 0 end
+    end
+    self:SetAttribute("mnext", n)
+]]
 local targetButtons, markerButtons = {}, {}
 for state, actions in pairs(TARGET_ACTIONS) do
     for i = 1, #KEYS do
         local b = CreateFrame("Button", ("VUIGP_Tgt%d_%d"):format(state, i), header, "SecureActionButtonTemplate")
         b:RegisterForClicks("AnyDown")
         local a = actions[i]
+        local pre = [[ owner:SetAttribute("tused", 1) ]]
         if a and a.unit then
             b:SetAttribute("type", "target")
             b:SetAttribute("unit", a.unit)
@@ -144,12 +162,13 @@ for state, actions in pairs(TARGET_ACTIONS) do
         elseif a and a.marker then
             b:SetAttribute("type", "raidtarget")
             b:SetAttribute("unit", "target")
-            b.vuiMarkerDirection = a.marker
+            b:SetAttribute("mdir", a.marker)
             markerButtons[#markerButtons + 1] = b
+            pre = pre .. MARKER_STEP
         end
         b.vuiShoot = a and a.shoot
         -- Any use of the bar means the shoulder's release is not a tap (Forever: ConsumeModifier).
-        header:WrapScript(b, "OnClick", [[ owner:SetAttribute("tused", 1) ]])
+        header:WrapScript(b, "OnClick", pre)
         b:HookScript("OnClick", function(self) Log("targeting " .. self:GetName()) end)   -- TEMPORARY (test)
         targetButtons[#targetButtons + 1] = b
     end
@@ -399,20 +418,20 @@ local function SyncSlots()
 end
 NS.SyncPressSlots = SyncSlots
 
-local function SyncMarkers()
+-- A new target starts the marker count again (out of combat; in combat the count carries on).
+local function ResetMarkers()
     if InCombatLockdown() then return end
+    for _, b in ipairs(markerButtons) do b:SetAttribute("mnext", nil) end
+end
+
+-- What the next press will do, for Forever's marker icons (the TargetLogic.lua / Shared.lua patches): the marker
+-- number, or nil when it takes the marker off.
+function VUIGP_TrackedNextMarker(direction)
     for _, b in ipairs(markerButtons) do
-        local nextMarker, isSecret
-        if b.vuiMarkerDirection > 0 then
-            nextMarker, isSecret = VUIGP_GetNextFriendlyRaidTargetMarkerIndex()
-        else
-            nextMarker, isSecret = VUIGP_GetNextHostileRaidTargetMarkerIndex()
+        if b:GetAttribute("mdir") == direction then
+            local n = b:GetAttribute("mnext") or (direction < 0 and 8 or 1)
+            return n > 0 and n or nil
         end
-        -- Inside our own marker press the marker reads secret (see the TargetLogic.lua patch): look next frame.
-        if isSecret then RunNextFrame(SyncMarkers); return end
-        -- Forever: past the last marker the press takes the marker off (GetNextRaidTargetMarkerIndex returns nil).
-        b:SetAttribute("action", nextMarker and "set" or "clear")
-        b:SetAttribute("marker", nextMarker)
     end
 end
 
@@ -421,13 +440,12 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 events:RegisterEvent("SPELLS_CHANGED")
 events:RegisterEvent("PLAYER_TARGET_CHANGED")
-events:RegisterEvent("RAID_TARGET_UPDATE")
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_ENABLED" then
         if syncPending then SyncSlots() end
-        if active then SyncShoot(); SyncMarkers() end
-    elseif event == "PLAYER_TARGET_CHANGED" or event == "RAID_TARGET_UPDATE" then
-        if active then SyncMarkers() end
+        if active then SyncShoot() end
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        ResetMarkers()
     elseif active then
         SyncShoot()
     end
@@ -502,7 +520,7 @@ function NS.SetPressPath(on)
     end
     if lmod then RegisterStateDriver(header, "lshoulder", ("[mod:%s] 1; 0"):format(lmod)) end
     SyncShoot()
-    SyncMarkers()
+    ResetMarkers()
     header:Execute([[ self:RunAttribute("apply") ]])
     if NS.SetRadialPath then NS.SetRadialPath(true) end
 end

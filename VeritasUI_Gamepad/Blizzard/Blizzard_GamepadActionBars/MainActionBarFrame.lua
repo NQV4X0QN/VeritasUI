@@ -598,8 +598,7 @@ local function SetupNonBindableInspect(gamepadActionBarFrame)
 				nextMarker, isSecret = VUIGP_GetNextHostileRaidTargetMarkerIndex();
 			end
 
-			if isSecret then RunNextFrame(UpdateInspectIcon); return; end -- VeritasUI: see PATCHES
-			local marker = nextMarker or GetRaidTargetIndex("target");
+			local marker = nextMarker or (not isSecret and GetRaidTargetIndex("target")) or nil; -- VeritasUI
 
 			clearOverlay:SetShown(not nextMarker);
 
