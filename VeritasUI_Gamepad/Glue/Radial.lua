@@ -50,6 +50,7 @@ header:WrapScript(cast, "OnClick", [[
     local l = owner:GetAttribute("heldL") == 1
     local state = GetGamePadState()
     local stick = state and state.sticks and state.sticks[owner:GetAttribute("rstick") or 2]
+    local released = not down and not (u or r or d or l)
     if stick and stick.len then
         local seg = owner:GetAttribute("rseg") or 0
         if stick.len > 0 and (down or stick.len >= 0.5) then
@@ -58,8 +59,15 @@ header:WrapScript(cast, "OnClick", [[
             seg = floor(angle / size) + 1
             owner:SetAttribute("rseg", seg)
         end
-        owner:SetAttribute("rlast", format("%s%s x=%.2f y=%.2f len=%.2f seg=%d", button, down and "+" or "-",
-            stick.x, stick.y, stick.len, seg))
+        -- Owner 2026-12-15 on 71d0766: after letting go of up-right the radial stayed open with the slot picked;
+        -- last event "U- len=0.13 seg=2", so the handler still had a direction held (the same stuck direction
+        -- explains 40f5bea moving to the blank right-hand slot: R never came back up). Release is therefore also
+        -- the stick being back near the centre on any let-go, whatever the held flags say.
+        if not down and stick.len < 0.25 then released = true end
+        local ev = format("%s%s(%.2f,%.2f,%.2f)s%d", button, down and "+" or "-", stick.x, stick.y, stick.len, seg)
+        local log = (owner:GetAttribute("rlast") or "") .. " " .. ev
+        if strlen(log) > 240 then log = strsub(log, strlen(log) - 239) end
+        owner:SetAttribute("rlast", log)
     else
         local seg = 0
         if u and r then seg = 2 elseif d and r then seg = 4 elseif d and l then seg = 6 elseif u and l then seg = 8
@@ -67,7 +75,7 @@ header:WrapScript(cast, "OnClick", [[
         if seg > 0 then owner:SetAttribute("rseg", seg) end
         owner:SetAttribute("rlast", button .. (down and "+" or "-") .. " no stick state")
     end
-    if u or r or d or l or down then return false end
+    if not released then return false end
     local cur = owner:GetAttribute("rseg") or 0
     local spell = cur > 0 and owner:GetAttribute("form" .. cur) or nil
     owner:RunAttribute("radialclose")
@@ -120,6 +128,7 @@ header:SetAttribute("radialcheck", [[
         for k = 1, 4 do self:SetBindingClick(true, mods[n] .. keys[k], "VUIGP_RadialCast", btns[k]) end
     end
     self:SetAttribute("rseg", 0)
+    self:SetAttribute("rlast", "")
     self:GetFrameRef("sticktrap"):EnableGamePadStick(true)
     self:SetAttribute("radialopen", 1)
 ]])

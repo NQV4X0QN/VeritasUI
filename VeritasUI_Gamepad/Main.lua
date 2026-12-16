@@ -320,7 +320,7 @@ local function Debug()
         VUI.Print(TAG, ("stance: bonus=%s  overridden bar state=%s  stance base=%s  positions=%s"):format(
             tostring(ph:GetAttribute("bonus")), tostring(ph:GetAttribute("ostate")),
             tostring(ph:GetAttribute("stancebase")), table.concat(rel, ",")))
-        VUI.Print(TAG, ("radial: stick index=%s  forms=%s  last event=%s"):format(
+        VUI.Print(TAG, ("radial: stick index=%s  forms=%s  events since last open:%s"):format(
             tostring(ph:GetAttribute("rstick")), tostring(ph:GetAttribute("nforms")),
             tostring(ph:GetAttribute("rlast"))))
     end
