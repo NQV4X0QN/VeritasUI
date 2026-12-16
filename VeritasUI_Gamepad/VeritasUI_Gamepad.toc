@@ -115,4 +115,5 @@ Blizzard\Blizzard_GamepadActionBars\Camelot\PetClassFlyouts.xml
 Glue\Press.lua
 Glue\Radial.lua
 Glue\Nav.lua
+Glue\MenuRadial.lua
 Main.lua
