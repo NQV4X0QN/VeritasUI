@@ -124,6 +124,9 @@ local function SetGamepadLayout(on)
                 .. " Action Bar 2 shown=%s."):format(index, tostring(now and now.activeLayout),
                 tostring(db.prevLayout[key]), tostring(_G.MainActionBar and _G.MainActionBar:IsShown()),
                 tostring(_G.MultiBarBottomLeft and _G.MultiBarBottomLeft:IsShown())))
+            if db.loginBars and db.loginBars[1] then
+                VUI.Print(TAG, "after login: " .. table.concat(db.loginBars, " | "))
+            end
         end)
     elseif db.prevLayout[key] then
         C_EditMode.SetActiveLayout(db.prevLayout[key])
@@ -251,7 +254,35 @@ events:SetScript("OnEvent", function(_, event, name)
         db.savedEmulate = nil       -- build 1 only
     elseif event == "PLAYER_LOGIN" then
         if not VUI.IS_FOREVER then GuardRetailStickListener() end
-        if db and db.enabled then Apply() end
+        if db and db.enabled then
+            Apply()
+            if not VUI.IS_FOREVER then
+                -- TEMPORARY (test branch): measured 2026-12-15, bars 1-8 were shown 5 s after login with Gamepad
+                -- active and taken out of it, yet hidden once Edit Mode was opened and closed. Record when they
+                -- show, and at 3 s, if still shown, step layouts once more so Edit Mode hides them again.
+                db.loginBars = {}
+                local function Sample(t)
+                    db.loginBars[#db.loginBars + 1] = ("%.1fs bar1=%s bar2=%s active=%s"):format(t,
+                        tostring(_G.MainActionBar and _G.MainActionBar:IsShown()),
+                        tostring(_G.MultiBarBottomLeft and _G.MultiBarBottomLeft:IsShown()),
+                        tostring((C_EditMode.GetLayouts() or {}).activeLayout))
+                end
+                for _, t in ipairs({ 0.5, 1, 2, 3 }) do C_Timer.After(t, function() Sample(t) end) end
+                C_Timer.After(3.1, function()
+                    if InCombatLockdown() or not (_G.MainActionBar and _G.MainActionBar:IsShown()) then return end
+                    local index = EnsureGamepadLayout()
+                    local now = C_EditMode.GetLayouts()
+                    if index and now and now.activeLayout == index then
+                        local other = db.prevLayout and db.prevLayout[CharKey()]
+                        if not other or other == index then other = Enum.EditModePresetLayouts.Modern + 1 end
+                        C_EditMode.SetActiveLayout(other)
+                        C_EditMode.SetActiveLayout(index)
+                        db.loginBars[#db.loginBars + 1] = "3.1s stepped layouts"
+                    end
+                end)
+                C_Timer.After(4, function() Sample(4) end)
+            end
+        end
     elseif event == "PLAYER_REGEN_ENABLED" and NS.pending then
         NS.pending = nil
         Apply()
@@ -462,12 +493,15 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     end
     db.enabled = not db.enabled
     if InCombatLockdown() then
-        NS.pending = true
-        VUI.Print(TAG, "Controller UI turns " .. (db.enabled and "on" or "off") .. " when combat ends.")
+        db.enabled = not db.enabled
+        VUI.Print(TAG, "Not in combat: the switch reloads the interface.")
         return
     end
+    -- Switch the layout, then reload, so every Blizzard bar starts from the new layout. Measured 2026-12-15: going
+    -- back from Gamepad to the player's layout without a reload left action bars 1-8 hidden in every layout (Edit
+    -- Mode hides a system its layout lacks, and nothing shows it again until the interface loads).
     Apply()
-    VUI.Print(TAG, "Controller UI " .. (db.enabled and VUI.COL.GREEN .. "on|r" or VUI.COL.RED .. "off|r") .. ".")
+    ReloadUI()
 end
 
 function VeritasUI_Gamepad_OnAddonCompartmentClick()
