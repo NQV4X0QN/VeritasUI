@@ -402,7 +402,7 @@ local lfdMicroButtonHandler = MicroMenuButtonHandler.Create(LFDMicroButton, {
 });
 
 function lfdMicroButtonHandler:isOpen()
-	return LFGParentFrame:IsShown();
+	return PVEFrame and PVEFrame:IsShown(); -- VeritasUI: Retail's group finder window (see PATCHES)
 end
 
 function lfdMicroButtonHandler:Activate()
@@ -609,7 +609,7 @@ function VUIGP_GamepadRadialMixin:InitializeRadialData()
 	local function OpenChat()
 		local activeChatFrame = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK);
 		if activeChatFrame and activeChatFrame:IsShown() then
-			activeChatFrame:SetGamepadFocus();
+			if activeChatFrame.SetGamepadFocus then activeChatFrame:SetGamepadFocus(); else ChatFrameUtil.OpenChat(""); end
 		end
 	end
 
@@ -632,7 +632,7 @@ function VUIGP_GamepadRadialMixin:InitializeRadialData()
 		buffs = BasicSegmentHandler.Create({
 			label = VUIGP_RADIAL_LABEL_BUFFS,
 			isEnabled = function() return BuffFrame:HasActiveAura() or DebuffFrame:HasActiveAura(); end,
-			action = function() if not BuffFrame:SetGamepadFocus() then DebuffFrame:SetGamepadFocus(); end end,
+			action = function() if BuffFrame.SetGamepadFocus and not BuffFrame:SetGamepadFocus() then DebuffFrame:SetGamepadFocus(); end end, -- VeritasUI: see PATCHES
 			disabledMsg = VUIGP_RADIAL_ERROR_NO_AURAS,
 			icons = {
 				up = "gamepad-radial-icon-viewbuffs",
