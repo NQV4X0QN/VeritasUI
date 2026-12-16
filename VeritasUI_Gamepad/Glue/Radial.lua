@@ -57,7 +57,19 @@ header:WrapScript(cast, "OnClick", [[
     return "LeftButton"
 ]])
 
+-- Forever keeps the stick off the camera while the radial is open by taking it on a frame (InputAxisBinding.lua,
+-- EnableGamePadStick on its listener; measured 2026-12-15, a frame left stick-enabled kills both sticks' normal
+-- use). Owner 2026-12-15 on 0909986: the camera still turned while picking (camera stick speed temp CVars at 0).
+-- EnableGamePadStick is protected, so the handler turns it on and off through a frame handle
+-- (RestrictedFrames.lua HANDLE:EnableGamePadStick), which works in combat. The left stick is taken too.
+local trap = CreateFrame("Frame", "VUIGP_RadialStickTrap", UIParent, "SecureHandlerBaseTemplate")
+trap:SetSize(1, 1)
+trap:SetPoint("CENTER")
+trap:SetScript("OnGamepadStick", function() end)
+header:SetFrameRef("sticktrap", trap)
+
 header:SetAttribute("radialclose", [[
+    self:GetFrameRef("sticktrap"):EnableGamePadStick(false)
     if self:GetAttribute("radialopen") ~= 1 then return end
     local keys = newtable("PADRSTICKUP", "PADRSTICKRIGHT", "PADRSTICKDOWN", "PADRSTICKLEFT")
     local mods = newtable("", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-CTRL-SHIFT-")
@@ -89,6 +101,7 @@ header:SetAttribute("radialcheck", [[
         for k = 1, 4 do self:SetBindingClick(true, mods[n] .. keys[k], "VUIGP_RadialCast", btns[k]) end
     end
     self:SetAttribute("rseg", 0)
+    self:GetFrameRef("sticktrap"):EnableGamePadStick(true)
     self:SetAttribute("radialopen", 1)
 ]])
 
@@ -121,9 +134,7 @@ end
 
 -- The stick's directions only arrive as PADRSTICKUP/RIGHT/DOWN/LEFT key presses with CVar GamePadStickAxisButtons on
 -- ("Enables virtual buttons for the GamePad stick cardinal directions", Retail client). Measured 2026-12-15: it is 0
--- in Retail, and the stick only turned the camera with the radial open. Forever reads the stick itself instead
--- (InputAxisBinding.lua OnGamepadStick), which also keeps it off the camera; here the camera's stick speed is set
--- to 0 while the radial is open.
+-- in Retail, and the stick only turned the camera with the radial open; owner confirmed selection with it on.
 local function TempCVar(cvar, val)
     local ok, err = pcall(function()
         if val ~= nil then C_CVar.SetTempCVar(cvar, val) else C_CVar.RemoveTempCVar(cvar) end
@@ -308,14 +319,8 @@ header:HookScript("OnAttributeChanged", function(_, name, value)
             NS.RefreshRadial()
             ShowSelection(0)
             radial:Show()
-            TempCVar("GamePadCameraYawSpeed", 0)
-            TempCVar("GamePadCameraPitchSpeed", 0)
         else
             ShowSelection(0)
-            if radial:IsShown() then
-                TempCVar("GamePadCameraYawSpeed", nil)
-                TempCVar("GamePadCameraPitchSpeed", nil)
-            end
             radial:Hide()
         end
     elseif name == "rseg" and radial:IsShown() then
