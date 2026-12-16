@@ -178,26 +178,33 @@ arrow:SetTexCoord(0.01708984375, 0.03759765625, 0.1298828125, 0.1982421875)
 arrow:SetSize(21, 35)
 arrow:Hide()
 
-local function MakeSlot(parent, layer)
+-- Layers as Forever's popup button (FlyoutRadial.lua UpdateButtonArt): normal and checked slot art under the icon
+-- (BACKGROUND), icon (BORDER) masked by the slot mask at its atlas size, hover border (ARTWORK), checked overlay on top.
+-- Owner 2026-12-15: with the slot art over the icon (ARTWORK) the slots showed empty.
+local function MakeSlot(parent)
     local slot = CreateFrame("Frame", nil, parent)
     slot:SetSize(56, 56)
+    slot.ring = slot:CreateTexture(nil, "BACKGROUND", nil, 0)
+    slot.ring:SetPoint("CENTER")
+    NS.SetAtlas(slot.ring, "gamepad-flyout-circular-slot-normal", true)
+    slot.checked = slot:CreateTexture(nil, "BACKGROUND", nil, 1)
+    slot.checked:SetPoint("CENTER")
+    NS.SetAtlas(slot.checked, "gamepad-flyout-circular-slot-selected", true)
     slot.icon = slot:CreateTexture(nil, "BORDER")
     slot.icon:SetSize(36, 36)
     slot.icon:SetPoint("CENTER")
     slot.mask = slot:CreateMaskTexture()
     slot.mask:SetTexture(ART .. "8244966", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    slot.mask:SetAllPoints(slot.icon)
+    slot.mask:SetSize(56, 56)
+    slot.mask:SetPoint("CENTER")
     slot.icon:AddMaskTexture(slot.mask)
-    slot.ring = slot:CreateTexture(nil, layer or "ARTWORK")
-    slot.ring:SetPoint("CENTER")
-    NS.SetAtlas(slot.ring, "gamepad-flyout-circular-slot-normal", true)
-    slot.checked = slot:CreateTexture(nil, "BACKGROUND")
-    slot.checked:SetPoint("CENTER")
-    NS.SetAtlas(slot.checked, "gamepad-flyout-circular-slot-selected", true)
-    slot.highlight = slot:CreateTexture(nil, "OVERLAY")
+    slot.highlight = slot:CreateTexture(nil, "ARTWORK")
     slot.highlight:SetPoint("CENTER")
     NS.SetAtlas(slot.highlight, "gamepad-flyout-circular-slot-over-border", true)
     slot.highlight:Hide()
+    slot.checkedOverlay = slot:CreateTexture(nil, "OVERLAY")
+    slot.checkedOverlay:SetPoint("CENTER")
+    NS.SetAtlas(slot.checkedOverlay, "gamepad-flyout-circular-slot-highlight", true)
     return slot
 end
 
@@ -235,11 +242,13 @@ function NS.RefreshRadial()
         if spellID then
             s.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
             s.checked:SetShown(spellID == activeSpell)
+            s.checkedOverlay:SetShown(spellID == activeSpell)
         end
     end
     local button = ClassButton()
     center.icon:SetTexture(button and button.icon and button.icon:GetTexture() or nil)
     center.checked:Hide()
+    center.checkedOverlay:Hide()
 end
 
 local function ShowSelection(seg)
