@@ -73,9 +73,12 @@ local function ShowTooltip(b)
     local name = b:GetName() or ""
     local id = b:GetID()
     local ok = pcall(function()
-        if b.GetBagID then
+        local bag = b.GetBagID and b:GetBagID()
+        if type(bag) == "number" then
+            -- Only real bag slots: other item buttons carry the same mixin method with no bag (owner 2026-12-16:
+            -- C_TooltipInfo.GetBagItem bad argument #1 when R2 moved to the merchant).
             GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-            GameTooltip:SetBagItem(b:GetBagID(), id)
+            GameTooltip:SetBagItem(bag, id)
         elseif name:match("^Character.+Slot$") then
             GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
             GameTooltip:SetInventoryItem("player", id)
