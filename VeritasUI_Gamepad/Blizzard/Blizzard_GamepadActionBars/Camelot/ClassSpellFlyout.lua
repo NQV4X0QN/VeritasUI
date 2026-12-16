@@ -10,6 +10,25 @@ local FLYOUTS = {
 
 local ClassSpellFlyoutButtonMixin = {};
 
+-- VeritasUI: Forever's flyouts for these classes do not exist in Retail; Retail has the same spells as the
+-- stance bar's shapeshift forms (see PATCHES). Overrides VUIGP_GamepadActionBarButtonFlyoutMixin.EnumFlyoutSlotInfo.
+function ClassSpellFlyoutButtonMixin:EnumFlyoutSlotInfo(onlyKnown)
+	local numForms = GetNumShapeshiftForms() or 0;
+	local i = 0;
+	return function()
+		while i < numForms do
+			i = i + 1;
+			local _, _, _, spellID = GetShapeshiftFormInfo(i);
+			if spellID then
+				local isKnown = IsPlayerSpell(spellID);
+				if isKnown or not onlyKnown then
+					return spellID, spellID, isKnown, C_Spell.GetSpellName(spellID), nil;
+				end
+			end
+		end
+	end;
+end
+
 function ClassSpellFlyoutButtonMixin:Init(flyoutID)
 	self.flyoutID = flyoutID;
 	self.icon:Show();
@@ -20,6 +39,7 @@ function ClassSpellFlyoutButtonMixin:Init(flyoutID)
 	self:SetScript("OnEvent", self.OnEvent);
 
 	self:RegisterEvent("LEARNED_SPELL_IN_SKILL_LINE");
+	self:RegisterEvent("UPDATE_SHAPESHIFT_FORMS"); -- VeritasUI: the forms list above (see PATCHES).
 	self:UpdateAction(true);
 	self:UpdateVisibility();
 end
@@ -28,7 +48,7 @@ end
 function ClassSpellFlyoutButtonMixin:OnEvent(event, ...)
 	VUIGP_GamepadActionBarStandardButtonMixin.OnEvent(self, event, ...);
 
-	if event == "LEARNED_SPELL_IN_SKILL_LINE" then
+	if event == "LEARNED_SPELL_IN_SKILL_LINE" or event == "UPDATE_SHAPESHIFT_FORMS" then
 		self:UpdateVisibility();
 	elseif event == "SPELL_FLYOUT_UPDATE" then
 		local flyoutID = ...;

@@ -62,6 +62,7 @@ end
 -- frame that blocked input in the down event. Eventually it'd be better to do this in the same
 -- place where the modifiers are handled.
 function VUIGP_GamepadClassActionButtonMixin:OnUpdate(_)
+	do return; end -- VeritasUI: R1+R2 is Glue/Radial.lua's secure handler (see PATCHES).
 	local isShoulderDown = IsKeyDown(self.shoulderButton);
 	local isTriggerDown = IsKeyDown(self.triggerButton);
 

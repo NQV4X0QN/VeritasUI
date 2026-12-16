@@ -1,0 +1,291 @@
+-- The class action radial. Forever's class action button (bottom right; Camelot/ClassSpellFlyout.lua, Druid / Paladin /
+-- Warrior) opens on R1+R2 into an 8-slot radial (FlyoutRadial.lua): the right stick picks a slot, letting the stick
+-- go back to the centre casts it, any other button closes it, R1+R2 again closes it. Forever casts with the radial
+-- button's Click(), which AddOn code may not do, so here the whole thing runs in a secure handler:
+--   * R1 is bound to a secure button that tells the handler when it is down; R2 is the press path's (Press.lua).
+--   * R1+R2 opens the radial and binds the right stick's four directions (PADRSTICKUP/RIGHT/DOWN/LEFT) to one secure
+--     spell button, down and up. The handler tracks which directions are held (two = a diagonal, Forever's 8 slots),
+--     and lets the click through only when the last one is released, with that slot's spell: release casts.
+--   * The radial's look is Forever's (FlyoutRadial.xml / CIRCLE_STYLE_PROPERTIES), drawn on a plain frame that the
+--     handler's attributes show and hide, so nothing protected is touched outside the handler.
+-- The slots are the stance bar's shapeshift forms, in its order (the class button lists the same: see PATCHES).
+local _, NS = ...
+-- luacheck: globals GetNumShapeshiftForms GetShapeshiftFormInfo IsPlayerSpell GameTooltip_SetDefaultAnchor
+
+local FLYOUT_CLASSES = { DRUID = "LeftClassAction", PALADIN = "LeftClassAction", WARRIOR = "RightClassAction" }
+local SEGMENTS = 8
+local RADIUS, ARROW_OFFSET = 60, 38             -- CIRCLE_STYLE_PROPERTIES offsetRadius / cardinal+diagonalArrowOffset
+local ART = "Interface\\AddOns\\VeritasUI_Gamepad\\Art\\"
+
+local header = NS.pressHeader
+if not header then return end
+local mods = NS.pressMods
+
+-- ── Secure part ───────────────────────────────────────────────────────────────
+local shoulder = CreateFrame("Button", "VUIGP_ModRS", header, "SecureActionButtonTemplate")
+shoulder:RegisterForClicks("AnyDown", "AnyUp")
+header:WrapScript(shoulder, "OnClick", [[
+    owner:SetAttribute("rsdown", down and 1 or 0)
+    owner:RunAttribute("radialcheck")
+    return false
+]])
+
+local cast = CreateFrame("Button", "VUIGP_RadialCast", header, "SecureActionButtonTemplate")
+cast:RegisterForClicks("AnyDown", "AnyUp")
+cast:SetAttribute("type", "spell")
+cast:SetAttribute("useOnKeyDown", false)      -- cast on the release (SecureTemplates.lua ShouldUseOnKeyDown)
+header:WrapScript(cast, "OnClick", [[
+    if owner:GetAttribute("radialopen") ~= 1 then return false end
+    owner:SetAttribute("held" .. button, down and 1 or 0)
+    local u = owner:GetAttribute("heldU") == 1
+    local r = owner:GetAttribute("heldR") == 1
+    local d = owner:GetAttribute("heldD") == 1
+    local l = owner:GetAttribute("heldL") == 1
+    local seg = 0
+    if u and r then seg = 2 elseif d and r then seg = 4 elseif d and l then seg = 6 elseif u and l then seg = 8
+    elseif u then seg = 1 elseif r then seg = 3 elseif d then seg = 5 elseif l then seg = 7 end
+    if seg > 0 then
+        owner:SetAttribute("rseg", seg)
+        return false
+    end
+    if down then return false end
+    local cur = owner:GetAttribute("rseg") or 0
+    local spell = cur > 0 and owner:GetAttribute("form" .. cur) or nil
+    owner:RunAttribute("radialclose")
+    if not spell then return false end
+    self:SetAttribute("spell", spell)
+    return "LeftButton"
+]])
+
+header:SetAttribute("radialclose", [[
+    if self:GetAttribute("radialopen") ~= 1 then return end
+    local keys = newtable("PADRSTICKUP", "PADRSTICKRIGHT", "PADRSTICKDOWN", "PADRSTICKLEFT")
+    local mods = newtable("", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-CTRL-SHIFT-")
+    for n = 1, 8 do
+        for k = 1, 4 do self:ClearBinding(mods[n] .. keys[k]) end
+    end
+    self:SetAttribute("heldU", 0)
+    self:SetAttribute("heldR", 0)
+    self:SetAttribute("heldD", 0)
+    self:SetAttribute("heldL", 0)
+    self:SetAttribute("rseg", 0)
+    self:SetAttribute("radialopen", 0)
+]])
+
+header:SetAttribute("radialcheck", [[
+    local both = self:GetAttribute("rsdown") == 1 and self:GetAttribute("rdown") == 1
+    local was = self:GetAttribute("rboth") == 1
+    self:SetAttribute("rboth", both and 1 or 0)
+    if not both or was then return end
+    if self:GetAttribute("radialopen") == 1 then
+        self:RunAttribute("radialclose")
+        return
+    end
+    if (self:GetAttribute("nforms") or 0) == 0 then return end
+    local keys = newtable("PADRSTICKUP", "PADRSTICKRIGHT", "PADRSTICKDOWN", "PADRSTICKLEFT")
+    local btns = newtable("U", "R", "D", "L")
+    local mods = newtable("", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-CTRL-SHIFT-")
+    for n = 1, 8 do
+        for k = 1, 4 do self:SetBindingClick(true, mods[n] .. keys[k], "VUIGP_RadialCast", btns[k]) end
+    end
+    self:SetAttribute("rseg", 0)
+    self:SetAttribute("radialopen", 1)
+]])
+
+-- Forever closes the radial on any other button (FlyoutRadial.lua OnGamePadButtonDown) and still lets that press act.
+local closer = [[ owner:RunAttribute("radialclose") ]]
+for s = 0, 3 do
+    for _, p in ipairs(NS.pressProxies[s]) do header:WrapScript(p, "OnClick", closer) end
+end
+if _G.VUIGP_PressBack then header:WrapScript(_G.VUIGP_PressBack, "OnClick", closer) end
+
+-- The radial's slots: the class's shapeshift forms, set out of combat (the list only changes with talents).
+local playerClass = select(2, UnitClass("player"))
+local formSpells = {}
+local formsPending = false
+local function SyncForms()
+    if InCombatLockdown() then formsPending = true; return end
+    formsPending = false
+    wipe(formSpells)
+    if FLYOUT_CLASSES[playerClass] then
+        for i = 1, GetNumShapeshiftForms() or 0 do
+            local _, _, _, spellID = GetShapeshiftFormInfo(i)
+            if spellID and IsPlayerSpell(spellID) and #formSpells < SEGMENTS then
+                formSpells[#formSpells + 1] = spellID
+            end
+        end
+    end
+    for seg = 1, SEGMENTS do header:SetAttribute("form" .. seg, formSpells[seg]) end
+    header:SetAttribute("nforms", #formSpells)
+end
+
+local enabled = false
+function NS.SetRadialPath(on)
+    enabled = on and true or false
+    header:Execute([[ self:RunAttribute("radialclose") ]])
+    header:SetAttribute("rsdown", 0)
+    header:SetAttribute("rboth", 0)
+    if not on then return end
+    SyncForms()
+    -- SetPressPath cleared every binding this header owns just before, so R1 is bound again here.
+    for _, m in ipairs(mods) do
+        SetOverrideBindingClick(header, true, m .. "PADRSHOULDER", "VUIGP_ModRS", "LeftButton")
+    end
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
+events:RegisterEvent("SPELLS_CHANGED")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
+events:SetScript("OnEvent", function(_, event)
+    if not enabled then return end
+    if event == "PLAYER_REGEN_ENABLED" then
+        if formsPending then SyncForms() end
+    elseif event == "UPDATE_SHAPESHIFT_FORM" then
+        NS.RefreshRadial()
+    else
+        SyncForms()
+    end
+end)
+
+-- ── Look (Forever's radial, insecure, follows the handler's attributes) ───────────
+local function SegmentOffset(radius, seg)
+    local angle = (math.pi / 4) * (seg - 1)
+    return math.floor(radius * math.sin(angle) + 0.5), math.floor(radius * math.cos(angle) + 0.5)
+end
+
+local radial = CreateFrame("Frame", "VUIGP_ClassRadial", UIParent)
+radial:SetSize(200, 200)
+radial:SetFrameStrata("DIALOG")
+radial:SetFrameLevel(10)
+radial:Hide()
+
+local bg = radial:CreateTexture(nil, "BACKGROUND", nil, 0)
+bg:SetPoint("CENTER")
+NS.SetAtlas(bg, "gamepad-flyout-circular-base", true)
+
+local indicator = radial:CreateTexture(nil, "BACKGROUND", nil, 2)
+indicator:SetTexture(ART .. "8244963")
+indicator:SetTexCoord(0.7392578125, 0.8056640625, 0.0009765625, 0.1962890625)
+indicator:SetSize(34, 100)
+indicator:SetPoint("CENTER")
+indicator:Hide()
+
+local arrow = radial:CreateTexture(nil, "OVERLAY")
+arrow:SetTexture(ART .. "6227249")
+arrow:SetTexCoord(0.01708984375, 0.03759765625, 0.1298828125, 0.1982421875)
+arrow:SetSize(21, 35)
+arrow:Hide()
+
+local function MakeSlot(parent, layer)
+    local slot = CreateFrame("Frame", nil, parent)
+    slot:SetSize(56, 56)
+    slot.icon = slot:CreateTexture(nil, "BORDER")
+    slot.icon:SetSize(36, 36)
+    slot.icon:SetPoint("CENTER")
+    slot.mask = slot:CreateMaskTexture()
+    slot.mask:SetTexture(ART .. "8244966", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    slot.mask:SetAllPoints(slot.icon)
+    slot.icon:AddMaskTexture(slot.mask)
+    slot.ring = slot:CreateTexture(nil, layer or "ARTWORK")
+    slot.ring:SetPoint("CENTER")
+    NS.SetAtlas(slot.ring, "gamepad-flyout-circular-slot-normal", true)
+    slot.checked = slot:CreateTexture(nil, "BACKGROUND")
+    slot.checked:SetPoint("CENTER")
+    NS.SetAtlas(slot.checked, "gamepad-flyout-circular-slot-selected", true)
+    slot.highlight = slot:CreateTexture(nil, "OVERLAY")
+    slot.highlight:SetPoint("CENTER")
+    NS.SetAtlas(slot.highlight, "gamepad-flyout-circular-slot-over-border", true)
+    slot.highlight:Hide()
+    return slot
+end
+
+local backdrops, slots = {}, {}
+for seg = 1, SEGMENTS do
+    local x, y = SegmentOffset(RADIUS, seg)
+    local b = radial:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b:SetPoint("CENTER", x, y)
+    NS.SetAtlas(b, "gamepad-flyout-circular-slot-backdrop", true)
+    backdrops[seg] = b
+    local s = MakeSlot(radial)
+    s:SetPoint("CENTER", x, y)
+    slots[seg] = s
+end
+local center = MakeSlot(radial)
+center:SetPoint("CENTER")
+
+local function ClassButton()
+    local name = FLYOUT_CLASSES[playerClass]
+    local pu = _G.VUIGP_GamepadMainActionBarFrame and _G.VUIGP_GamepadMainActionBarFrame.PageUnit
+    return name and pu and pu[name]
+end
+
+function NS.RefreshRadial()
+    local activeSpell
+    for i = 1, GetNumShapeshiftForms() or 0 do
+        local _, isActive, _, spellID = GetShapeshiftFormInfo(i)
+        if isActive then activeSpell = spellID end
+    end
+    for seg = 1, SEGMENTS do
+        local spellID = formSpells[seg]
+        local s = slots[seg]
+        s:SetShown(spellID ~= nil)
+        backdrops[seg]:SetShown(spellID == nil)
+        if spellID then
+            s.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
+            s.checked:SetShown(spellID == activeSpell)
+        end
+    end
+    local button = ClassButton()
+    center.icon:SetTexture(button and button.icon and button.icon:GetTexture() or nil)
+    center.checked:Hide()
+end
+
+local function ShowSelection(seg)
+    for i = 1, SEGMENTS do slots[i].highlight:SetShown(i == seg and formSpells[i] ~= nil) end
+    if seg and seg > 0 then
+        local angle = (math.pi / 4) * (seg - 1)
+        local x, y = SegmentOffset(ARROW_OFFSET, seg)
+        arrow:ClearAllPoints()
+        arrow:SetPoint("CENTER", radial, "CENTER", x, y)
+        arrow:SetRotation(math.pi / 2 - angle)
+        indicator:SetRotation(math.pi - angle)
+        indicator:SetDesaturated(formSpells[seg] == nil)
+        indicator:Show()
+        arrow:SetShown(formSpells[seg] ~= nil)
+        if formSpells[seg] then
+            GameTooltip_SetDefaultAnchor(GameTooltip, radial)
+            GameTooltip:SetSpellByID(formSpells[seg], false, true)
+            GameTooltip:Show()
+        else
+            GameTooltip:Hide()
+        end
+    else
+        indicator:Hide()
+        arrow:Hide()
+        if radial:IsShown() then GameTooltip:Hide() end
+    end
+end
+
+header:HookScript("OnAttributeChanged", function(_, name, value)
+    if name == "radialopen" then
+        if value == 1 then
+            local button = ClassButton()
+            radial:ClearAllPoints()
+            if button and button:GetCenter() then
+                radial:SetPoint("CENTER", UIParent, "BOTTOMLEFT", button:GetCenter())
+            else
+                radial:SetPoint("CENTER", UIParent, "BOTTOM", 0, 300)
+            end
+            NS.RefreshRadial()
+            ShowSelection(0)
+            radial:Show()
+        else
+            ShowSelection(0)
+            radial:Hide()
+        end
+    elseif name == "rseg" and radial:IsShown() then
+        ShowSelection(value)
+    end
+end)

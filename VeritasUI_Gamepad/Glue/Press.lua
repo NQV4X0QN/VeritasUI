@@ -96,6 +96,8 @@ header:SetAttribute("apply", [[
         end
     end
     self:SetAttribute("barstate", s)
+    -- The class action radial (Glue/Radial.lua) opens on R1+R2; it watches R2 here.
+    if self:GetAttribute("radialcheck") then self:RunAttribute("radialcheck") end
 ]])
 header:SetAttribute("_onstate-lmod", [[
     self:SetAttribute("ldown", tonumber(newstate) or 0)
@@ -243,6 +245,7 @@ function NS.SetPressPath(on)
     active = on and true or false
     if not on then
         header:SetAttribute("barstate", 0)
+        if NS.SetRadialPath then NS.SetRadialPath(false) end
         return
     end
     local frame = _G.VUIGP_GamepadMainActionBarFrame
@@ -262,4 +265,7 @@ function NS.SetPressPath(on)
         end
     end
     header:Execute([[ self:RunAttribute("apply") ]])
+    if NS.SetRadialPath then NS.SetRadialPath(true) end
 end
+
+NS.pressHeader, NS.pressProxies, NS.pressMods = header, proxies, MODS

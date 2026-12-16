@@ -113,4 +113,5 @@ Blizzard\Blizzard_GamepadActionBars\Camelot\PetSpellFlyout.lua
 Blizzard\Blizzard_GamepadActionBars\Camelot\PetClassFlyouts.xml
 
 Glue\Press.lua
+Glue\Radial.lua
 Main.lua
