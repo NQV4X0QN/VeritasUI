@@ -345,8 +345,20 @@ header:SetAttribute("apply", [[
     if s > 0 and t > 0 then self:SetAttribute("tused", 1) end
     local keys = newtable("PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1")
     local mods = newtable("", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-CTRL-SHIFT-")
+    local w = self:GetAttribute("winopen")
+    local nav = s == 0 and t == 0 and w == 1 and self:GetAttribute("navon") == 1
+        and self:GetAttribute("navcombat") ~= 1
     for n = 1, 8 do
         local m = mods[n]
+        -- Forever's window switching is on the triggers (FrameControlsManager.lua:183-184, previous / next frame;
+        -- the hint box's window group shows the same). A trigger that is a key goes to Nav while a window has
+        -- the highlight, back to its bar modifier otherwise; an emulated trigger stays a modifier.
+        if self:GetAttribute("lkey") == 1 then
+            self:SetBindingClick(true, m .. "PADLTRIGGER", nav and "VUIGP_NavPrev" or "VUIGP_ModL", "LeftButton")
+        end
+        if self:GetAttribute("rkey") == 1 then
+            self:SetBindingClick(true, m .. "PADRTRIGGER", nav and "VUIGP_NavNext" or "VUIGP_ModR", "LeftButton")
+        end
         if s == 0 and t > 0 then
             for i = 1, 8 do
                 self:SetBindingClick(true, m .. keys[i], "VUIGP_Tgt" .. t .. "_" .. i, "LeftButton")
@@ -363,7 +375,6 @@ header:SetAttribute("apply", [[
                 self:SetBinding(true, m .. "PAD3", "INTERACTTARGET")
             end
             self:SetBindingClick(true, m .. "PAD4", "VUIGP_PressInspect", "LeftButton")
-            local w = self:GetAttribute("winopen")
             if w == 2 then
                 self:SetBindingClick(true, m .. "PAD2", "VUIGP_PressClose", "LeftButton")
             elseif w == 1 then
@@ -374,7 +385,7 @@ header:SetAttribute("apply", [[
             self:SetBinding(true, m .. "PAD1", "JUMP")
             -- Window navigation (Glue/Nav.lua): with a window open and nothing held, the D-pad moves the
             -- highlight, A left-clicks it and X right-clicks it. Out of combat only (navcombat driver).
-            if w == 1 and self:GetAttribute("navon") == 1 and self:GetAttribute("navcombat") ~= 1 then
+            if nav then
                 self:SetBindingClick(true, m .. "PADDLEFT", "VUIGP_NavLeft", "LeftButton")
                 self:SetBindingClick(true, m .. "PADDUP", "VUIGP_NavUp", "LeftButton")
                 self:SetBindingClick(true, m .. "PADDRIGHT", "VUIGP_NavRight", "LeftButton")
@@ -616,6 +627,7 @@ function NS.SetPressPath(on)
     RegisterStateDriver(header, "interact", INTERACT_DRIVER)
     for side, key in pairs(TRIGGERS) do
         local mod = EmulatedModifier(key)
+        header:SetAttribute(side:lower() .. "key", mod and 0 or 1)
         if mod then
             RegisterStateDriver(header, side:lower() .. "mod", ("[mod:%s] 1; 0"):format(mod))
         else

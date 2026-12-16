@@ -5,15 +5,16 @@
 -- ActivateBinding). The windows' controller footers are never built either (ContainerFrame.lua:3669-3683), which is
 -- why calling their FocusGamepad failed (build cd5c99d). So this file never runs a window's controller code.
 --
--- It reads where the buttons are in every open window, moves Blizzard's own SmartNavigation pointer art
--- (SmartNavigationPointerTemplate) between them with the D-pad, and shows the button's highlight and tooltip as
--- SmartNavigation does (SelectButton: SetHighlightLocked, then the button's OnEnter). A and X are bound to a secure
+-- It reads where the buttons are in the focused window, moves Blizzard's own SmartNavigation pointer art
+-- (SmartNavigationPointerTemplate) between them with the D-pad, and locks the button's highlight as SmartNavigation
+-- does (SelectButton: SetHighlightLocked). L2 / R2 move the focus to the previous / next open window, left to right
+-- (FrameControlsManager.lua:183-184 and its screen-order sort, :409-410). A and X are bound to a secure
 -- click proxy (SecureTemplates.lua SECURE_ACTIONS.click -> delegate:Click(button)), so the click itself is the
 -- game's, from a key press. The proxy's target is set from normal code, so this works out of combat only; in
 -- combat the D-pad goes back to the bars (Press.lua navcombat driver).
 local _, NS = ...
 -- luacheck: globals GetUIPanel GameMenuFrame UISpecialFrames ContainerFrameCombinedBags NUM_CONTAINER_FRAMES
--- luacheck: globals GameTooltip
+-- luacheck: globals GameTooltip GetNumBuybackItems
 
 local PANEL_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
 
@@ -30,7 +31,8 @@ local art = CreateFrame("Frame", nil, pointer, "SmartNavigationPointerTemplate")
 art:SetPoint("LEFT")
 if art.Icon then art.Icon:SetFrameStrata("TOOLTIP") end
 
-local current, active = nil, false
+local current, active, focus = nil, false, nil
+local known = {}            -- windows open at the last look, to notice a new one
 
 local function OpenWindows()
     local list, seen = {}, {}
@@ -48,7 +50,7 @@ local function OpenWindows()
     return list
 end
 
-local function Candidates()
+local function Candidates(w)
     local out, seen = {}, {}
     local function walk(f, depth)
         if depth > 14 or #out >= 600 or seen[f] then return end
@@ -59,15 +61,41 @@ local function Candidates()
         end
         for _, child in ipairs({ f:GetChildren() }) do walk(child, depth + 1) end
     end
-    for _, w in ipairs(OpenWindows()) do walk(w, 0) end
+    if w then walk(w, 0) end
     return out
+end
+
+-- Tooltips. Running the button's own OnEnter from here is what SmartNavigation does from secure code; from ours it
+-- tainted the bag button, and its next use was refused (owner 2026-12-16: ADDON_ACTION_FORBIDDEN
+-- UseContainerItem() after a tooltip had been shown by build 95c456b). So the tooltip is our own call, for the
+-- buttons that carry an item: bag slots, equipment slots, merchant goods and the buyback slot.
+local function ShowTooltip(b)
+    local name = b:GetName() or ""
+    local id = b:GetID()
+    local ok = pcall(function()
+        if b.GetBagID then
+            GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+            GameTooltip:SetBagItem(b:GetBagID(), id)
+        elseif name:match("^Character.+Slot$") then
+            GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+            GameTooltip:SetInventoryItem("player", id)
+        elseif name:match("^MerchantItem%d+ItemButton$") then
+            GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+            GameTooltip:SetMerchantItem(id)
+        elseif name == "MerchantBuyBackItemItemButton" then
+            GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+            GameTooltip:SetBuybackItem(GetNumBuybackItems())
+        else
+            return
+        end
+        GameTooltip:Show()
+    end)
+    if not ok and GameTooltip:GetOwner() == b then GameTooltip:Hide() end
 end
 
 local function Deselect()
     if not current then return end
     pcall(current.UnlockHighlight, current)
-    local leave = current:GetScript("OnLeave")
-    if leave then pcall(leave, current) end
     if GameTooltip:GetOwner() == current then GameTooltip:Hide() end
     current = nil
 end
@@ -88,8 +116,7 @@ local function Select(b)
     pointer:SetPoint("RIGHT", b, "LEFT", 10, 0)
     pointer:Show()
     if art.IntroAnim then art.IntroAnim:Play() end
-    local enter = b:GetScript("OnEnter")
-    if enter then pcall(enter, b, false) end
+    ShowTooltip(b)
 end
 
 local function Contains(list, b)
@@ -145,11 +172,66 @@ local function SetActive(on)
     if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
 end
 
+local function ByScreenOrder(windows)
+    table.sort(windows, function(a, b)
+        local ax, bx = a:GetLeft() or 0, b:GetLeft() or 0
+        if ax ~= bx then return ax < bx end
+        return (a:GetTop() or 0) > (b:GetTop() or 0)
+    end)
+    return windows
+end
+
+-- Keeps `focus` on an open window that has buttons: a window that just opened takes it (a UI panel before bags
+-- when both open together, as at a merchant); if the focused one closed, the first open one in screen order.
+local function UpdateFocus()
+    local windows = ByScreenOrder(OpenWindows())
+    local now, fresh = {}, nil
+    for _, w in ipairs(windows) do
+        now[w] = true
+        if not known[w] then
+            local isPanel = false
+            for _, key in ipairs(PANEL_SLOTS) do if GetUIPanel(key) == w then isPanel = true end end
+            if not fresh or isPanel then fresh = w end
+        end
+    end
+    known = now
+    if fresh and #Candidates(fresh) > 0 then
+        focus = fresh
+    elseif not (focus and now[focus] and #Candidates(focus) > 0) then
+        focus = nil
+        for _, w in ipairs(windows) do
+            if #Candidates(w) > 0 then focus = w; break end
+        end
+    end
+    return windows
+end
+
+local function Cycle(step)
+    local windows = {}
+    for _, w in ipairs(ByScreenOrder(OpenWindows())) do
+        if #Candidates(w) > 0 then windows[#windows + 1] = w end
+    end
+    if #windows < 2 then return end
+    local i = 1
+    for n, w in ipairs(windows) do if w == focus then i = n end end
+    focus = windows[(i - 1 + step) % #windows + 1]
+    Select(nil)
+    local list = Candidates(focus)
+    Select(FirstButton(list))
+end
+
+for name, step in pairs({ Prev = -1, Next = 1 }) do
+    local b = CreateFrame("Button", "VUIGP_Nav" .. name, header or UIParent)
+    b:SetScript("OnClick", function()
+        if not InCombatLockdown() then Cycle(step) end
+    end)
+end
+
 for dir in pairs(DIRS) do
     local b = CreateFrame("Button", "VUIGP_Nav" .. dir, header or UIParent)
     b:SetScript("OnClick", function()
         if InCombatLockdown() then return end
-        local list = Candidates()
+        local list = Candidates(focus)
         if not current or not Contains(list, current) then
             Select(FirstButton(list))
             return
@@ -166,7 +248,8 @@ watch:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + dt
     if elapsed < 0.1 or InCombatLockdown() then return end
     elapsed = 0
-    local list = Candidates()
+    UpdateFocus()
+    local list = Candidates(focus)
     if #list == 0 then
         Select(nil)
         SetActive(false)
@@ -188,5 +271,6 @@ function NS.SetNavPath(on)
     if not on then
         Select(nil)
         SetActive(false)
+        focus, known = nil, {}
     end
 end
