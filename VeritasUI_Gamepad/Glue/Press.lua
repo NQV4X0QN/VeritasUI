@@ -285,6 +285,13 @@ local function AnyWindowOpen()
         local f = _G["ContainerFrame" .. i]
         if f and f:IsShown() then return 1 end
     end
+    -- Popups and Blizzard's menus, which Nav.lua also walks (owner 2026-12-16: pointer shown on the tracking menu
+    -- and the Log Out popup, but the D-pad and A did nothing -- nav needs winopen 1 in "apply").
+    for i = 1, 4 do
+        local f = _G["StaticPopup" .. i]
+        if f and f:IsShown() then return 1 end
+    end
+    if NS.navMenus and next(NS.navMenus) then return 1 end
     return 0
 end
 local closeButton = CreateFrame("Button", "VUIGP_PressClose", header)

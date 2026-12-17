@@ -18,23 +18,25 @@ local _, NS = ...
 -- luacheck: globals VUIGP_GamepadRadial MainMenuBarBackpackButton GameTimeFrame TimeManagerClockButton
 -- luacheck: globals QuickJoinToastButton IsBagOpen BINDING_NAME_TOGGLEHOUSINGDASHBOARD ADVENTURE_JOURNAL ACHIEVEMENTS
 
--- Radial icons drawn from files shipped in Art/, the same path as Forever's own radial icons (Atlas.lua). Owner
--- 2026-12-16: PvP drew a black corner through Retail's own Crosshair_PVP_128, and Housing / Achievements drew
--- nothing / a wrong crop through their micro buttons' textures. 7958581 is the crosshair sheet (512x256; PvP at
--- 1-129, 1-129 and Unable-PvP at 131-259, UiTextureAtlasMember 37736 / 37741); radial-retail.tga holds Retail's
--- Housing micro-button house (ui-hud-micromenu-housing-up/down/disabled-2x, 64x82) and the Achievements frame's
--- shield (ui-achievement-shield-nopoints / -desaturated, 60x56), cut at their own pixels.
+-- Radial icons for the entries Forever has no art for (Housing, Achievements) or whose art Retail draws wrong (PvP:
+-- a black corner through Retail's Crosshair_PVP_128, owner 2026-12-16). Retail's own Housing / Achievements art
+-- did not match the radial's painted icons (owner 2026-12-16), so Art/radial-retail.tga holds icons painted for
+-- the radial in its style at the owner's request (Gemini 4 Neon art direction from Forever's 16 radial icons, image
+-- model render, keyed and cut to ~124 px like Forever's 128 px icons): up, down (80% brightness) and disabled
+-- (grey). Drawn through NS.ATLAS, the same path as Forever's radial icons (Atlas.lua).
 do
     local A = NS.ATLAS
-    A["Crosshair_PVP_128"] = { "7958581", 128, 128, 1 / 512, 129 / 512, 1 / 256, 129 / 256, false, false }
-    A["Crosshair_UnablePVP_128"] = { "7958581", 128, 128, 131 / 512, 259 / 512, 1 / 256, 129 / 256, false, false }
-    local function cut(x, y, w, h) return { "radial-retail.tga", w, h, x / 256, (x + w) / 256, y / 128, (y + h) / 128,
+    local function cut(x, y, w, h) return { "radial-retail.tga", w, h, x / 512, (x + w) / 512, y / 512, (y + h) / 512,
         false, false } end
-    A["vuigp-radial-housing"] = cut(0, 0, 64, 82)
-    A["vuigp-radial-housing-down"] = cut(64, 0, 64, 82)
-    A["vuigp-radial-housing-disabled"] = cut(128, 0, 64, 82)
-    A["vuigp-radial-achievements"] = cut(192, 0, 60, 56)
-    A["vuigp-radial-achievements-disabled"] = cut(192, 60, 60, 56)
+    A["vuigp-radial-housing"] = cut(2, 4, 124, 120)
+    A["vuigp-radial-housing-down"] = cut(130, 4, 124, 120)
+    A["vuigp-radial-housing-disabled"] = cut(258, 4, 124, 120)
+    A["vuigp-radial-achievements"] = cut(386, 2, 123, 124)
+    A["vuigp-radial-achievements-down"] = cut(2, 130, 123, 124)
+    A["vuigp-radial-achievements-disabled"] = cut(130, 130, 123, 124)
+    A["vuigp-radial-pvp"] = cut(258, 130, 123, 124)
+    A["vuigp-radial-pvp-down"] = cut(386, 130, 123, 124)
+    A["vuigp-radial-pvp-disabled"] = cut(2, 258, 123, 124)
 end
 
 local header = NS.pressHeader
@@ -173,7 +175,7 @@ end)
 -- Retail windows Forever's radial lacks (owner 2026-12-16): Housing Dashboard in place of Legacy (Forever-only,
 -- LegacyMicroButton), and Adventure Guide and Achievements on the right page, so the micro menu can go. Built with
 -- the radial's own micro-button handler class, taken from an existing entry (the class is local to the port).
--- Forever has art for the Adventure Guide only; the other two draw Retail's art from Art/ (top of this file).
+-- Forever has art for the Adventure Guide only; Housing, Achievements and PvP use Art/radial-retail.tga (top of file).
 local added = false
 local function AddEntries()
     local radial = VUIGP_GamepadRadial
@@ -199,8 +201,12 @@ local function AddEntries()
     if _G.AchievementMicroButton then
         options.achievements = class.Create(_G.AchievementMicroButton, { label = ACHIEVEMENTS,
             isOpen = function() return shown(_G.AchievementFrame) end,
-            icons = { up = "vuigp-radial-achievements", down = "vuigp-radial-achievements",
+            icons = { up = "vuigp-radial-achievements", down = "vuigp-radial-achievements-down",
                 disabled = "vuigp-radial-achievements-disabled" } })
+    end
+    if options.pvp then
+        options.pvp.icons = { up = "vuigp-radial-pvp", down = "vuigp-radial-pvp-down",
+            disabled = "vuigp-radial-pvp-disabled" }
     end
     for _, page in ipairs(pages) do
         for i = 1, 8 do
