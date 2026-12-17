@@ -192,12 +192,21 @@ local function Select(b)
     -- What A / X press. A button that only passes its clicks to its parent (propagateMouseInput, no OnClick of its
     -- own: the quest log's +/- CollapseButtonTemplate, ListTemplates.xml:3) would ignore Click(), so its parent is
     -- clicked, as the mouse does. A widget without Click runs its mouse scripts (RunMouse above).
+    -- Owner 2026-12-16 on 2f4aed7: walking up only while GetPropagateMouseClicks said so still left +/- dead, so
+    -- the test is now what the mouse would reach: the nearest ancestor Button with an OnClick that lies under the
+    -- same spot (the header row behind its +/-; ListHeaderCodeTemplate OnClick, ListTemplates.xml:45-48).
     local target = b
-    while target and target:IsObjectType("Button") and not target:GetScript("OnClick") do
-        local ok, passes = pcall(target.GetPropagateMouseClicks, target)
-        local parent = target:GetParent()
-        if not (ok and passes and parent and parent:IsObjectType("Button")) then break end
-        target = parent
+    if b:IsObjectType("Button") and not b:GetScript("OnClick") then
+        local x, y = b:GetCenter()
+        local up = b:GetParent()
+        while up do
+            if up:IsObjectType("Button") and up:GetScript("OnClick") then
+                local l, r, t, btm = up:GetLeft(), up:GetRight(), up:GetTop(), up:GetBottom()
+                if x and l and x >= l and x <= r and y <= t and y >= btm then target = up end
+                break
+            end
+            up = up:GetParent()
+        end
     end
     if target:IsObjectType("Button") then
         proxy:SetAttribute("type", "click")
