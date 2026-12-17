@@ -125,6 +125,22 @@ local function OpenWindows()
     return list
 end
 
+-- Seen: its centre inside every ancestor that clips its children (a scroll list's window), and on screen. Owner
+-- 2026-12-16 on 5fabfbc: rows a list had scrolled out of view are still IsVisible(), so Down walked off the window.
+local function Seen(f)
+    local x, y = f:GetCenter()
+    if not x then return false end
+    local p = f:GetParent()
+    while p do
+        if p.DoesClipChildren and p:DoesClipChildren() then
+            local l, r, t, b = p:GetLeft(), p:GetRight(), p:GetTop(), p:GetBottom()
+            if not l or x < l or x > r or y > t or y < b then return false end
+        end
+        p = p:GetParent()
+    end
+    return x >= 0 and y >= 0 and x <= UIParent:GetRight() and y <= UIParent:GetTop()
+end
+
 local function Candidates(w)
     local out, seen = {}, {}
     local function walk(f, depth)
@@ -132,9 +148,9 @@ local function Candidates(w)
         seen[f] = true
         if (f.IsForbidden and f:IsForbidden()) or not f:IsVisible() then return end
         if f:IsObjectType("Button") then
-            if f:IsMouseEnabled() and f:IsEnabled() and f:GetWidth() > 2 then out[#out + 1] = f end
+            if f:IsMouseEnabled() and f:IsEnabled() and f:GetWidth() > 2 and Seen(f) then out[#out + 1] = f end
         elseif f:IsMouseEnabled() and f:GetScript("OnMouseUp") and f:GetWidth() > 2 and f:GetWidth() <= 80
-            and f:GetHeight() <= 80 then
+            and f:GetHeight() <= 80 and Seen(f) then
             out[#out + 1] = f       -- a small mouse-script widget (checkbox, side tab)
         end
         for _, child in ipairs({ f:GetChildren() }) do walk(child, depth + 1) end
