@@ -522,3 +522,49 @@ function NS.SetNavPath(on)
         focus, known = nil, {}
     end
 end
+
+-- TEMPORARY (test branch): /gamepad navwhat -- what the pointer is on and what the focused window offers, for the
+-- cases measured wrong twice (owner 2026-12-16: Down walked off the map's quest list even with the clip test;
+-- L1/R1 did nothing in Collections). Saved to VeritasUI_GamepadDB.navWhat.
+function NS.NavWhat()
+    local out = {}
+    local function add(s) out[#out + 1] = s end
+    local function name(f) return f and (f:GetDebugName() or "?") or "nil" end
+    add("focus: " .. name(focus))
+    if current then
+        local x, y = current:GetCenter()
+        add(("current: %s at %.0f,%.0f size %.0fx%.0f shown=%s visible=%s seen=%s alpha=%.2f"):format(name(current),
+            x or -1, y or -1, current:GetWidth(), current:GetHeight(), tostring(current:IsShown()),
+            tostring(current:IsVisible()), tostring(Seen(current)), current:GetEffectiveAlpha()))
+        local p, depth = current:GetParent(), 1
+        while p and depth <= 12 do
+            local ok, clips = pcall(p.DoesClipChildren, p)
+            add(("  parent %d: %s clips=%s rect=%.0f,%.0f,%.0f,%.0f wheel=%s"):format(depth, name(p),
+                ok and tostring(clips) or "n/a", p:GetLeft() or -1, p:GetRight() or -1, p:GetTop() or -1,
+                p:GetBottom() or -1, tostring(p:GetScript("OnMouseWheel") ~= nil)))
+            p, depth = p:GetParent(), depth + 1
+        end
+    end
+    local tabs = Tabs(focus)
+    add(("tabs used: %d"):format(#tabs))
+    for _, t in ipairs(tabs) do add("  " .. name(t.button) .. " selected=" .. tostring(t.selected)) end
+    -- Every tab-like button in the window, whatever set it belongs to, to see what the set test missed.
+    local seen = {}
+    local function walk(f, depth)
+        if depth > 10 or seen[f] then return end
+        seen[f] = true
+        if f:IsObjectType("Button") and (f:GetName() or ""):find("Tab") then
+            local parent = f:GetParent()
+            add(("  tab-named: %s parent=%s numTabs=%s tabs=%s enabled=%s"):format(name(f), name(parent),
+                tostring(parent and parent.numTabs), tostring(parent and type(parent.tabs)), tostring(f:IsEnabled())))
+        end
+        for _, child in ipairs({ f:GetChildren() }) do walk(child, depth + 1) end
+    end
+    if focus then walk(focus, 0) end
+    local db = _G.VeritasUI_GamepadDB
+    if db then
+        db.navWhat = db.navWhat or {}
+        db.navWhat[#db.navWhat + 1] = out
+    end
+    _G.VeritasUI.Print("Gamepad", ("navwhat saved (%d lines): %s"):format(#out, out[2] or out[1]))
+end

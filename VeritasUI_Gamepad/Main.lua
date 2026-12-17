@@ -909,6 +909,7 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     if sub == "stance" then Stance(); return end
     if sub == "measure" then Measure(); return end
     if sub == "navprobe" then NavProbe(); return end
+    if sub == "navwhat" then if NS.NavWhat then NS.NavWhat() end; return end
     if sub == "plate" then PlateProbe((msg or ""):lower():match("^%s*plate%s+(.+)")); return end
     if VUI.IS_FOREVER then
         VUI.Print(TAG, "WoW Forever has Blizzard's own: Options > Gameplay > Gamepad.")
