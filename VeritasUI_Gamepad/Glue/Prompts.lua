@@ -21,7 +21,7 @@ local _, NS = ...
 -- luacheck: globals GAMEPAD_FACE_BOTTOM GAMEPAD_FACE_LEFT GAMEPAD_FACE_RIGHT ACTION_LABEL_SELECT FRAME_ACTION_BACK
 -- luacheck: globals RETURN_TO_GAME CONTEXT_ACTION_LABEL_USE CONTEXT_ACTION_LABEL_EQUIP CONTEXT_ACTION_LABEL_SELL
 -- luacheck: globals CONTEXT_ACTION_LABEL_BUY GameMenuFrame MerchantFrame FRAME_ACTION_CLOSE
--- luacheck: globals GAMEPAD_PROMPT_DIVIDER_SLASH
+-- luacheck: globals GAMEPAD_PROMPT_DIVIDER_SLASH VUIGP_InputDeviceIconVariant
 
 -- Glyphs ------------------------------------------------------------------------------------------------------------
 
@@ -148,7 +148,24 @@ local function BottomTabs(window, tabs)
 end
 
 -- L1 / R1 glyphs at the two ends of the tabs the shoulders page (Forever: TabIndicators, L1 before the first tab and
--- R1 after the last; above / below for a column of side tabs, left / right for a row).
+-- R1 after the last; above / below for a column of side tabs, left / right for a row). At the first / last tab the
+-- shoulder that cannot page further shows disabled (TabIndicators.lua UpdateTabIndicators -> SetDisabled), read from
+-- tabs.prevOff / tabs.nextOff. Retail has a disabled glyph for Xbox (-flat-disabled: grey, max 155 of 248) but only
+-- one PlayStation glyph (gamepad-ps-32x-*), so that one is greyed the same way here.
+local DISABLED = 5          -- InputIconTexture.lua InputIconTextureState.Disabled (file-local there)
+local function DimIfNoArt(f, key)
+    local set = VUIGP_InputIconTextureSetUtility.GetActiveInputIconButtonTextures(key,
+        VUIGP_InputDeviceIconVariant.Standard)
+    local same = type(set) == "table" and set[DISABLED] ~= nil and set[DISABLED] == set[1]
+    for _, icon in ipairs(f.InputIcons or {}) do
+        local tex = icon.textureStateTextures and icon.textureStateTextures[DISABLED]
+        if tex then
+            tex:SetDesaturated(same)
+            if same then tex:SetVertexColor(0.62, 0.62, 0.62) else tex:SetVertexColor(1, 1, 1) end
+        end
+    end
+end
+
 local function ShowIndicators(window, tabs, store)
     store = store or indicators
     for _, f in pairs(store) do f:Hide() end
@@ -170,6 +187,9 @@ local function ShowIndicators(window, tabs, store)
         else
             if side == "L" then f:SetPoint("RIGHT", tab, "LEFT", -2, 0) else f:SetPoint("LEFT", tab, "RIGHT", 2, 0) end
         end
+        DimIfNoArt(f, _G[key])
+        local off = (side == "L" and tabs.prevOff) or (side == "R" and tabs.nextOff)
+        if off then f:SetDisabled() else f:SetPressable() end
         f:Show()
     end
 end
@@ -184,7 +204,8 @@ function NS.RefreshNavFooter(window, button, tabs)
     local back = BackLabel(window)
     local x = RightClickLabel(button)
     local low = BottomTabs(window, tabs)
-    local tabKey = tabs and (#tabs .. tostring(tabs[1].button) .. tostring(tabs.vertical)) or ""
+    local tabKey = tabs and (#tabs .. tostring(tabs[1].button) .. tostring(tabs.vertical)
+        .. tostring(tabs.prevOff) .. tostring(tabs.nextOff)) or ""
     local key = tostring(window) .. "|" .. (x or "") .. "|" .. back .. "|" .. tabKey
     if key == shownKey and legend and legend:IsShown() then return end
     if not legend then
@@ -238,12 +259,14 @@ local function DockFrames()
     return dock and dock.DOCKED_CHAT_FRAMES or {}
 end
 
+local RefreshChatIndicators     -- below ChatTabs
 local function StepTab(step)
     local frames = DockFrames()
     local selected = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
     for i, f in ipairs(frames) do
         if f == selected and frames[i + step] then
             FCFDock_SelectWindow(GENERAL_CHAT_DOCK, frames[i + step])
+            RefreshChatIndicators()
             return
         end
     end
@@ -318,12 +341,27 @@ local function ChatTabs()
         local tab = _G[f:GetName() .. "Tab"]
         if tab and tab:IsVisible() and tab:GetEffectiveAlpha() > 0.5 then tabs[#tabs + 1] = { button = tab } end
     end
-    if #tabs > 1 then tabs.vertical = false; return tabs end
+    if #tabs > 1 then
+        -- L1 / R1 step through the dock in order and stop at its ends (StepTab), so a shoulder greys there.
+        local selected = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
+        tabs.vertical = false
+        tabs.prevOff = frames[1] == selected
+        tabs.nextOff = frames[#frames] == selected
+        return tabs
+    end
+end
+
+local chatIndicatorParent
+RefreshChatIndicators = function()
+    if chatIndicatorParent and not InCombatLockdown() then
+        ShowIndicators(chatIndicatorParent, ChatTabs(), chatIndicators)
+    end
 end
 
 local function ChatEnd()
     if chatLegend then chatLegend:Hide() end
     for _, f in pairs(chatIndicators) do f:Hide() end
+    chatIndicatorParent = nil
     if chatFrameShown then
         chatFrameShown:SetFading(true)
         if chatFrameShown.ResetAllFadeTimes then chatFrameShown:ResetAllFadeTimes() end
@@ -400,7 +438,8 @@ chatWatch:SetScript("OnUpdate", function(_, dt)
     chatLegend:ClearAllPoints()
     chatLegend:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, 0)
     chatLegend:Show()
-    ShowIndicators(frame or box, ChatTabs(), chatIndicators)
+    chatIndicatorParent = frame or box
+    RefreshChatIndicators()
     if NS.NavPointAt then NS.NavPointAt(box) end
 end)
 chatWatch:RegisterEvent("PLAYER_REGEN_DISABLED")

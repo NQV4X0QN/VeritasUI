@@ -432,12 +432,24 @@ local function UpdateTabs()
     local on = #tabs > 1 and sel ~= nil
     pagedTabs = on and tabs or nil
     if on then
-        for p, target in pairs({ [tabPrev] = tabs[(sel - 2) % #tabs + 1].button,
-            [tabNext] = tabs[sel % #tabs + 1].button }) do
-            local clickable = target:IsObjectType("Button")
+        -- Forever stops at the ends and steps over disabled tabs (TabIndicators.lua Tab: newIndex past 1 / maxTabs
+        -- returns; isDisabled skipped); owner 2026-12-16: ours wrapped round. A shoulder with no tab that way gets
+        -- no click (type nil) and its glyph greys (tabs.prevOff / nextOff, Glue/Prompts.lua ShowIndicators).
+        local function step(dir)
+            local i = sel + dir
+            while tabs[i] do
+                local b = tabs[i].button
+                if not (b.isDisabled or (b:IsObjectType("Button") and not b:IsEnabled())) then return b end
+                i = i + dir
+            end
+        end
+        local prev, nxt = step(-1), step(1)
+        tabs.prevOff, tabs.nextOff = prev == nil, nxt == nil
+        for p, target in pairs({ [tabPrev] = prev or false, [tabNext] = nxt or false }) do
+            local clickable = target and target:IsObjectType("Button")
             p:SetAttribute("type", clickable and "click" or nil)
             p:SetAttribute("clickbutton", clickable and target or nil)
-            p.mouseTarget = not clickable and target or nil
+            p.mouseTarget = target and not clickable and target or nil
         end
     end
     if on ~= tabsOn then
