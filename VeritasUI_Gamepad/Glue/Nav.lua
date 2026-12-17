@@ -180,8 +180,20 @@ end
 -- and PanelTemplates tabs, named <Window>Tab<n> on a window with numTabs (PanelTemplates_SetNumTabs), the selected
 -- one disabled (SharedUIPanelTemplates.lua PanelTemplates_SelectTab: tab:Disable()). The name test keeps other
 -- "Tab"-named buttons out (the character sheet's sidebar tabs).
+-- A window can hold more than one set (owner 2026-12-16: the spellbook's own category tabs mixed into
+-- Specialization / Talents / Spellbook, so L1 skipped Talents). Tabs are grouped by their parent and the set nearest
+-- the window's top level is the one the shoulders page, as Forever pages the window's main tabs.
 local function Tabs(w)
-    local tabs, seen = {}, {}
+    local groups, seen = {}, {}
+    local function add(parent, button, selected, depth)
+        local g = groups[parent]
+        if not g then
+            g = { depth = depth, tabs = {} }
+            groups[parent] = g
+        end
+        if depth < g.depth then g.depth = depth end
+        g.tabs[#g.tabs + 1] = { button = button, selected = selected }
+    end
     local function walk(f, depth)
         if depth > 10 or seen[f] then return end
         seen[f] = true
@@ -190,15 +202,23 @@ local function Tabs(w)
             local parent = f:GetParent()
             local name = f:GetName() or ""
             if parent and type(parent.tabs) == "table" and f.GetTabID then
-                tabs[#tabs + 1] = { button = f, selected = f.IsSelected and f:IsSelected() or false }
+                add(parent, f, f.IsSelected and f:IsSelected() or false, depth)
             elseif parent and parent.numTabs and parent:GetName()
                 and name:match("^" .. parent:GetName() .. "Tab%d+$") then
-                tabs[#tabs + 1] = { button = f, selected = not f:IsEnabled() }
+                add(parent, f, not f:IsEnabled(), depth)
             end
         end
         for _, child in ipairs({ f:GetChildren() }) do walk(child, depth + 1) end
     end
     if w then walk(w, 0) end
+    local best
+    for _, g in pairs(groups) do
+        if #g.tabs > 1 and (not best or g.depth < best.depth
+            or (g.depth == best.depth and #g.tabs > #best.tabs)) then
+            best = g
+        end
+    end
+    local tabs = best and best.tabs or {}
     table.sort(tabs, function(a, b)
         local ax, bx = a.button:GetLeft() or 0, b.button:GetLeft() or 0
         if math.abs(ax - bx) > 2 then return ax < bx end
