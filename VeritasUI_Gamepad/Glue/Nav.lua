@@ -132,7 +132,9 @@ local function Seen(f)
     if not x then return false end
     local p = f:GetParent()
     while p do
-        if p.DoesClipChildren and p:DoesClipChildren() then
+        -- A ScrollFrame cuts its scroll child off at its edges without reporting DoesClipChildren (owner 2026-12-16,
+        -- navwhat: the map's quest rows are QuestScrollFrame.Contents children and still counted as seen).
+        if p:IsObjectType("ScrollFrame") or (p.DoesClipChildren and p:DoesClipChildren()) then
             local l, r, t, b = p:GetLeft(), p:GetRight(), p:GetTop(), p:GetBottom()
             if not l or x < l or x > r or y > t or y < b then return false end
         end
