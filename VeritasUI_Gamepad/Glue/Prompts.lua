@@ -244,6 +244,85 @@ local function GlowSpec(w)
     return WINDOW_GLOW
 end
 
+-- Traced glow (owner 2026-12-17: "you aren't following the edge of the window like Forever does"). Forever's glow
+-- art is drawn for Forever's frames; Retail's metal border is a different shape (thinner rim, shorter chamfer,
+-- larger portrait ring). Art/vuigp-focus-glow.tga is generated from Retail's own border pieces (atlas files
+-- 2406979 / 2406984 / 2406987, composed as NineSliceLayouts.lua does): outside the solid rim, a 1.4-unit dark gap,
+-- Forever's line (186, 176, 104, 1.75 units, opaque) and Forever's halo (221, 202, 125, alpha sampled from
+-- Forever's plain glow art, 12.5 units), one glow piece per border piece, each the border piece's rectangle grown
+-- 14 units on its outward sides; edges uniform along their length, seams equal (made with Gemini 4 Neon, owner's
+-- suggestion; generator kept with the handoff). Each glow piece is anchored to the window's own NineSlice texture
+-- it belongs to, picked by that texture's atlas, so it follows the border at any window size.
+local TRACE_FILE, TRACE_W, TRACE_H = "vuigp-focus-glow", 1024, 512
+local TRACE_PIECES = {      -- atlas px left, top, right, bottom; outward margins (units) left, top, right, bottom
+    tl_portrait = { 4, 4, 182, 182, 14, 14, 0, 0 },
+    tl_portrait_small = { 186, 4, 364, 182, 14, 14, 0, 0 },
+    tl_plain = { 368, 4, 546, 182, 14, 14, 0, 0 },
+    tr = { 550, 4, 728, 182, 0, 14, 14, 0 },
+    tr_double = { 732, 4, 910, 182, 0, 14, 14, 0 },
+    edge_top = { 4, 186, 68, 364, 0, 14, 0, 0 },
+    bl = { 72, 186, 164, 278, 14, 0, 0, 14 },
+    br = { 168, 186, 260, 278, 0, 0, 14, 14 },
+    edge_bottom = { 264, 186, 296, 278, 0, 0, 0, 14 },
+    edge_left = { 300, 186, 478, 218, 14, 0, 0, 0 },
+    edge_right = { 482, 186, 660, 218, 0, 0, 14, 0 },
+}
+local TRACE_BY_ATLAS = {
+    ["ui-frame-portraitmetal-cornertopleft"] = "tl_portrait",
+    ["ui-frame-portraitmetal-cornertopleftsmall"] = "tl_portrait_small",
+    ["ui-frame-metal-cornertopleft"] = "tl_plain",
+    ["ui-frame-metal-cornertopright"] = "tr",
+    ["ui-frame-metal-cornertoprightdouble"] = "tr_double",
+    ["ui-frame-metal-cornerbottomleft"] = "bl",
+    ["ui-frame-metal-cornerbottomright"] = "br",
+    ["_ui-frame-metal-edgetop"] = "edge_top",
+    ["_ui-frame-metal-edgebottom"] = "edge_bottom",
+    ["!ui-frame-metal-edgeleft"] = "edge_left",
+    ["!ui-frame-metal-edgeright"] = "edge_right",
+}
+local TRACE_SLOTS = { "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner", "TopEdge",
+    "BottomEdge", "LeftEdge", "RightEdge" }
+local tracePieces
+
+-- The glow piece for each of the window's border textures, or nil when any of them is not Retail's metal border.
+local function TracedPieces(root)
+    local ns = root.NineSlice
+    if type(ns) ~= "table" then return end
+    local out = {}
+    for _, slot in ipairs(TRACE_SLOTS) do
+        local piece = ns[slot]
+        local atlas = piece and piece.GetAtlas and piece:GetAtlas()
+        local key = type(atlas) == "string" and TRACE_BY_ATLAS[atlas:lower():gsub("%-2x$", "")]
+        if not (key and piece:IsShown()) then return end
+        out[slot] = { piece = piece, key = key }
+    end
+    return out
+end
+
+local function ShowTraced(traced)
+    if not tracePieces then
+        tracePieces = {}
+        for _, slot in ipairs(TRACE_SLOTS) do
+            local t = glowFrame:CreateTexture(nil, "ARTWORK")
+            t:SetTexture(ART .. TRACE_FILE)
+            tracePieces[slot] = t
+        end
+    end
+    for _, slot in ipairs(TRACE_SLOTS) do
+        local t, info = tracePieces[slot], traced[slot]
+        local p = TRACE_PIECES[info.key]
+        t:SetTexCoord(p[1] / TRACE_W, p[3] / TRACE_W, p[2] / TRACE_H, p[4] / TRACE_H)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", info.piece, "TOPLEFT", -p[5], p[6])
+        t:SetPoint("BOTTOMRIGHT", info.piece, "BOTTOMRIGHT", p[7], -p[8])
+        t:Show()
+    end
+end
+
+local function HideTraced()
+    for _, t in pairs(tracePieces or {}) do t:Hide() end
+end
+
 local function ShowGlow(w)
     local spec = w and GlowSpec(w)
     local info = spec and NS.ATLAS[spec[1]]
@@ -281,9 +360,22 @@ local function ShowGlow(w)
     glowFrame:SetScale(root:GetEffectiveScale() / UIParent:GetEffectiveScale())
     glowFrame:SetFrameStrata(root:GetFrameStrata())
     glowFrame:SetFrameLevel(GlowLevel(w))
+    local traced = spec == WINDOW_GLOW and TracedPieces(root) or nil
     local key = tostring(root) .. tostring(portrait) .. (portrait and portrait:GetWidth() or 0)
+        .. tostring(traced ~= nil)
     if glowFrame.vuiKey == key and glowFrame:IsShown() then return end
     glowFrame.vuiKey = key
+    if traced then
+        for _, p in ipairs(glowPieces) do p:Hide() end
+        ring:Hide()
+        ShowTraced(traced)
+        glowFrame:ClearAllPoints()
+        glowFrame:SetAllPoints(container)
+        glowFrame:Show()
+        return
+    end
+    HideTraced()
+    for _, p in ipairs(glowPieces) do p:Show() end
     glowFrame:ClearAllPoints()
     glowFrame:SetPoint("TOPLEFT", container, "TOPLEFT", spec[2], spec[3])
     glowFrame:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", spec[4], spec[5])
