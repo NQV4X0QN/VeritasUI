@@ -30,9 +30,43 @@ local tabNext = CreateFrame("Button", "VUIGP_NavTabNext", header or UIParent, "S
 -- driven by OnMouseDown / OnMouseUp, with no Click for the secure proxy to call (SecureTemplates.lua:561-562), so
 -- for those the proxy has no action and its PostClick runs the tab's own mouse scripts. That is AddOn code running
 -- the map's tab switch (tainted, unmeasured); clickable tabs keep the secure click.
+-- TEMPORARY (test branch): owner 2026-12-16, L1 "hesitates" on the talents window where R1 does not. Per press:
+-- which proxy, which tab it was set to click, the longest frame in the next second (a render hitch) and when the
+-- window showed the new tab selected (input delay). Saved to VeritasUI_GamepadDB.tabTrace.
+NS.tabTrace = {}
+local trace = CreateFrame("Frame")
+trace:Hide()
+local pending
+trace:SetScript("OnUpdate", function(self, dt)
+    if not pending then self:Hide(); return end
+    pending.maxFrame = math.max(pending.maxFrame, dt)
+    local now = GetTime()
+    local t = pending.target
+    local selected = t and ((t.IsSelected and t:IsSelected()) or (t.IsEnabled and t:IsObjectType("Button")
+        and not t:IsEnabled()) or (t.SelectedTexture and t.SelectedTexture:IsShown()))
+    if selected and not pending.selectedAt then pending.selectedAt = now - pending.at end
+    if now - pending.at > 1 then
+        local db = _G.VeritasUI_GamepadDB
+        local row = ("%s -> %s: longest frame %.0f ms, selected after %s ms"):format(pending.key,
+            t and (t:GetDebugName() or "?") or "nil", pending.maxFrame * 1000,
+            pending.selectedAt and ("%.0f"):format(pending.selectedAt * 1000) or "never")
+        table.insert(NS.tabTrace, row)
+        if db then db.tabTrace = NS.tabTrace end
+        if #NS.tabTrace > 40 then table.remove(NS.tabTrace, 1) end
+        pending = nil
+        self:Hide()
+    end
+end)
+
 for _, b in ipairs({ tabPrev, tabNext }) do
     b:RegisterForClicks("AnyDown")
     b:SetAttribute("type", "click")
+    -- A post-hook, never PreClick: insecure code before the secure click would run in the click's execution.
+    b:HookScript("OnClick", function(self)
+        pending = { key = self == tabPrev and "L1" or "R1", at = GetTime(), maxFrame = 0,
+            target = self:GetAttribute("clickbutton") or self.mouseTarget }
+        trace:Show()
+    end)
     b:SetScript("PostClick", function(self)
         local f = self.mouseTarget
         if not f or not f:IsVisible() then return end
