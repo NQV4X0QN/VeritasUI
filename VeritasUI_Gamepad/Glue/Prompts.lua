@@ -203,24 +203,35 @@ end
 --         units, line 1.4 outside); the outline is hidden inside the ring and above-left of its centre
 --         (vuigp-focus-rectmask.tga) and the ring inside the window (vuigp-focus-cornermask.tga), so the glow
 --         follows the window-plus-portrait silhouette as Forever's art does;
---       - drawn added (ADD): Forever's halo, read on its screenshots against the art's alpha, adds the art's colour
---         to what is under it (lift / alpha ~ 1.0-1.2 x the art colour); blended, ours read dull (owner).
+--       - drawn normally (BLEND) with a gold tint (0.98, 0.98, 0.81): Forever's menu line reads (236, 220, 130) and
+--         its window halo ~(221, 200, 123) against art colours (240, 224, 160) / (221, 204, 149), i.e. blue x ~0.81,
+--         over any background. Added (ADD, the previous build) it took the colour of what was under it -- lavender
+--         over the night sky (owner 2026-12-17 side-by-side; halo width and position already matched).
 --     Level: Forever's FrameGlow is frameLevel 505, over the portrait (PortraitContainer 400,
---     SharedUIPanelTemplates.xml:574-599); ours was below it, which hid the portrait ring and most of the map's glow.
---     Blizzard's menus get Forever's MenuProxyTemplate octagon (-18 13 17 -7). Popups none (Forever's diamond
---     dialog glow is not built here).
+--     SharedUIPanelTemplates.xml:574-599). The glow is parented to UIParent, not the window: the world map draws
+--     into its own frame buffer (Blizzard_WorldMap.xml:67 frameBuffer="true"), which cuts off anything outside its
+--     rectangle -- the whole glow. It follows the window's FocusFrameParent (the map's BorderFrame, :69), as
+--     Forever's GetFocusFrameRoot does, and its scale.
+--     Blizzard's menus get Forever's MenuProxyTemplate octagon, its line 1 unit outside the menu's edge (Forever's
+--     -18 13 17 -7 put it inside Retail's menus, under their grey border). Popups none (Forever's diamond dialog glow
+--     is not built here).
 --   * With the controller in the window, the window L2 goes to gets an L2 glyph and the one R2 goes to an R2 glyph,
 --     centred on their bottom edge (FrameLeft/RightJumpHintTemplate: CENTER on BOTTOM, y 4, strata HIGH).
 --   * With the controller given back to the game (Nav.lua focus toggle), the held window gets the toggle's glyph
 --     there instead (FrameFocusJumpHintTemplate, GAMEPAD_MENU_LEFT) and no glow.
 -- { atlas, x, y, x1, y1 (frame offsets), cut, edge (corner pieces, art px) }
 local WINDOW_GLOW = { "gamepad-uiframemetal-focus", -12.9, 8.4, 11.4, -9.9, 48, 48 }
-local MENU_GLOW = { "gamepad-menuproxy-focus-prototype", -18, 13, 17, -7, 50, 50 }
+local MENU_GLOW = { "gamepad-menuproxy-focus-prototype", -17, 17, 17, -17, 50, 50 }   -- line at 32 art px = 16
 local ART = "Interface\\AddOns\\VeritasUI_Gamepad\\Art\\"
 local RING_LINE, RING_OUTER = 62.25, 92  -- art px: the ring's line radius, and the radius the ring file spans
-local GLOW_TINT = { 1, 1, 0.9 }
+local GLOW_TINT = { 0.98, 0.98, 0.81 }
 local glowFrame, glowPieces, ring, rectMask, cornerMask, masked
-local function GlowLevel(w) return math.max(w:GetFrameLevel() + 50, 505) end
+local function GlowRoot(w)
+    local key = w.FocusFrameParent
+    local root = key and w[key]
+    return type(root) == "table" and root.GetFrameLevel and root or w
+end
+local function GlowLevel(w) return math.max(GlowRoot(w):GetFrameLevel() + 50, 505) end
 
 local function Portrait(w)
     local p = (w.PortraitContainer and w.PortraitContainer.portrait) or w.portrait
@@ -245,26 +256,32 @@ local function ShowGlow(w)
         glowPieces = {}
         for i = 1, 9 do
             local p = glowFrame:CreateTexture(nil, "BACKGROUND")
-            p:SetBlendMode("ADD")
+            p:SetBlendMode("BLEND")
             p:SetVertexColor(unpack(GLOW_TINT))
             glowPieces[i] = p
         end
         ring = glowFrame:CreateTexture(nil, "BORDER")
         ring:SetTexture(ART .. "vuigp-focus-ring")
-        ring:SetBlendMode("ADD")
+        ring:SetBlendMode("BLEND")
         ring:SetVertexColor(unpack(GLOW_TINT))
         rectMask = glowFrame:CreateMaskTexture()
         rectMask:SetTexture(ART .. "vuigp-focus-rectmask", "CLAMPTOWHITE", "CLAMPTOWHITE")
         cornerMask = glowFrame:CreateMaskTexture()
         cornerMask:SetTexture(ART .. "vuigp-focus-cornermask", "CLAMP", "CLAMP")
         ring:AddMaskTexture(cornerMask)
+        -- Not a child of the window (frame buffers clip it), so it goes when the window does.
+        glowFrame:SetScript("OnUpdate", function(self)
+            if not (self.vuiRoot and self.vuiRoot:IsVisible()) then self:Hide() end
+        end)
     end
-    local container = w.NineSlice or w
-    local portrait = spec == WINDOW_GLOW and Portrait(w) or nil
-    glowFrame:SetParent(w)
-    glowFrame:SetFrameStrata(w:GetFrameStrata())
+    local root = GlowRoot(w)
+    local container = root.NineSlice or root
+    local portrait = spec == WINDOW_GLOW and Portrait(root) or nil
+    glowFrame.vuiRoot = root
+    glowFrame:SetScale(root:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    glowFrame:SetFrameStrata(root:GetFrameStrata())
     glowFrame:SetFrameLevel(GlowLevel(w))
-    local key = tostring(w) .. tostring(portrait) .. (portrait and portrait:GetWidth() or 0)
+    local key = tostring(root) .. tostring(portrait) .. (portrait and portrait:GetWidth() or 0)
     if glowFrame.vuiKey == key and glowFrame:IsShown() then return end
     glowFrame.vuiKey = key
     glowFrame:ClearAllPoints()
@@ -359,6 +376,7 @@ end
 
 -- The footer sits over the glow's edge (InputLegendPromptGroup.lua:71-74: one level above the glow).
 local function AboveGlow(f, window)
+    f:SetFrameStrata(GlowRoot(window):GetFrameStrata())
     f:SetFrameLevel(GlowLevel(window) + 1)
 end
 
