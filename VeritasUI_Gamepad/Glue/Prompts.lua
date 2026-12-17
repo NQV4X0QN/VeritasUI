@@ -170,7 +170,7 @@ local function ShowIndicators(window, tabs, store)
         end
         f:SetParent(window)
         f:SetFrameStrata(window:GetFrameStrata())
-        f:SetFrameLevel(window:GetFrameLevel() + 20)
+        f:SetFrameLevel(math.max(window:GetFrameLevel() + 50, 505) + 1)     -- over the focus glow (GlowLevel)
         f:ClearAllPoints()
         local tab = side == "L" and tabs[1].button or tabs[#tabs].button
         if tabs.vertical then
@@ -186,45 +186,55 @@ local function ShowIndicators(window, tabs, store)
 end
 
 -- Focus art (Forever: FocusEffects.lua + FrameControlsManager.lua RefreshJumpHints).
---   * The window the navigator holds gets Forever's focus glow: FocusEffects.lua FrameGlowTable, by the window's
---     layoutType (PortraitFrameTemplate(Minimizable) -> largeportrait, x -20 y 24 x1 14 y1 -14; HeldBagLayout ->
---     smallportrait, -20 17 14 -14; ButtonFrameTemplateNoPortrait -> plain, -10 14 14 -14; anything else none),
---     anchored to the window's NineSlice, texture scale 0.5. Retail's windows carry a FrameGlow child too, but
---     Retail's file 6227333 holds different art at those coordinates (a portrait frame with a grey header bar, owner
---     2026-12-16 screenshots; compared against our Forever copy, same FileDataID, different image), so the glow is
---     drawn here from Forever's file (Art/6227333). As nine pieces: Forever's slice margins are not in our data, so
---     the corners are kept whole (the portrait bulge measured in the art: rows / columns where the outline settles,
---     large 150, small 120, plain 48 px; 48 px right / bottom; the menu octagon 50 / 50) and the edges stretch.
---     Offsets: Forever's x / x1 (owner 2026-12-16: the sides fit); y / y1 moved in, because with Forever's the
---     outline stood clear of Retail's top and bottom edges (owner screenshots, ruler = the 37-unit item slots:
---     Character ~7 units above / ~6.5 below against ~1.3 at the sides; bags ~4 / ~4 against ~2).
---     Windows with no Forever layoutType: a portrait -> the large glow, else the plain one; Blizzard's menus get
---     Forever's MenuProxyTemplate glow (owner's Forever tracking-menu screenshot). Popups none (Forever's diamond
+--   * The window the navigator holds gets Forever's focus glow (FocusEffects.lua FrameGlowMixin). Retail's windows
+--     carry a FrameGlow child too, but Retail's file 6227333 holds different art at Forever's coordinates (a portrait
+--     frame with a grey header bar; same FileDataID, different image), so the glow is drawn here from Forever's file
+--     (Art/6227333), fitted to each window's own geometry rather than Forever's fixed table (owner 2026-12-16:
+--     Retail's frame edges are thinner, its portraits larger, so Forever's offsets left gaps and missed the
+--     portrait). Measured on the owner's screenshots (ruler: 37-unit item slots), Retail's visible edge sits ~2
+--     units inside the frame rect (left ~1) on Character and bags alike; Forever's outline touches its edge (peak
+--     ~1.4 units out). So:
+--       - the outline is Forever's plain window glow (gamepad-uiframemetal-focus; line centres 25 / 18 / 24 / 21 art
+--         px in from left / top / right / bottom), nine pieces at half size, placed so its line lies on the frame
+--         rect's edge (0.4 out at the left, 0.6 in elsewhere);
+--       - a window with a portrait gets a ring round it: Forever's own portrait arc (the large-portrait art's
+--         circle, line radius 62.25 art px) made round (Art/vuigp-focus-ring.tga, its radial profile sampled from
+--         that art), centred on the portrait texture, line radius = half its width + 1.6 (Character: ring 31.2
+--         units, line 1.4 outside); the outline is hidden inside the ring and above-left of its centre
+--         (vuigp-focus-rectmask.tga) and the ring inside the window (vuigp-focus-cornermask.tga), so the glow
+--         follows the window-plus-portrait silhouette as Forever's art does;
+--       - drawn added (ADD): Forever's halo, read on its screenshots against the art's alpha, adds the art's colour
+--         to what is under it (lift / alpha ~ 1.0-1.2 x the art colour); blended, ours read dull (owner).
+--     Level: Forever's FrameGlow is frameLevel 505, over the portrait (PortraitContainer 400,
+--     SharedUIPanelTemplates.xml:574-599); ours was below it, which hid the portrait ring and most of the map's glow.
+--     Blizzard's menus get Forever's MenuProxyTemplate octagon (-18 13 17 -7). Popups none (Forever's diamond
 --     dialog glow is not built here).
 --   * With the controller in the window, the window L2 goes to gets an L2 glyph and the one R2 goes to an R2 glyph,
 --     centred on their bottom edge (FrameLeft/RightJumpHintTemplate: CENTER on BOTTOM, y 4, strata HIGH).
 --   * With the controller given back to the game (Nav.lua focus toggle), the held window gets the toggle's glyph
 --     there instead (FrameFocusJumpHintTemplate, GAMEPAD_MENU_LEFT) and no glow.
-local GLOW = {
-    PortraitFrameTemplate = { "gamepad-uiframemetal-largeportrait-focus", -20, 18, 14, -9, 150, 48 },
-    PortraitFrameTemplateMinimizable = { "gamepad-uiframemetal-largeportrait-focus", -20, 18, 14, -9, 150, 48 },
-    HeldBagLayout = { "gamepad-uiframemetal-smallportrait-focus", -20, 15, 14, -12, 120, 48 },
-    ButtonFrameTemplateNoPortrait = { "gamepad-uiframemetal-focus", -10, 8, 14, -8, 48, 48 },
-    MenuProxyTemplate = { "gamepad-menuproxy-focus-prototype", -18, 13, 17, -7, 50, 50 },
-}
-local GLOW_LEVEL = 50       -- above the window's own children; below its tabs (SharedUIPanelTemplates.lua:413-421)
-local glowFrame, glowPieces
-local function GlowLayout(w)
-    if NS.navMenus and NS.navMenus[w] then return GLOW.MenuProxyTemplate end
-    if (w:GetName() or ""):match("^StaticPopup%d$") then return end
-    local lt = w.layoutType or (w.NineSlice and w.NineSlice.layoutType)
-    if lt and GLOW[lt] then return GLOW[lt] end
-    if w.PortraitContainer or w.portrait then return GLOW.PortraitFrameTemplate end
-    return GLOW.ButtonFrameTemplateNoPortrait
+-- { atlas, x, y, x1, y1 (frame offsets), cut, edge (corner pieces, art px) }
+local WINDOW_GLOW = { "gamepad-uiframemetal-focus", -12.9, 8.4, 11.4, -9.9, 48, 48 }
+local MENU_GLOW = { "gamepad-menuproxy-focus-prototype", -18, 13, 17, -7, 50, 50 }
+local ART = "Interface\\AddOns\\VeritasUI_Gamepad\\Art\\"
+local RING_LINE, RING_OUTER = 62.25, 92  -- art px: the ring's line radius, and the radius the ring file spans
+local GLOW_TINT = { 1, 1, 0.9 }
+local glowFrame, glowPieces, ring, rectMask, cornerMask, masked
+local function GlowLevel(w) return math.max(w:GetFrameLevel() + 50, 505) end
+
+local function Portrait(w)
+    local p = (w.PortraitContainer and w.PortraitContainer.portrait) or w.portrait
+    if type(p) == "table" and p.IsShown and p:IsShown() and (p:GetWidth() or 0) > 8 then return p end
 end
 
-local function ShowGlow(w, tabs)
-    local spec = w and GlowLayout(w)
+local function GlowSpec(w)
+    if NS.navMenus and NS.navMenus[w] then return MENU_GLOW end
+    if (w:GetName() or ""):match("^StaticPopup%d$") then return end
+    return WINDOW_GLOW
+end
+
+local function ShowGlow(w)
+    local spec = w and GlowSpec(w)
     local info = spec and NS.ATLAS[spec[1]]
     if not info then
         if glowFrame then glowFrame:Hide() end
@@ -233,23 +243,34 @@ local function ShowGlow(w, tabs)
     if not glowFrame then
         glowFrame = CreateFrame("Frame", nil, UIParent)
         glowPieces = {}
-        for i = 1, 9 do glowPieces[i] = glowFrame:CreateTexture(nil, "BACKGROUND") end
+        for i = 1, 9 do
+            local p = glowFrame:CreateTexture(nil, "BACKGROUND")
+            p:SetBlendMode("ADD")
+            p:SetVertexColor(unpack(GLOW_TINT))
+            glowPieces[i] = p
+        end
+        ring = glowFrame:CreateTexture(nil, "BORDER")
+        ring:SetTexture(ART .. "vuigp-focus-ring")
+        ring:SetBlendMode("ADD")
+        ring:SetVertexColor(unpack(GLOW_TINT))
+        rectMask = glowFrame:CreateMaskTexture()
+        rectMask:SetTexture(ART .. "vuigp-focus-rectmask", "CLAMPTOWHITE", "CLAMPTOWHITE")
+        cornerMask = glowFrame:CreateMaskTexture()
+        cornerMask:SetTexture(ART .. "vuigp-focus-cornermask", "CLAMP", "CLAMP")
+        ring:AddMaskTexture(cornerMask)
     end
     local container = w.NineSlice or w
+    local portrait = spec == WINDOW_GLOW and Portrait(w) or nil
     glowFrame:SetParent(w)
     glowFrame:SetFrameStrata(w:GetFrameStrata())
-    local level = w:GetFrameLevel() + GLOW_LEVEL
-    for _, t in ipairs(tabs or {}) do
-        local b = t.button
-        if b:GetFrameStrata() == w:GetFrameStrata() then level = math.min(level, b:GetFrameLevel() - 1) end
-    end
-    glowFrame:SetFrameLevel(math.max(level, 0))
-    if glowFrame.vuiFor == w and glowFrame:IsShown() then return end
-    glowFrame.vuiFor = w
+    glowFrame:SetFrameLevel(GlowLevel(w))
+    local key = tostring(w) .. tostring(portrait) .. (portrait and portrait:GetWidth() or 0)
+    if glowFrame.vuiKey == key and glowFrame:IsShown() then return end
+    glowFrame.vuiKey = key
     glowFrame:ClearAllPoints()
     glowFrame:SetPoint("TOPLEFT", container, "TOPLEFT", spec[2], spec[3])
     glowFrame:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", spec[4], spec[5])
-    -- Nine pieces from the art (pixels), drawn at half size (the texture's scale 0.5).
+    -- Nine pieces from the art (pixels), drawn at half size (Forever's texture scale 0.5).
     local file, aw, ah, l, r, t, b = info[1], info[2], info[3], info[4], info[5], info[6], info[7]
     local cut, edge = spec[6], spec[7]
     local xs = { 0, cut, aw - edge, aw }
@@ -262,13 +283,39 @@ local function ShowGlow(w, tabs)
         for col = 1, 3 do
             n = n + 1
             local p = glowPieces[n]
-            p:SetTexture("Interface\\AddOns\\VeritasUI_Gamepad\\Art\\" .. file)
+            p:SetTexture(ART .. file)
             p:SetTexCoord(l + (r - l) * xs[col] / aw, l + (r - l) * xs[col + 1] / aw,
                 t + (b - t) * ys[row] / ah, t + (b - t) * ys[row + 1] / ah)
             p:ClearAllPoints()
             local x1, y1, x2, y2 = X[col], Y[row], X[col + 1], Y[row + 1]
             p:SetPoint("TOPLEFT", glowFrame, y1[1] .. x1[1], x1[2], y1[2])
             p:SetPoint("BOTTOMRIGHT", glowFrame, y2[1] .. x2[1], x2[2], y2[2])
+        end
+    end
+    -- The portrait ring and the two masks that join it to the outline.
+    if portrait then
+        local radius = portrait:GetWidth() / 2 + 1.6
+        local size = 2 * RING_OUTER * radius / RING_LINE
+        ring:ClearAllPoints()
+        ring:SetPoint("CENTER", portrait, "CENTER")
+        ring:SetSize(size, size)
+        ring:Show()
+        rectMask:ClearAllPoints()
+        rectMask:SetPoint("CENTER", portrait, "CENTER")
+        rectMask:SetSize(4 * radius, 4 * radius)
+        -- The window's corner = where the outline's left and top lines cross.
+        cornerMask:ClearAllPoints()
+        cornerMask:SetPoint("CENTER", container, "TOPLEFT", -0.4, -0.6)
+        cornerMask:SetSize(64, 64)
+        if not masked then
+            for _, p in ipairs(glowPieces) do p:AddMaskTexture(rectMask) end
+            masked = true
+        end
+    else
+        ring:Hide()
+        if masked then
+            for _, p in ipairs(glowPieces) do p:RemoveMaskTexture(rectMask) end
+            masked = false
         end
     end
     glowFrame:Show()
@@ -293,9 +340,9 @@ local function Hint(name, key, w)
 end
 
 -- Called by Nav.lua each look: the windows L2 / R2 step through in order, the held one, whether the controller
--- is in it (false: given back to the game) and the held window's paged tabs. nil windows clears everything.
-function NS.RefreshFocusArt(windows, held, inWindow, tabs)
-    ShowGlow(inWindow and held or nil, tabs)
+-- is in it (false: given back to the game). nil windows clears everything.
+function NS.RefreshFocusArt(windows, held, inWindow)
+    ShowGlow(inWindow and held or nil)
     for _, f in pairs(hints) do f:Hide() end
     if not (windows and held) then return end
     if not inWindow then
@@ -312,7 +359,7 @@ end
 
 -- The footer sits over the glow's edge (InputLegendPromptGroup.lua:71-74: one level above the glow).
 local function AboveGlow(f, window)
-    f:SetFrameLevel(window:GetFrameLevel() + GLOW_LEVEL + 1)
+    f:SetFrameLevel(GlowLevel(window) + 1)
 end
 
 -- Called by Nav.lua each look (0.1 s, out of combat) with the window it drives, the highlighted button and the tabs

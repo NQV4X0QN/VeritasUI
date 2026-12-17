@@ -674,7 +674,7 @@ watch:SetScript("OnUpdate", function(_, dt)
     UpdateTabs()
     -- Forever's prompt footer under the window, its glow, and L2 / R2 on the windows either side (Glue/Prompts.lua).
     if NS.RefreshNavFooter then NS.RefreshNavFooter(focus, current, pagedTabs) end
-    if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, true, pagedTabs) end
+    if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, true) end
 end)
 watch:RegisterEvent("PLAYER_REGEN_DISABLED")
 watch:SetScript("OnEvent", function()
