@@ -261,9 +261,12 @@ header:SetAttribute("_onstate-lshoulder", [[
 -- handed to the header; in combat B keeps what it was when combat began. Owner 2026-12-15: B did not close bags,
 -- the map, talents or the game menu.
 -- Windows Escape does not close (owner 2026-12-15: the clock, opened from the main radial, stayed open; Retail's
--- TimeManagerFrame is neither a UI panel nor in UISpecialFrames). While one is open, B hides it.
+-- TimeManagerFrame is neither a UI panel nor in UISpecialFrames). While one is open, B hides it. Nav.lua navigates
+-- them too (Retail tells only Forever's FrameControlsManager about the clock, TimeManager.lua:103-104, behind
+-- InputUtil.IsGamepadUIEnabled, which Retail never turns on).
 local CLOSE_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
 local MANUAL_CLOSE = { "TimeManagerFrame" }
+NS.manualWindows = MANUAL_CLOSE
 local function OpenManualWindow()
     for _, name in ipairs(MANUAL_CLOSE) do
         local f = _G[name]

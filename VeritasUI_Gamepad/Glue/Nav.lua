@@ -131,6 +131,8 @@ local function OpenWindows()
     add(ContainerFrameCombinedBags)
     for i = 1, NUM_CONTAINER_FRAMES or 13 do add(_G["ContainerFrame" .. i]) end
     for _, name in ipairs(UISpecialFrames or {}) do add(_G[name]) end
+    -- Windows that are neither (the clock; owner 2026-12-17: no glow, no footer): Press.lua MANUAL_CLOSE.
+    for _, name in ipairs(NS.manualWindows or {}) do add(_G[name]) end
     -- Popups (Log Out's Cancel, owner 2026-12-16: no way to reach it): StaticPopup1-4 (GameDialog.xml:348-363).
     for i = 1, 4 do add(_G["StaticPopup" .. i]) end
     -- Blizzard's menus (dropdowns, the minimap's tracking menu): their frames have no parent (Menu.lua:2187
