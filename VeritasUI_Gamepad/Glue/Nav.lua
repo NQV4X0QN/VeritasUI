@@ -404,16 +404,19 @@ local function Tabs(w)
         if math.abs((ax or 0) - (bx or 0)) > 2 then return (ax or 0) < (bx or 0) end
         return (ay or 0) > (by or 0)
     end)
+    tabs.vertical = vertical and true or false
     return tabs
 end
 
 local tabsOn = false
+local pagedTabs             -- the tabs L1 / R1 page now (Glue/Prompts.lua draws their L1 / R1 glyphs)
 local function UpdateTabs()
     if not header or InCombatLockdown() then return end
     local tabs = Tabs(focus)
     local sel
     for i, t in ipairs(tabs) do if t.selected then sel = i end end
     local on = #tabs > 1 and sel ~= nil
+    pagedTabs = on and tabs or nil
     if on then
         for p, target in pairs({ [tabPrev] = tabs[(sel - 2) % #tabs + 1].button,
             [tabNext] = tabs[sel % #tabs + 1].button }) do
@@ -430,9 +433,32 @@ local function UpdateTabs()
     end
 end
 
+-- Forever's bars give up their highlight while a window has the controller: the active bar shows expanded and
+-- highlighted only while the bars are usable (ActionBar.lua ShowHighlight -> IsActionBarUsable; MainActionBarFrame.lua
+-- AreActionBarsUsable = only the core binding set active, i.e. no window holding focus). Owner 2026-12-16: the
+-- top-centre bar stays large with a window open in Retail, and goes back to normal size in Forever. Our windows never
+-- push a binding set, so the bars are told directly: collapsed while the navigator holds a window, the active bar
+-- re-picked (RefreshActiveActionBar) when it lets go. Out of combat only (button sizes).
+local barsHeld = false
+local function HoldBars(on)
+    local frame = _G.VUIGP_GamepadMainActionBarFrame
+    if InCombatLockdown() or not (frame and frame.GetActionBars) then return end
+    barsHeld = on
+    for _, bar in pairs(frame:GetActionBars()) do
+        if not bar.vuiNavUsable and bar.IsActionBarUsable then
+            local usable = bar.IsActionBarUsable
+            bar.vuiNavUsable = true
+            bar:SetIsActionBarUsableFunc(function(...) return not barsHeld and usable(...) end)
+        end
+        if on and bar.HideHighlight then bar:HideHighlight() end
+    end
+    if not on and frame.RefreshActiveActionBar then frame:RefreshActiveActionBar() end
+end
+
 local function SetActive(on)
     if not header or on == active or InCombatLockdown() then return end
     active = on
+    HoldBars(on)
     header:SetAttribute("navon", on and 1 or 0)
     if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
 end
@@ -563,7 +589,7 @@ watch:SetScript("OnUpdate", function(_, dt)
     SetActive(true)
     UpdateTabs()
     -- Forever's prompt footer under the window (Glue/Prompts.lua).
-    if NS.RefreshNavFooter then NS.RefreshNavFooter(focus, current) end
+    if NS.RefreshNavFooter then NS.RefreshNavFooter(focus, current, pagedTabs) end
 end)
 watch:RegisterEvent("PLAYER_REGEN_DISABLED")
 watch:SetScript("OnEvent", function()
@@ -571,6 +597,12 @@ watch:SetScript("OnEvent", function()
     Deselect()
     pointer:Hide()
     if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
+    -- PLAYER_REGEN_DISABLED comes before the lockdown: the bars get their highlight back for the fight, and the
+    -- navigator takes the window again (SetActive) when it ends.
+    if active then
+        HoldBars(false)
+        active = false
+    end
 end)
 watch:Hide()
 
