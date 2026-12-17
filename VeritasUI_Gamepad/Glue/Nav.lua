@@ -292,8 +292,8 @@ local function Neighbour(list, from, dir)
 end
 
 -- A window's tabs: Blizzard's two kinds. TabSystem tabs (TabSystemTemplates.lua: parent.tabs, tab:IsSelected())
--- and PanelTemplates tabs, named <Window>Tab<n> on a window with numTabs (PanelTemplates_SetNumTabs), the selected
--- one disabled (SharedUIPanelTemplates.lua PanelTemplates_SelectTab: tab:Disable()). The name test keeps other
+-- and PanelTemplates tabs, named ...Tab<n> under a parent with numTabs (PanelTemplates_SetNumTabs), the selected
+-- one disabled (SharedUIPanelTemplates.lua PanelTemplates_SelectTab: tab:Disable()). The numTabs test keeps other
 -- "Tab"-named buttons out (the character sheet's sidebar tabs).
 -- A window can hold more than one set (owner 2026-12-16: the spellbook's own category tabs mixed into
 -- Specialization / Talents / Spellbook, so L1 skipped Talents). Tabs are grouped by their parent and the set nearest
@@ -321,8 +321,9 @@ local function Tabs(w)
             local name = f:GetName() or ""
             if parent and type(parent.tabs) == "table" and f.GetTabID then
                 add(parent, f, f.IsSelected and f:IsSelected() or false, depth)
-            elseif parent and parent.numTabs and parent:GetName()
-                and name:match("^" .. parent:GetName() .. "Tab%d+$") then
+            -- Owner 2026-12-16 (navwhat): Collections' tabs sit on CollectionsJournal.TabContainer, which carries
+            -- numTabs but no global name, so the old "<parent name>Tab<n>" test missed them.
+            elseif parent and parent.numTabs and name:match("Tab%d+$") then
                 add(parent, f, not f:IsEnabled(), depth)
             end
         end
