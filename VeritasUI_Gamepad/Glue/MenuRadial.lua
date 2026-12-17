@@ -17,6 +17,7 @@
 local _, NS = ...
 -- luacheck: globals VUIGP_GamepadRadial MainMenuBarBackpackButton GameTimeFrame TimeManagerClockButton
 -- luacheck: globals QuickJoinToastButton IsBagOpen BINDING_NAME_TOGGLEHOUSINGDASHBOARD ADVENTURE_JOURNAL ACHIEVEMENTS
+-- luacheck: globals FCFDock_GetSelectedWindow GENERAL_CHAT_DOCK
 
 -- Radial icons for the entries Forever has no art for (Housing, Achievements) or whose art Retail draws wrong (PvP:
 -- a black corner through Retail's Crosshair_PVP_128, owner 2026-12-16). Retail's own Housing / Achievements art
@@ -210,6 +211,16 @@ local function AddEntries()
     if options.pvp then
         options.pvp.icons = { up = "vuigp-radial-pvp", down = "vuigp-radial-pvp-down",
             disabled = "vuigp-radial-pvp-disabled" }
+    end
+    -- Chat: Forever gives the selected chat window gamepad focus (SetGamepadFocus), which puts the cursor in its
+    -- edit box. Retail's SetGamepadFocus does nothing unless the gamepad UI is on (FloatingChatFrame.lua:137-140),
+    -- so the entry did nothing (owner 2026-12-16). Open that window's edit box directly, as Retail's own Open Chat
+    -- key does (ChatFrameUtil.OpenChat, ChatFrameUtil.lua:448).
+    if options.chat and ChatFrameUtil and ChatFrameUtil.OpenChat then
+        options.chat.action = function()
+            local frame = FCFDock_GetSelectedWindow and FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
+            ChatFrameUtil.OpenChat("", frame and frame:IsShown() and frame or nil)
+        end
     end
     for _, page in ipairs(pages) do
         for i = 1, 8 do
