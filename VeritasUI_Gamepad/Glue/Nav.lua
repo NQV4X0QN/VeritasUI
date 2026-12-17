@@ -127,9 +127,12 @@ local function OpenWindows()
     -- TOOLTIP strata (Menu.lua:2243-2257), looked for only while the manager says one is open.
     local manager = _G.Menu and _G.Menu.GetManager and _G.Menu.GetManager()
     if manager and manager:IsAnyMenuOpen() then
+        -- Forbidden children (owner 2026-12-16: Lua error on GetFrameStrata of one) are skipped first.
         for _, c in ipairs({ UIParent:GetChildren() }) do
-            local strata = c.GetFrameStrata and c:GetFrameStrata()
-            if c.ScrollBox and (strata == "FULLSCREEN_DIALOG" or strata == "TOOLTIP") then add(c) end
+            if not c:IsForbidden() and c:IsShown() and c.ScrollBox then
+                local strata = c:GetFrameStrata()
+                if strata == "FULLSCREEN_DIALOG" or strata == "TOOLTIP" then add(c) end
+            end
         end
     end
     return list

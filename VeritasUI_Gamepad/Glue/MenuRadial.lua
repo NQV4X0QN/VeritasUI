@@ -32,6 +32,10 @@ header:WrapScript(pick, "OnClick", [[
     local stick = state and state.sticks and state.sticks[owner:GetAttribute("rstick") or 2]
     if stick and stick.len and stick.len >= 0.8 then return false end
     owner:SetAttribute("menuopen", 0)
+    if self:GetAttribute("gamemenu") == 1 then
+        owner:GetFrameRef("gamemenu"):Show()
+        return false
+    end
     if not self:GetAttribute("type") then return false end
     return "LeftButton"
 ]])
@@ -86,8 +90,15 @@ local function Prepare(radial)
     end
 end
 
+-- The game menu: its micro button only opens it under the mouse (MainMenuBarMicroButtons.lua:2132-2133
+-- IsMouseOver), so a click does nothing (owner 2026-12-16), and no Blizzard button or key-up opens it otherwise.
+-- The handler shows GameMenuFrame itself through a frame handle, from secure code (unmeasured: shown without the
+-- UI panel manager's ShowUIPanel).
+if _G.GameMenuFrame then header:SetFrameRef("gamemenu", _G.GameMenuFrame) end
+
 local function SetTarget(handler)
     if InCombatLockdown() then return end
+    pick:SetAttribute("gamemenu", handler and keyOf[handler] == "menu" and 1 or nil)
     local target = handler and secureKeys[handler] and SecureTarget(keyOf[handler], handler)
     if type(target) == "string" then
         pick:SetAttribute("type", "macro")
@@ -154,11 +165,28 @@ local function AddEntries()
     if added or not (class and class.Create and pages) then return end
     added = true
     local function shown(f) return f and f:IsShown() end
-    local function micro(art) return { up = art .. "-Up", down = art .. "-Down", disabled = art .. "-Disabled" } end
+    -- The micro button's own textures, whatever atlas names it uses (owner 2026-12-16: "UI-HUD-MicroMenu-Housing-Up"
+    -- drew nothing and left the label adrift). A function icon is the radial's own option (SetIcon, kind
+    -- "function", 38x38).
+    local function micro(button)
+        local function from(getter)
+            return function(tex)
+                local t = button[getter] and button[getter](button)
+                local atlas = t and t:GetAtlas()
+                if atlas then
+                    tex:SetAtlas(atlas)
+                elseif t then
+                    tex:SetTexture(t:GetTexture())
+                    tex:SetTexCoord(t:GetTexCoord())
+                end
+            end
+        end
+        return { up = from("GetNormalTexture"), down = from("GetPushedTexture"), disabled = from("GetDisabledTexture") }
+    end
     if _G.HousingMicroButton then
         options.housing = class.Create(_G.HousingMicroButton, { label = BINDING_NAME_TOGGLEHOUSINGDASHBOARD,
             isOpen = function() return shown(_G.HousingDashboardFrame) end,
-            icons = micro("UI-HUD-MicroMenu-Housing") })
+            icons = micro(_G.HousingMicroButton) })
     end
     if _G.EJMicroButton then
         options.adventure = class.Create(_G.EJMicroButton, { label = ADVENTURE_JOURNAL,
@@ -169,7 +197,7 @@ local function AddEntries()
     if _G.AchievementMicroButton then
         options.achievements = class.Create(_G.AchievementMicroButton, { label = ACHIEVEMENTS,
             isOpen = function() return shown(_G.AchievementFrame) end,
-            icons = micro("UI-HUD-MicroMenu-Achievements") })
+            icons = micro(_G.AchievementMicroButton) })
     end
     for _, page in ipairs(pages) do
         for i = 1, 8 do
