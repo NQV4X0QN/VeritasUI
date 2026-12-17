@@ -122,6 +122,16 @@ local function OpenWindows()
     add(ContainerFrameCombinedBags)
     for i = 1, NUM_CONTAINER_FRAMES or 13 do add(_G["ContainerFrame" .. i]) end
     for _, name in ipairs(UISpecialFrames or {}) do add(_G[name]) end
+    -- Blizzard's menus (dropdowns, the minimap's tracking menu): private to Blizzard_Menu (Menu.lua:2667-2712 hands
+    -- out proxies only), so found as what they are: UIParent children with a ScrollBox at FULLSCREEN_DIALOG or
+    -- TOOLTIP strata (Menu.lua:2243-2257), looked for only while the manager says one is open.
+    local manager = _G.Menu and _G.Menu.GetManager and _G.Menu.GetManager()
+    if manager and manager:IsAnyMenuOpen() then
+        for _, c in ipairs({ UIParent:GetChildren() }) do
+            local strata = c.GetFrameStrata and c:GetFrameStrata()
+            if c.ScrollBox and (strata == "FULLSCREEN_DIALOG" or strata == "TOOLTIP") then add(c) end
+        end
+    end
     return list
 end
 
@@ -437,6 +447,7 @@ end
 -- merchant the bags open with it), then the backpack (owner 2026-12-16: Open All Bags put the focus on the reagent
 -- bag), then any other; if the focused one closed, the first open one in screen order.
 local function FocusRank(w)
+    if w.ScrollBox and w:GetFrameStrata() ~= "MEDIUM" and w:GetFrameStrata() ~= "HIGH" then return 4 end  -- a menu
     for _, key in ipairs(PANEL_SLOTS) do if GetUIPanel(key) == w then return 3 end end
     if w == ContainerFrameCombinedBags then return 2 end
     local bag = w.GetBagID and w:GetBagID()

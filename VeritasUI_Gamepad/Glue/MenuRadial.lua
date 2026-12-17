@@ -16,7 +16,7 @@
 -- the radial. Same gesture as Forever; only the code path differs.
 local _, NS = ...
 -- luacheck: globals VUIGP_GamepadRadial MainMenuBarBackpackButton GameTimeFrame TimeManagerClockButton
--- luacheck: globals QuickJoinToastButton IsBagOpen
+-- luacheck: globals QuickJoinToastButton IsBagOpen BINDING_NAME_TOGGLEHOUSINGDASHBOARD ADVENTURE_JOURNAL ACHIEVEMENTS
 
 local header = NS.pressHeader
 if not header then return end
@@ -58,6 +58,9 @@ local function SecureTarget(key, handler)
         return text
     end
     if key == "calendar" then return GameTimeFrame end
+    -- Forever's PvP entry toggles the PvP flag (C_PvP.TogglePVP), which the game refuses to AddOn code (owner
+    -- 2026-12-16: blocked popup). Blizzard's own /pvp command does the same, from the secure macro.
+    if key == "pvp" then return "/pvp" end
     if key == "time" then return TimeManagerClockButton end
     if key == "social" then return QuickJoinToastButton end
     if handler and handler.button and handler.button.IsObjectType and handler.button:IsObjectType("Button") then
@@ -137,6 +140,52 @@ cleanup:SetScript("OnEvent", function()
     end
 end)
 
+-- Retail windows Forever's radial lacks (owner 2026-12-16): Housing Dashboard in place of Legacy (Forever-only,
+-- LegacyMicroButton), and Adventure Guide and Achievements on the right page, so the micro menu can go. Built with
+-- the radial's own micro-button handler class, taken from an existing entry (the class is local to the port).
+-- Forever has art for the Adventure Guide only; the other two use their Retail micro-button art.
+local added = false
+local function AddEntries()
+    local radial = VUIGP_GamepadRadial
+    local options = radial and radial.segmentOptions
+    local pages = radial and radial.mainMenuPages
+    local sample = options and options.collections
+    local class = sample and getmetatable(sample) and getmetatable(sample).__index
+    if added or not (class and class.Create and pages) then return end
+    added = true
+    local function shown(f) return f and f:IsShown() end
+    local function micro(art) return { up = art .. "-Up", down = art .. "-Down", disabled = art .. "-Disabled" } end
+    if _G.HousingMicroButton then
+        options.housing = class.Create(_G.HousingMicroButton, { label = BINDING_NAME_TOGGLEHOUSINGDASHBOARD,
+            isOpen = function() return shown(_G.HousingDashboardFrame) end,
+            icons = micro("UI-HUD-MicroMenu-Housing") })
+    end
+    if _G.EJMicroButton then
+        options.adventure = class.Create(_G.EJMicroButton, { label = ADVENTURE_JOURNAL,
+            isOpen = function() return shown(_G.EncounterJournal) end,
+            icons = { up = "gamepad-radial-icon-adventureguide-up", down = "gamepad-radial-icon-adventureguide-down",
+                disabled = "gamepad-radial-icon-adventureguide-disabled" } })
+    end
+    if _G.AchievementMicroButton then
+        options.achievements = class.Create(_G.AchievementMicroButton, { label = ACHIEVEMENTS,
+            isOpen = function() return shown(_G.AchievementFrame) end,
+            icons = micro("UI-HUD-MicroMenu-Achievements") })
+    end
+    for _, page in ipairs(pages) do
+        for i = 1, 8 do
+            if page.buttons[i] == "legacy" then page.buttons[i] = options.housing and "housing" or nil end
+        end
+    end
+    local right = pages[3] and pages[3].buttons
+    if right then
+        if options.adventure and right[3] == nil then right[3] = "adventure" end
+        if options.achievements and right[4] == nil then right[4] = "achievements" end
+    end
+end
+
 function NS.SetMenuRadialPath(on)
-    if on then Hook() end
+    if on then
+        AddEntries()
+        Hook()
+    end
 end

@@ -39,6 +39,12 @@ local KEYBOARD_BAR_INDICES = { [1] = true, [2] = true, [3] = true, [4] = true, [
 local function IsKeyboardBar(s)
     return s.system == Enum.EditModeSystem.ActionBar and KEYBOARD_BAR_INDICES[s.systemIndex]
 end
+-- Also out of "Gamepad": the micro menu (owner 2026-12-16: Forever shows none with the controller UI; every window
+-- it opens is on the main radial). Edit Mode hides it like bars 1-8; the radial still clicks its buttons
+-- (Glue/MenuRadial.lua), which works on hidden buttons.
+local function IsStripped(s)
+    return IsKeyboardBar(s) or s.system == Enum.EditModeSystem.MicroMenu
+end
 
 local function SameAnchor(a, b)
     return a and b and a.point == b.point and a.relativeTo == b.relativeTo and a.relativePoint == b.relativePoint
@@ -65,7 +71,7 @@ local function GamepadPresetSystems()
     local systems = {}
     for _, s in ipairs(gamepad.systems) do
         if s.system ~= Enum.EditModeSystem.GamepadMainActionBar and s.system ~= Enum.EditModeSystem.GamepadInfoHud
-            and not IsKeyboardBar(s) then
+            and not IsStripped(s) then
             local a = s.anchorInfo
             if s.system == Enum.EditModeSystem.CastBar then
                 a.point, a.relativeTo, a.relativePoint, a.offsetX, a.offsetY = "BOTTOM", "UIParent", "BOTTOM", 0, 332
@@ -109,7 +115,7 @@ local function EnsureGamepadLayout()
     else
         local keep = {}
         for _, s in ipairs(info.layouts[pos].systems) do
-            if IsKeyboardBar(s) then changed = true else keep[#keep + 1] = s end
+            if IsStripped(s) then changed = true else keep[#keep + 1] = s end
             -- A "Gamepad" made before the damage meter moved: move it once, only if it still sits at Modern's spot.
             local a = s.anchorInfo
             if s.system == Enum.EditModeSystem.DamageMeter and a and a.point == "TOPLEFT"
