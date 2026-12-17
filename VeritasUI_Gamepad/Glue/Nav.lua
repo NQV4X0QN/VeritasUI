@@ -36,26 +36,39 @@ local tabNext = CreateFrame("Button", "VUIGP_NavTabNext", header or UIParent, "S
 NS.tabTrace = {}
 local trace = CreateFrame("Frame")
 trace:Hide()
-local pending
-trace:SetScript("OnUpdate", function(self, dt)
-    if not pending then self:Hide(); return end
-    pending.maxFrame = math.max(pending.maxFrame, dt)
-    local now = GetTime()
-    local t = pending.target
-    local selected = t and ((t.IsSelected and t:IsSelected()) or (t.IsEnabled and t:IsObjectType("Button")
-        and not t:IsEnabled()) or (t.SelectedTexture and t.SelectedTexture:IsShown()))
-    if selected and not pending.selectedAt then pending.selectedAt = now - pending.at end
-    if now - pending.at > 1 then
-        local db = _G.VeritasUI_GamepadDB
-        local row = ("%s -> %s: longest frame %.0f ms, selected after %s ms"):format(pending.key,
-            t and (t:GetDebugName() or "?") or "nil", pending.maxFrame * 1000,
-            pending.selectedAt and ("%.0f"):format(pending.selectedAt * 1000) or "never")
-        table.insert(NS.tabTrace, row)
-        if db then db.tabTrace = NS.tabTrace end
-        if #NS.tabTrace > 40 then table.remove(NS.tabTrace, 1) end
-        pending = nil
-        self:Hide()
+local open = {}         -- presses still being watched (each watched 0.6 s, independently)
+local function Flush(p)
+    local t = p.target
+    local row = ("%.2f %s -> %s: longest frame %.0f ms, selected after %s ms, hint box %s"):format(p.at, p.key,
+        t and (t:GetDebugName() or "?") or "nil", p.maxFrame * 1000,
+        p.selectedAt and ("%.0f"):format(p.selectedAt * 1000) or "never", p.legend and "changed" or "same")
+    table.insert(NS.tabTrace, row)
+    if #NS.tabTrace > 60 then table.remove(NS.tabTrace, 1) end
+    local db = _G.VeritasUI_GamepadDB
+    if db then db.tabTrace = NS.tabTrace end
+end
+local function LegendShown()
+    local lg = _G.VUIGP_GamepadPersistentInputLegend
+    if not (lg and lg.groups) then return "" end
+    local out = {}
+    for name, group in pairs(lg.groups) do
+        if group[1] and group[1]:IsShown() then out[#out + 1] = name end
     end
+    return table.concat(out, ",")
+end
+trace:SetScript("OnUpdate", function(self, dt)
+    local now = GetTime()
+    for i = #open, 1, -1 do
+        local p = open[i]
+        p.maxFrame = math.max(p.maxFrame, dt)
+        local t = p.target
+        local selected = t and ((t.IsSelected and t:IsSelected()) or (t:IsObjectType("Button") and not t:IsEnabled())
+            or (t.SelectedTexture and t.SelectedTexture:IsShown()))
+        if selected and not p.selectedAt then p.selectedAt = now - p.at end
+        if LegendShown() ~= p.legend0 then p.legend = true end
+        if now - p.at > 0.6 then Flush(p); table.remove(open, i) end
+    end
+    if #open == 0 then self:Hide() end
 end)
 
 for _, b in ipairs({ tabPrev, tabNext }) do
@@ -63,8 +76,8 @@ for _, b in ipairs({ tabPrev, tabNext }) do
     b:SetAttribute("type", "click")
     -- A post-hook, never PreClick: insecure code before the secure click would run in the click's execution.
     b:HookScript("OnClick", function(self)
-        pending = { key = self == tabPrev and "L1" or "R1", at = GetTime(), maxFrame = 0,
-            target = self:GetAttribute("clickbutton") or self.mouseTarget }
+        open[#open + 1] = { key = self == tabPrev and "L1" or "R1", at = GetTime(), maxFrame = 0,
+            target = self:GetAttribute("clickbutton") or self.mouseTarget, legend0 = LegendShown() }
         trace:Show()
     end)
     b:SetScript("PostClick", function(self)
