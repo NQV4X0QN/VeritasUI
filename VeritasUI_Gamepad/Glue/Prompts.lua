@@ -194,23 +194,33 @@ end
 --     2026-12-16 screenshots; compared against our Forever copy, same FileDataID, different image), so the glow is
 --     drawn here from Forever's file (Art/6227333). As nine pieces: Forever's slice margins are not in our data, so
 --     the corners are kept whole (the portrait bulge measured in the art: rows / columns where the outline settles,
---     large 150, small 120, plain 48 px; 48 px right / bottom) and the edges stretch.
+--     large 150, small 120, plain 48 px; 48 px right / bottom; the menu octagon 50 / 50) and the edges stretch.
+--     Offsets: Forever's x / x1 (owner 2026-12-16: the sides fit); y / y1 moved in, because with Forever's the
+--     outline stood clear of Retail's top and bottom edges (owner screenshots, ruler = the 37-unit item slots:
+--     Character ~7 units above / ~6.5 below against ~1.3 at the sides; bags ~4 / ~4 against ~2).
+--     Windows with no Forever layoutType: a portrait -> the large glow, else the plain one; Blizzard's menus get
+--     Forever's MenuProxyTemplate glow (owner's Forever tracking-menu screenshot). Popups none (Forever's diamond
+--     dialog glow is not built here).
 --   * With the controller in the window, the window L2 goes to gets an L2 glyph and the one R2 goes to an R2 glyph,
 --     centred on their bottom edge (FrameLeft/RightJumpHintTemplate: CENTER on BOTTOM, y 4, strata HIGH).
 --   * With the controller given back to the game (Nav.lua focus toggle), the held window gets the toggle's glyph
 --     there instead (FrameFocusJumpHintTemplate, GAMEPAD_MENU_LEFT) and no glow.
 local GLOW = {
-    PortraitFrameTemplate = { "gamepad-uiframemetal-largeportrait-focus", -20, 24, 14, -14, 150 },
-    PortraitFrameTemplateMinimizable = { "gamepad-uiframemetal-largeportrait-focus", -20, 24, 14, -14, 150 },
-    HeldBagLayout = { "gamepad-uiframemetal-smallportrait-focus", -20, 17, 14, -14, 120 },
-    ButtonFrameTemplateNoPortrait = { "gamepad-uiframemetal-focus", -10, 14, 14, -14, 48 },
+    PortraitFrameTemplate = { "gamepad-uiframemetal-largeportrait-focus", -20, 18, 14, -9, 150, 48 },
+    PortraitFrameTemplateMinimizable = { "gamepad-uiframemetal-largeportrait-focus", -20, 18, 14, -9, 150, 48 },
+    HeldBagLayout = { "gamepad-uiframemetal-smallportrait-focus", -20, 15, 14, -12, 120, 48 },
+    ButtonFrameTemplateNoPortrait = { "gamepad-uiframemetal-focus", -10, 8, 14, -8, 48, 48 },
+    MenuProxyTemplate = { "gamepad-menuproxy-focus-prototype", -18, 13, 17, -7, 50, 50 },
 }
-local GLOW_EDGE = 48
 local GLOW_LEVEL = 50       -- above the window's own children; below its tabs (SharedUIPanelTemplates.lua:413-421)
 local glowFrame, glowPieces
 local function GlowLayout(w)
+    if NS.navMenus and NS.navMenus[w] then return GLOW.MenuProxyTemplate end
+    if (w:GetName() or ""):match("^StaticPopup%d$") then return end
     local lt = w.layoutType or (w.NineSlice and w.NineSlice.layoutType)
-    return lt and GLOW[lt]
+    if lt and GLOW[lt] then return GLOW[lt] end
+    if w.PortraitContainer or w.portrait then return GLOW.PortraitFrameTemplate end
+    return GLOW.ButtonFrameTemplateNoPortrait
 end
 
 local function ShowGlow(w, tabs)
@@ -241,7 +251,7 @@ local function ShowGlow(w, tabs)
     glowFrame:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", spec[4], spec[5])
     -- Nine pieces from the art (pixels), drawn at half size (the texture's scale 0.5).
     local file, aw, ah, l, r, t, b = info[1], info[2], info[3], info[4], info[5], info[6], info[7]
-    local cut, edge = spec[6], GLOW_EDGE
+    local cut, edge = spec[6], spec[7]
     local xs = { 0, cut, aw - edge, aw }
     local ys = { 0, cut, ah - edge, ah }
     -- Piece boundaries on the frame: { side, offset } (half the art's pixels).
