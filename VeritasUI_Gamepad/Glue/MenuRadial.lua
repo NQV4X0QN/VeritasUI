@@ -109,7 +109,14 @@ local function Prepare(radial)
                 secureKeys[handler] = true
                 -- Trigger still runs (it closes the radial and refreshes the icon); the window comes from the
                 -- secure click. IsEnabled needs an action to exist (GamepadRadial.lua BasicSegmentHandler).
-                handler.action = function() end
+                -- The action runs before the radial hides (ProcessInput: Trigger, then Hide), so the bars are held
+                -- before its binding set comes off and stay small while the window opens (Glue/Nav.lua). /pvp
+                -- opens no window.
+                if key == "pvp" then
+                    handler.action = function() end
+                else
+                    handler.action = function() if NS.NavHoldBarsFor then NS.NavHoldBarsFor(0.5) end end
+                end
             end
         end
     end

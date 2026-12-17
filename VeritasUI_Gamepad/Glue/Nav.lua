@@ -481,9 +481,21 @@ local function HoldBars(on)
     if not on and frame.RefreshActiveActionBar then frame:RefreshActiveActionBar() end
 end
 
+-- A radial pick that opens a window (Glue/MenuRadial.lua) holds the bars across the hand-over: the radial's binding
+-- set comes off as it hides (GamepadRadial.lua OnHide -> DeactivateBindingGroup), which re-expands the bars, and the
+-- window it opens is taken a few frames later. Owner 2026-12-16: the top bar flashed large in between. Released if
+-- no window is taken within `seconds`.
+local holdUntil
+function NS.NavHoldBarsFor(seconds)
+    if active or InCombatLockdown() then return end
+    HoldBars(true)
+    holdUntil = GetTime() + seconds
+end
+
 local function SetActive(on)
     if not header or on == active or InCombatLockdown() then return end
     active = on
+    holdUntil = nil
     HoldBars(on)
     header:SetAttribute("navon", on and 1 or 0)
     if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
@@ -606,6 +618,11 @@ watch:SetScript("OnUpdate", function(_, dt)
     UpdateFocus()
     local list = Candidates(focus)
     if #list == 0 then
+        if holdUntil and GetTime() < holdUntil then return end
+        if holdUntil then
+            holdUntil = nil
+            HoldBars(false)
+        end
         Select(nil)
         SetActive(false)
         NS.navWindow = nil
@@ -628,7 +645,8 @@ watch:SetScript("OnEvent", function()
     if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
     -- PLAYER_REGEN_DISABLED comes before the lockdown: the bars get their highlight back for the fight, and the
     -- navigator takes the window again (SetActive) when it ends.
-    if active then
+    if active or holdUntil then
+        holdUntil = nil
         HoldBars(false)
         active = false
     end
@@ -640,6 +658,10 @@ function NS.SetNavPath(on)
     if not on then
         Select(nil)
         SetActive(false)
+        if holdUntil and not InCombatLockdown() then
+            holdUntil = nil
+            HoldBars(false)
+        end
         if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
         focus, known = nil, {}
     end
