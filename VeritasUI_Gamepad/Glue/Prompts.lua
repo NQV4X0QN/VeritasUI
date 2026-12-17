@@ -247,14 +247,22 @@ end
 -- Traced glow (owner 2026-12-17: "you aren't following the edge of the window like Forever does"). Forever's glow
 -- art is drawn for Forever's frames; Retail's metal border is a different shape (thinner rim, shorter chamfer,
 -- larger portrait ring). Art/vuigp-focus-glow.tga is generated from Retail's own border pieces (atlas files
--- 2406979 / 2406984 / 2406987, composed as NineSliceLayouts.lua does): outside the solid rim, a 1.4-unit dark gap,
--- Forever's line (186, 176, 104, 1.75 units, opaque) and Forever's halo (221, 202, 125, alpha sampled from
+-- 2406979 / 2406984 / 2406987, composed as NineSliceLayouts.lua does): outside the rim (silhouette alpha >= 135, no
+-- gap), Forever's line (186, 176, 104, 1.75 units, opaque) and Forever's halo (221, 202, 125, alpha sampled from
 -- Forever's plain glow art, 12.5 units), one glow piece per border piece, each the border piece's rectangle grown
 -- 14 units on its outward sides; edges uniform along their length, seams equal (made with Gemini 4 Neon, owner's
 -- suggestion; generator kept with the handoff). Each glow piece is anchored to the window's own NineSlice texture
 -- it belongs to, picked by that texture's atlas, so it follows the border at any window size.
-local TRACE_FILE, TRACE_W, TRACE_H = "vuigp-focus-glow", 1024, 512
-local TRACE_PIECES = {      -- atlas px left, top, right, bottom; outward margins (units) left, top, right, bottom
+-- Art/vuigp-focus-glow2.tga, same look (owner 2026-12-17: the Game Menu and the tracking menu kept the old glow):
+--   * the "Dialog" border (UI-Frame-DiamondMetal-*, NineSliceLayouts.lua Dialog) and its title header
+--     (DialogTemplates.xml DialogHeaderTemplate: LeftBG / CenterBG / RightBG), traced as one outline. The Game Menu
+--     keeps that border on .Border, not .NineSlice (MainMenuFrameTemplates.xml), and its header on .Header.
+--   * Blizzard's menus: their only border art is one stretched texture, common-dropdown-c-bg (MenuTemplates.lua
+--     MenuStyle2Mixin:Generate; its nine-slice margins 23 / 18 / 23 / 28, UiTextureAtlasElementSliceData), so the
+--     glow is nine pieces placed on that texture's corners and edges.
+local TRACE_FILES = { { "vuigp-focus-glow", 1024, 512 }, { "vuigp-focus-glow2", 512, 512 } }
+local TRACE_PIECES = {      -- atlas px left, top, right, bottom; outward margins (units) left, top, right, bottom;
+                            -- file (TRACE_FILES, default 1)
     tl_portrait = { 4, 4, 182, 182, 14, 14, 0, 0 },
     tl_portrait_small = { 186, 4, 364, 182, 14, 14, 0, 0 },
     tl_plain = { 368, 4, 546, 182, 14, 14, 0, 0 },
@@ -266,6 +274,17 @@ local TRACE_PIECES = {      -- atlas px left, top, right, bottom; outward margin
     edge_bottom = { 264, 186, 296, 278, 0, 0, 0, 14 },
     edge_left = { 300, 186, 478, 218, 14, 0, 0, 0 },
     edge_right = { 482, 186, 660, 218, 0, 0, 14, 0 },
+    dialog_tl = { 4, 4, 96, 96, 14, 14, 0, 0, 2 },
+    dialog_tr = { 100, 4, 192, 96, 0, 14, 14, 0, 2 },
+    dialog_bl = { 196, 4, 288, 96, 14, 0, 0, 14, 2 },
+    dialog_br = { 292, 4, 384, 96, 0, 0, 14, 14, 2 },
+    dialog_edge_top = { 168, 114, 232, 206, 0, 14, 0, 0, 2 },
+    dialog_edge_bottom = { 236, 114, 300, 206, 0, 0, 0, 14, 2 },
+    dialog_edge_left = { 304, 114, 396, 178, 14, 0, 0, 0, 2 },
+    dialog_edge_right = { 400, 114, 492, 178, 0, 0, 14, 0, 2 },
+    dialog_header_left = { 388, 4, 480, 110, 14, 14, 0, 0, 2 },
+    dialog_header_center = { 100, 114, 164, 220, 0, 14, 0, 0, 2 },
+    dialog_header_right = { 4, 114, 96, 220, 0, 14, 14, 0, 2 },
 }
 local TRACE_BY_ATLAS = {
     ["ui-frame-portraitmetal-cornertopleft"] = "tl_portrait",
@@ -279,61 +298,155 @@ local TRACE_BY_ATLAS = {
     ["_ui-frame-metal-edgebottom"] = "edge_bottom",
     ["!ui-frame-metal-edgeleft"] = "edge_left",
     ["!ui-frame-metal-edgeright"] = "edge_right",
+    ["ui-frame-diamondmetal-cornertopleft"] = "dialog_tl",
+    ["ui-frame-diamondmetal-cornertopright"] = "dialog_tr",
+    ["ui-frame-diamondmetal-cornerbottomleft"] = "dialog_bl",
+    ["ui-frame-diamondmetal-cornerbottomright"] = "dialog_br",
+    ["_ui-frame-diamondmetal-edgetop"] = "dialog_edge_top",
+    ["_ui-frame-diamondmetal-edgebottom"] = "dialog_edge_bottom",
+    ["!ui-frame-diamondmetal-edgeleft"] = "dialog_edge_left",
+    ["!ui-frame-diamondmetal-edgeright"] = "dialog_edge_right",
+    ["ui-frame-diamondmetal-header-cornerleft"] = "dialog_header_left",
+    ["_ui-frame-diamondmetal-header-tile"] = "dialog_header_center",
+    ["ui-frame-diamondmetal-header-cornerright"] = "dialog_header_right",
+}
+-- The menu glow on common-dropdown-c-bg: atlas px left, top, right, bottom (file 2), then two points on that
+-- texture: point, its point, x, y (units).
+local MENU_TRACE = {
+    { 4, 224, 54, 274, "TOPLEFT", "TOPLEFT", 0, 5, "BOTTOMRIGHT", "TOPLEFT", 25, -20 },
+    { 58, 224, 108, 274, "TOPLEFT", "TOPRIGHT", -25, 5, "BOTTOMRIGHT", "TOPRIGHT", 0, -20 },
+    { 112, 224, 162, 284, "TOPLEFT", "BOTTOMLEFT", 0, 30, "BOTTOMRIGHT", "BOTTOMLEFT", 25, 0 },
+    { 166, 224, 216, 284, "TOPLEFT", "BOTTOMRIGHT", -25, 30, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0 },
+    { 220, 224, 252, 274, "TOPLEFT", "TOPLEFT", 25, 5, "BOTTOMRIGHT", "TOPRIGHT", -25, -20 },
+    { 256, 224, 288, 284, "TOPLEFT", "BOTTOMLEFT", 25, 30, "BOTTOMRIGHT", "BOTTOMRIGHT", -25, 0 },
+    { 292, 224, 342, 256, "TOPLEFT", "TOPLEFT", 0, -20, "BOTTOMRIGHT", "BOTTOMLEFT", 25, 30 },
+    { 346, 224, 396, 256, "TOPLEFT", "TOPRIGHT", -25, -20, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 30 },
 }
 local TRACE_SLOTS = { "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner", "TopEdge",
     "BottomEdge", "LeftEdge", "RightEdge" }
-local tracePieces
+local tracePool = {}
 
--- The glow piece for each of the window's border textures, or nil when any of them is not Retail's metal border.
+local function AtlasKey(region)
+    local atlas = region and region.GetAtlas and region:GetAtlas()
+    if type(atlas) ~= "string" or atlas == "" then return nil, false end
+    return TRACE_BY_ATLAS[(atlas:lower():gsub("%-2x$", ""))], true
+end
+
+-- One glow texture: file, atlas px rect, and two anchors { region, point, its point, x, y }.
+local function AddPiece(out, region, key, top)
+    local p = TRACE_PIECES[key]
+    local e = { f = p[9] or 1, l = p[1], t = top or p[2], r = p[3], b = p[4],
+        a1 = { region, "TOPLEFT", "TOPLEFT", -p[5], p[6] }, a2 = { region, "BOTTOMRIGHT", "BOTTOMRIGHT", p[7], -p[8] } }
+    out[#out + 1] = e
+    return e
+end
+
+-- The glow piece for each of a NineSlice's border textures, or nil when any of them is not a traced border.
 -- Bags: ContainerFrame.lua:981 NineSliceUtil.UpdateCornerCropping re-sets both bottom corners by file and coordinates
 -- (NineSlice.lua ClipNineSliceBottomCorner: no atlas left to read, top cropped by the overlap; owner 2026-12-17: the
 -- bag window kept the old glow), so a bottom corner with no atlas is the metal one when the rest are.
 local CROPPABLE = { BottomLeftCorner = "bl", BottomRightCorner = "br" }
-local function TracedPieces(root)
-    local ns = root.NineSlice
-    if type(ns) ~= "table" then return end
-    local out = {}
+local function BorderPieces(ns, out)
     for _, slot in ipairs(TRACE_SLOTS) do
         local piece = ns[slot]
-        local atlas = piece and piece.GetAtlas and piece:GetAtlas()
-        local named = type(atlas) == "string" and atlas ~= ""
-        local key = named and TRACE_BY_ATLAS[(atlas:lower():gsub("%-2x$", ""))] or nil
+        local key, named = AtlasKey(piece)
         if not key and piece and not named then key = CROPPABLE[slot] end
         if not (key and piece:IsShown()) then return end
-        out[slot] = { piece = piece, key = key }
+        local top
+        if CROPPABLE[slot] == key then
+            -- A cropped bottom corner loses rows from its top (ClipNineSliceBottomCorner); the glow loses the same.
+            local p = TRACE_PIECES[key]
+            local full = (p[4] - p[2]) / 2 - p[8]
+            local h = piece:GetHeight() or full
+            if h > 0 and h < full then top = p[2] + (full - h) * 2 end
+        end
+        out[slot] = AddPiece(out, piece, key, top)
     end
     return out
 end
 
-local function ShowTraced(traced)
-    if not tracePieces then
-        tracePieces = {}
-        for _, slot in ipairs(TRACE_SLOTS) do
-            local t = glowFrame:CreateTexture(nil, "ARTWORK")
-            t:SetTexture(ART .. TRACE_FILE)
-            tracePieces[slot] = t
-        end
+-- A dialog's title header, traced with the border as one outline: the header pieces carry the turn into the top
+-- edge over 14 units on each side, so the top edge's glow stops 14 units short of the header, in two parts.
+local function HeaderPieces(root, out)
+    local h, top = root.Header, out.TopEdge
+    if not (top and h and h.IsShown and h:IsShown() and h.LeftBG and h.CenterBG and h.RightBG) then return end
+    if AtlasKey(h.LeftBG) ~= "dialog_header_left" or AtlasKey(h.CenterBG) ~= "dialog_header_center"
+        or AtlasKey(h.RightBG) ~= "dialog_header_right" then return end
+    local edge = top.a1[1]
+    local el, er, et, eb = edge:GetLeft(), edge:GetRight(), edge:GetTop(), edge:GetBottom()
+    local ll, lb, rr, rt = h.LeftBG:GetLeft(), h.LeftBG:GetBottom(), h.RightBG:GetRight(), h.RightBG:GetTop()
+    if not (el and er and et and eb and ll and lb and rr and rt) then return end
+    AddPiece(out, h.LeftBG, "dialog_header_left")
+    AddPiece(out, h.CenterBG, "dialog_header_center")
+    AddPiece(out, h.RightBG, "dialog_header_right")
+    local right = { f = top.f, l = top.l, t = top.t, r = top.r, b = top.b,
+        a1 = { h.RightBG, "TOPLEFT", "TOPRIGHT", 14, et + 14 - rt }, a2 = top.a2, hide = rr + 14 >= er }
+    out[#out + 1] = right
+    top.a2 = { h.LeftBG, "BOTTOMRIGHT", "BOTTOMLEFT", -14, eb - lb }
+    top.hide = ll - 14 <= el
+end
+
+local function FindAtlas(frame, name, depth)
+    for _, r in ipairs({ frame:GetRegions() }) do
+        local a = r.GetAtlas and r:GetAtlas()
+        if type(a) == "string" and a:lower():gsub("%-2x$", "") == name and r:IsShown() then return r end
     end
-    for _, slot in ipairs(TRACE_SLOTS) do
-        local t, info = tracePieces[slot], traced[slot]
-        local p = TRACE_PIECES[info.key]
-        local top = p[2]
-        if CROPPABLE[slot] then
-            -- A cropped bottom corner loses rows from its top (ClipNineSliceBottomCorner); the glow loses the same.
-            local full = (p[4] - p[2]) / 2 - p[8]
-            local h = info.piece:GetHeight() or full
-            if h > 0 and h < full then top = top + (full - h) * 2 end
+    if depth > 0 then
+        for _, c in ipairs({ frame:GetChildren() }) do
+            local r = FindAtlas(c, name, depth - 1)
+            if r then return r end
         end
-        t:SetTexCoord(p[1] / TRACE_W, p[3] / TRACE_W, top / TRACE_H, p[4] / TRACE_H)
-        t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", info.piece, "TOPLEFT", -p[5], p[6])
-        t:SetPoint("BOTTOMRIGHT", info.piece, "BOTTOMRIGHT", p[7], -p[8])
-        t:Show()
     end
 end
 
+local function TracedPieces(root, menu)
+    local out = {}
+    if menu then
+        local bg = FindAtlas(root, "common-dropdown-c-bg", 1)
+        if not bg then return end
+        for _, m in ipairs(MENU_TRACE) do
+            out[#out + 1] = { f = 2, l = m[1], t = m[2], r = m[3], b = m[4],
+                a1 = { bg, m[5], m[6], m[7], m[8] }, a2 = { bg, m[9], m[10], m[11], m[12] } }
+        end
+        return out
+    end
+    local ns = root.NineSlice or root.Border
+    if type(ns) ~= "table" or not BorderPieces(ns, out) then return end
+    HeaderPieces(root, out)
+    return out
+end
+
+-- Changes when any traced texture changes size (a window resized, a bag's corners re-cropped, a header retitled).
+local function TraceSig(out)
+    local s = #out
+    for _, e in ipairs(out) do
+        local r = e.a1[1]
+        s = s + (r:GetWidth() or 0) * 3 + (r:GetHeight() or 0)
+    end
+    return math.floor(s + 0.5)
+end
+
+local function ShowTraced(out)
+    for i, e in ipairs(out) do
+        local t = tracePool[i]
+        if not t then
+            t = glowFrame:CreateTexture(nil, "ARTWORK")
+            tracePool[i] = t
+        end
+        local file = TRACE_FILES[e.f]
+        t:SetTexture(ART .. file[1])
+        t:SetTexCoord(e.l / file[2], e.r / file[2], e.t / file[3], e.b / file[3])
+        t:ClearAllPoints()
+        local a, b = e.a1, e.a2
+        t:SetPoint(a[2], a[1], a[3], a[4], a[5])
+        t:SetPoint(b[2], b[1], b[3], b[4], b[5])
+        t:SetShown(not e.hide)
+    end
+    for i = #out + 1, #tracePool do tracePool[i]:Hide() end
+end
+
 local function HideTraced()
-    for _, t in pairs(tracePieces or {}) do t:Hide() end
+    for _, t in ipairs(tracePool) do t:Hide() end
 end
 
 local function ShowGlow(w)
@@ -373,9 +486,9 @@ local function ShowGlow(w)
     glowFrame:SetScale(root:GetEffectiveScale() / UIParent:GetEffectiveScale())
     glowFrame:SetFrameStrata(root:GetFrameStrata())
     glowFrame:SetFrameLevel(GlowLevel(w))
-    local traced = spec == WINDOW_GLOW and TracedPieces(root) or nil
+    local traced = TracedPieces(root, spec == MENU_GLOW)
     local key = tostring(root) .. tostring(portrait) .. (portrait and portrait:GetWidth() or 0)
-        .. tostring(traced ~= nil) .. (traced and math.floor(traced.BottomLeftCorner.piece:GetHeight() + 0.5) or "")
+        .. tostring(traced ~= nil) .. (traced and TraceSig(traced) or "")
     if glowFrame.vuiKey == key and glowFrame:IsShown() then return end
     glowFrame.vuiKey = key
     if traced then
