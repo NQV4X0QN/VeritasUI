@@ -185,23 +185,86 @@ local function ShowIndicators(window, tabs, store)
     end
 end
 
--- Focus art (Forever: FocusEffects.lua + FrameControlsManager.lua RefreshJumpHints). Retail's windows carry the same
--- pieces (FocusFramesInterfaceMixin, a hidden FrameGlow child: SharedUIPanelTemplates.xml:485/599, its atlas picked
--- by layoutType, FocusEffects.lua FrameGlowTable), unused because Retail never focuses them. Here:
---   * the window the navigator holds shows its own FrameGlow (shown directly: StartFocus would write isFocused on
---     Blizzard's window from AddOn code);
---   * with the controller in the window, the window L2 goes to gets an L2 glyph and the one R2 goes to an R2 glyph,
---     centred on their bottom edge (FrameLeft/RightJumpHintTemplate: CENTER on BOTTOM, y 4, strata HIGH);
---   * with the controller given back to the game (Nav.lua focus toggle), the held window gets the toggle's glyph
---     there instead (FrameFocusJumpHintTemplate, GAMEPAD_MENU_LEFT: View / touchpad) and no glow.
--- Our glyph frames, not the windows' own LeftJumpHint etc. (those draw Retail's input icons, not these).
-local glowShown
-local hints = {}
-local function Glow(w)
-    if not w then return end
-    local ok, g = pcall(function() return w.GetFocusFrameGlow and w:GetFocusFrameGlow() or w.FrameGlow end)
-    if ok and type(g) == "table" and g.Show and g.GlowTexture then return g end
+-- Focus art (Forever: FocusEffects.lua + FrameControlsManager.lua RefreshJumpHints).
+--   * The window the navigator holds gets Forever's focus glow: FocusEffects.lua FrameGlowTable, by the window's
+--     layoutType (PortraitFrameTemplate(Minimizable) -> largeportrait, x -20 y 24 x1 14 y1 -14; HeldBagLayout ->
+--     smallportrait, -20 17 14 -14; ButtonFrameTemplateNoPortrait -> plain, -10 14 14 -14; anything else none),
+--     anchored to the window's NineSlice, texture scale 0.5. Retail's windows carry a FrameGlow child too, but
+--     Retail's file 6227333 holds different art at those coordinates (a portrait frame with a grey header bar, owner
+--     2026-12-16 screenshots; compared against our Forever copy, same FileDataID, different image), so the glow is
+--     drawn here from Forever's file (Art/6227333). As nine pieces: Forever's slice margins are not in our data, so
+--     the corners are kept whole (the portrait bulge measured in the art: rows / columns where the outline settles,
+--     large 150, small 120, plain 48 px; 48 px right / bottom) and the edges stretch.
+--   * With the controller in the window, the window L2 goes to gets an L2 glyph and the one R2 goes to an R2 glyph,
+--     centred on their bottom edge (FrameLeft/RightJumpHintTemplate: CENTER on BOTTOM, y 4, strata HIGH).
+--   * With the controller given back to the game (Nav.lua focus toggle), the held window gets the toggle's glyph
+--     there instead (FrameFocusJumpHintTemplate, GAMEPAD_MENU_LEFT) and no glow.
+local GLOW = {
+    PortraitFrameTemplate = { "gamepad-uiframemetal-largeportrait-focus", -20, 24, 14, -14, 150 },
+    PortraitFrameTemplateMinimizable = { "gamepad-uiframemetal-largeportrait-focus", -20, 24, 14, -14, 150 },
+    HeldBagLayout = { "gamepad-uiframemetal-smallportrait-focus", -20, 17, 14, -14, 120 },
+    ButtonFrameTemplateNoPortrait = { "gamepad-uiframemetal-focus", -10, 14, 14, -14, 48 },
+}
+local GLOW_EDGE = 48
+local GLOW_LEVEL = 50       -- above the window's own children; below its tabs (SharedUIPanelTemplates.lua:413-421)
+local glowFrame, glowPieces
+local function GlowLayout(w)
+    local lt = w.layoutType or (w.NineSlice and w.NineSlice.layoutType)
+    return lt and GLOW[lt]
 end
+
+local function ShowGlow(w, tabs)
+    local spec = w and GlowLayout(w)
+    local info = spec and NS.ATLAS[spec[1]]
+    if not info then
+        if glowFrame then glowFrame:Hide() end
+        return
+    end
+    if not glowFrame then
+        glowFrame = CreateFrame("Frame", nil, UIParent)
+        glowPieces = {}
+        for i = 1, 9 do glowPieces[i] = glowFrame:CreateTexture(nil, "BACKGROUND") end
+    end
+    local container = w.NineSlice or w
+    glowFrame:SetParent(w)
+    glowFrame:SetFrameStrata(w:GetFrameStrata())
+    local level = w:GetFrameLevel() + GLOW_LEVEL
+    for _, t in ipairs(tabs or {}) do
+        local b = t.button
+        if b:GetFrameStrata() == w:GetFrameStrata() then level = math.min(level, b:GetFrameLevel() - 1) end
+    end
+    glowFrame:SetFrameLevel(math.max(level, 0))
+    if glowFrame.vuiFor == w and glowFrame:IsShown() then return end
+    glowFrame.vuiFor = w
+    glowFrame:ClearAllPoints()
+    glowFrame:SetPoint("TOPLEFT", container, "TOPLEFT", spec[2], spec[3])
+    glowFrame:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", spec[4], spec[5])
+    -- Nine pieces from the art (pixels), drawn at half size (the texture's scale 0.5).
+    local file, aw, ah, l, r, t, b = info[1], info[2], info[3], info[4], info[5], info[6], info[7]
+    local cut, edge = spec[6], GLOW_EDGE
+    local xs = { 0, cut, aw - edge, aw }
+    local ys = { 0, cut, ah - edge, ah }
+    -- Piece boundaries on the frame: { side, offset } (half the art's pixels).
+    local X = { { "LEFT", 0 }, { "LEFT", cut / 2 }, { "RIGHT", -edge / 2 }, { "RIGHT", 0 } }
+    local Y = { { "TOP", 0 }, { "TOP", -cut / 2 }, { "BOTTOM", edge / 2 }, { "BOTTOM", 0 } }
+    local n = 0
+    for row = 1, 3 do
+        for col = 1, 3 do
+            n = n + 1
+            local p = glowPieces[n]
+            p:SetTexture("Interface\\AddOns\\VeritasUI_Gamepad\\Art\\" .. file)
+            p:SetTexCoord(l + (r - l) * xs[col] / aw, l + (r - l) * xs[col + 1] / aw,
+                t + (b - t) * ys[row] / ah, t + (b - t) * ys[row + 1] / ah)
+            p:ClearAllPoints()
+            local x1, y1, x2, y2 = X[col], Y[row], X[col + 1], Y[row + 1]
+            p:SetPoint("TOPLEFT", glowFrame, y1[1] .. x1[1], x1[2], y1[2])
+            p:SetPoint("BOTTOMRIGHT", glowFrame, y2[1] .. x2[1], x2[2], y2[2])
+        end
+    end
+    glowFrame:Show()
+end
+
+local hints = {}
 
 local function Hint(name, key, w)
     local f = hints[name]
@@ -219,13 +282,10 @@ local function Hint(name, key, w)
     f:Show()
 end
 
--- Called by Nav.lua each look: the windows L2 / R2 step through in order, the held one, and whether the controller
--- is in it (false: given back to the game). nil windows clears everything.
-function NS.RefreshFocusArt(windows, held, inWindow)
-    local glow = inWindow and Glow(held) or nil
-    if glowShown and glowShown ~= glow then glowShown:Hide() end
-    if glow then glow:Show() end
-    glowShown = glow
+-- Called by Nav.lua each look: the windows L2 / R2 step through in order, the held one, whether the controller
+-- is in it (false: given back to the game) and the held window's paged tabs. nil windows clears everything.
+function NS.RefreshFocusArt(windows, held, inWindow, tabs)
+    ShowGlow(inWindow and held or nil, tabs)
     for _, f in pairs(hints) do f:Hide() end
     if not (windows and held) then return end
     if not inWindow then
@@ -242,10 +302,7 @@ end
 
 -- The footer sits over the glow's edge (InputLegendPromptGroup.lua:71-74: one level above the glow).
 local function AboveGlow(f, window)
-    local g = Glow(window)
-    if g and g:GetFrameStrata() == window:GetFrameStrata() then
-        f:SetFrameLevel(math.max(window:GetFrameLevel() + 20, g:GetFrameLevel() + 1))
-    end
+    f:SetFrameLevel(window:GetFrameLevel() + GLOW_LEVEL + 1)
 end
 
 -- Called by Nav.lua each look (0.1 s, out of combat) with the window it drives, the highlighted button and the tabs

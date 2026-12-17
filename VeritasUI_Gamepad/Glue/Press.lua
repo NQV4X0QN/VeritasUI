@@ -426,13 +426,18 @@ header:SetAttribute("apply", [[
         end
     end
     self:SetAttribute("barstate", s)
-    -- Forever's focus toggle (TOGGLEUIFOCUS on View / the PlayStation touchpad = PADBACK, GAMEPAD_MENU_LEFT in
-    -- InputIconTexture.lua): while a window is open, out of combat and nothing held, PADBACK gives the controller
-    -- to the game or takes it back (Glue/Nav.lua VUIGP_NavFocus); otherwise the player's own binding (Open All Bags).
-    if s == 0 and t == 0 and w == 1 and self:GetAttribute("navcombat") ~= 1 then
-        self:SetBindingClick(true, "PADBACK", "VUIGP_NavFocus", "LeftButton")
-    else
-        self:ClearBinding("PADBACK")
+    -- Forever's focus toggle (TOGGLEUIFOCUS on View; on PlayStation Forever draws the touchpad for it,
+    -- GAMEPAD_MENU_LEFT in InputIconTexture.lua): while a window is open, out of combat and nothing held, it gives
+    -- the controller to the game or takes it back (Glue/Nav.lua VUIGP_NavFocus); otherwise the player's own
+    -- bindings. Which key the Mac reports for the touchpad and the PS button is unmeasured (owner 2026-12-16: the
+    -- touchpad did nothing with PADBACK alone; PADBACK is Open All Bags in his bindings), so all three take it.
+    local focusKeys = newtable("PADBACK", "PADSOCIAL", "PADSYSTEM")
+    for i = 1, 3 do
+        if s == 0 and t == 0 and w == 1 and self:GetAttribute("navcombat") ~= 1 then
+            self:SetBindingClick(true, focusKeys[i], "VUIGP_NavFocus", focusKeys[i])
+        else
+            self:ClearBinding(focusKeys[i])
+        end
     end
     -- The class action radial (Glue/Radial.lua) opens on R1+R2; it watches R2 here.
     if self:GetAttribute("radialcheck") then self:RunAttribute("radialcheck") end

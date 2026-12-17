@@ -582,7 +582,16 @@ end
 -- The focus toggle (Press.lua apply binds PADBACK to it while a window is open, out of combat). Applied on the
 -- next look (0.1 s).
 local focusToggle = CreateFrame("Button", "VUIGP_NavFocus", header or UIParent)
-focusToggle:SetScript("OnClick", function()
+focusToggle:RegisterForClicks("AnyUp")
+focusToggle:SetScript("OnClick", function(_, key)
+    -- TEMPORARY (test branch): which key reached the toggle (Press.lua binds the key name as the click's button),
+    -- VeritasUI_GamepadDB.focusTrace.
+    local db = _G.VeritasUI_GamepadDB
+    if db then
+        db.focusTrace = db.focusTrace or {}
+        table.insert(db.focusTrace, date("%H:%M:%S") .. " " .. tostring(key) .. " focus=" .. tostring(focus ~= nil))
+        if #db.focusTrace > 20 then table.remove(db.focusTrace, 1) end
+    end
     if not InCombatLockdown() and focus then uiOff = not uiOff end
 end)
 
@@ -665,7 +674,7 @@ watch:SetScript("OnUpdate", function(_, dt)
     UpdateTabs()
     -- Forever's prompt footer under the window, its glow, and L2 / R2 on the windows either side (Glue/Prompts.lua).
     if NS.RefreshNavFooter then NS.RefreshNavFooter(focus, current, pagedTabs) end
-    if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, true) end
+    if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, true, pagedTabs) end
 end)
 watch:RegisterEvent("PLAYER_REGEN_DISABLED")
 watch:SetScript("OnEvent", function()
