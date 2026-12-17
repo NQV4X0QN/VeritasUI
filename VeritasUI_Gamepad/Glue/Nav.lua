@@ -291,13 +291,62 @@ local function Neighbour(list, from, dir)
     return best or wide
 end
 
--- A window's tabs: Blizzard's two kinds. TabSystem tabs (TabSystemTemplates.lua: parent.tabs, tab:IsSelected())
--- and PanelTemplates tabs, named ...Tab<n> under a parent with numTabs (PanelTemplates_SetNumTabs), the selected
--- one disabled (SharedUIPanelTemplates.lua PanelTemplates_SelectTab: tab:Disable()). The numTabs test keeps other
--- "Tab"-named buttons out (the character sheet's sidebar tabs).
--- A window can hold more than one set (owner 2026-12-16: the spellbook's own category tabs mixed into
--- Specialization / Talents / Spellbook, so L1 skipped Talents). Tabs are grouped by their parent and the set nearest
--- the window's top level is the one the shoulders page, as Forever pages the window's main tabs.
+-- A window's tabs. Every Retail kind, from a source audit of every tabbed window (2026-12-16, owner: "go through every
+-- window with tabs"); each test reads only fields and methods Blizzard's own tab code defines:
+--   TabSystem  parent.tabs + GetTabID; selected IsSelected()            (TabSystemTemplates.lua:255, :272, :283-285)
+--   Panel      PanelTabButtonTemplate (LeftActive) owned by the nearest frame with numTabs, found through its Tabs
+--              array or "<owner>Tab<id>"; selected = owner.selectedTab == index (PanelTemplates_SetTab,
+--              SharedUIPanelTemplates.lua:308-311). Not "disabled": SetDisabledTabState disables too (:524), which
+--              broke Group Finder / Inspect / Friends / Garrison tabs, and digit-less names (Auction House, Adventure
+--              Guide, Customer Orders) and PvP scoreboards (tabs one frame below numTabs) were missed.
+--   Minimal    MinimalTabTemplate (Settings): selectedLeftTexture; selected IsSelected()   (MinimalTab.xml:3-12)
+--   RightSide  RightSideTabTemplate CheckButtons (Communities, Club Finder): iconTexture + IconOverlay; GetChecked()
+--   ArtTab     TabSystem art with no TabSystem (Professions specialisations / order types): SetTabSelected +
+--              LeftActive, no GetTabID; selected = .isSelected                  (TabSystemTemplates.lua:48)
+--   SideTab    SidePanelTabButton (map, Housing, Cooldown settings, new Social window): SelectedTexture +
+--              SetCustomOnMouseUpHandler; selected = SelectedTexture shown        (SidePanelTabButton.lua:66, :84-94)
+-- A window can hold more than one set (owner 2026-12-16: the spellbook's category tabs mixed into Specialization /
+-- Talents / Spellbook). Tabs are grouped by owner and the set nearest the window's top level is the one the
+-- shoulders page, as Forever pages the window's main tabs.
+local function IndexIn(list, b)
+    if type(list) ~= "table" then return end
+    for i, v in ipairs(list) do if v == b then return i end end
+end
+
+local function PanelOwner(b)
+    if not b.LeftActive then return end
+    local p = b:GetParent()
+    for _ = 1, 2 do
+        if not p then return end
+        if p.numTabs then
+            local index = IndexIn(p.Tabs, b) or IndexIn(b:GetParent().Tabs, b)
+            local name, owner = b:GetName(), p:GetName()
+            if not index and name and owner and name == owner .. "Tab" .. b:GetID() then index = b:GetID() end
+            if index then return p, index end
+        end
+        p = p:GetParent()
+    end
+end
+
+local function TabKind(f)
+    local parent = f:GetParent()
+    if f.SelectedTexture and type(f.SetCustomOnMouseUpHandler) == "function" then
+        return parent, f.SelectedTexture:IsShown()
+    end
+    if not f:IsObjectType("Button") then return end
+    if parent and type(parent.tabs) == "table" and f.GetTabID then
+        return parent, f.IsSelected and f:IsSelected() or false
+    end
+    local owner, index = PanelOwner(f)
+    if owner then
+        if owner.selectedTab ~= nil then return owner, owner.selectedTab == index end
+        return owner, f.LeftActive:IsShown()
+    end
+    if f.selectedLeftTexture and type(f.IsSelected) == "function" then return parent, f:IsSelected() end
+    if f:IsObjectType("CheckButton") and f.iconTexture and f.IconOverlay then return parent, f:GetChecked() end
+    if f.SetTabSelected and f.LeftActive and not f.GetTabID then return parent, f.isSelected and true or false end
+end
+
 local function Tabs(w)
     local groups, seen = {}, {}
     local function add(parent, button, selected, depth)
@@ -313,20 +362,8 @@ local function Tabs(w)
         if depth > 10 or seen[f] then return end
         seen[f] = true
         if (f.IsForbidden and f:IsForbidden()) or not f:IsVisible() then return end
-        local parent = f:GetParent()
-        if parent and type(parent.TabButtons) == "table" and not f:IsObjectType("Button") and f.SetChecked then
-            -- Selected = its SelectedTexture shown (SidePanelTabButton.lua SetChecked; there is no GetChecked).
-            add(parent, f, f.SelectedTexture and f.SelectedTexture:IsShown() or false, depth)
-        elseif f:IsObjectType("Button") then
-            local name = f:GetName() or ""
-            if parent and type(parent.tabs) == "table" and f.GetTabID then
-                add(parent, f, f.IsSelected and f:IsSelected() or false, depth)
-            -- Owner 2026-12-16 (navwhat): Collections' tabs sit on CollectionsJournal.TabContainer, which carries
-            -- numTabs but no global name, so the old "<parent name>Tab<n>" test missed them.
-            elseif parent and parent.numTabs and name:match("Tab%d+$") then
-                add(parent, f, not f:IsEnabled(), depth)
-            end
-        end
+        local owner, selected = TabKind(f)
+        if owner then add(owner, f, selected and true or false, depth) end
         for _, child in ipairs({ f:GetChildren() }) do walk(child, depth + 1) end
     end
     if w then walk(w, 0) end
