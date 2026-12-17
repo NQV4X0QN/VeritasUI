@@ -330,27 +330,6 @@ local function ShowTraced(traced)
         t:SetPoint("BOTTOMRIGHT", info.piece, "BOTTOMRIGHT", p[7], -p[8])
         t:Show()
     end
-    -- TEMPORARY (test branch): what each traced piece measures once laid out, VeritasUI_GamepadDB.glowTrace.
-    C_Timer.After(0.5, function()
-        local db = _G.VeritasUI_GamepadDB
-        if type(db) ~= "table" then return end
-        local root = glowFrame.vuiRoot
-        local out = { date("%H:%M:%S") .. " " .. tostring(root and root:GetName()) .. " glow "
-            .. glowFrame:GetFrameStrata() .. "/" .. glowFrame:GetFrameLevel()
-            .. " vis " .. tostring(glowFrame:IsVisible()) }
-        for _, slot in ipairs(TRACE_SLOTS) do
-            local t, info = tracePieces[slot], traced[slot]
-            local pc = info.piece
-            local ul, ut, _, _, _, _, lr, lb = t:GetTexCoord()
-            out[#out + 1] = string.format("%s key=%s atlas=%s piece %.2fx%.2f vis=%s a=%.2f | glow %.2fx%.2f vis=%s "
-                .. "uv %.3f,%.3f-%.3f,%.3f l=%s b=%s", slot, info.key, tostring(pc:GetAtlas()),
-                pc:GetWidth(), pc:GetHeight(), tostring(pc:IsVisible()), pc:GetAlpha(), t:GetWidth(), t:GetHeight(),
-                tostring(t:IsVisible()), ul, ut, lr, lb, tostring(t:GetLeft()), tostring(t:GetBottom()))
-        end
-        db.glowTrace = db.glowTrace or {}
-        db.glowTrace[#db.glowTrace + 1] = out
-        while #db.glowTrace > 6 do table.remove(db.glowTrace, 1) end
-    end)
 end
 
 local function HideTraced()
