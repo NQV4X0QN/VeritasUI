@@ -26,9 +26,20 @@ proxy:SetAttribute("type", "click")
 -- L1 / R1: the focused window's previous / next tab, clicked the same secure way.
 local tabPrev = CreateFrame("Button", "VUIGP_NavTabPrev", header or UIParent, "SecureActionButtonTemplate")
 local tabNext = CreateFrame("Button", "VUIGP_NavTabNext", header or UIParent, "SecureActionButtonTemplate")
+-- Side tabs (the map's Quests / Events / Legend: SidePanelTabButton.xml LargeSideTabButtonTemplate) are Frames
+-- driven by OnMouseDown / OnMouseUp, with no Click for the secure proxy to call (SecureTemplates.lua:561-562), so
+-- for those the proxy has no action and its PostClick runs the tab's own mouse scripts. That is AddOn code running
+-- the map's tab switch (tainted, unmeasured); clickable tabs keep the secure click.
 for _, b in ipairs({ tabPrev, tabNext }) do
     b:RegisterForClicks("AnyDown")
     b:SetAttribute("type", "click")
+    b:SetScript("PostClick", function(self)
+        local f = self.mouseTarget
+        if not f or not f:IsVisible() then return end
+        local down, up = f:GetScript("OnMouseDown"), f:GetScript("OnMouseUp")
+        if down then pcall(down, f, "LeftButton") end
+        if up then pcall(up, f, "LeftButton", true) end
+    end)
 end
 
 local pointer = CreateFrame("Frame", "VUIGP_NavPointer", UIParent)
@@ -198,8 +209,11 @@ local function Tabs(w)
         if depth > 10 or seen[f] then return end
         seen[f] = true
         if (f.IsForbidden and f:IsForbidden()) or not f:IsVisible() then return end
-        if f:IsObjectType("Button") then
-            local parent = f:GetParent()
+        local parent = f:GetParent()
+        if parent and type(parent.TabButtons) == "table" and not f:IsObjectType("Button") and f.SetChecked then
+            -- Selected = its SelectedTexture shown (SidePanelTabButton.lua SetChecked; there is no GetChecked).
+            add(parent, f, f.SelectedTexture and f.SelectedTexture:IsShown() or false, depth)
+        elseif f:IsObjectType("Button") then
             local name = f:GetName() or ""
             if parent and type(parent.tabs) == "table" and f.GetTabID then
                 add(parent, f, f.IsSelected and f:IsSelected() or false, depth)
@@ -219,10 +233,21 @@ local function Tabs(w)
         end
     end
     local tabs = best and best.tabs or {}
+    -- A column of tabs pages top to bottom, a row left to right.
+    local minX, maxX, minY, maxY
+    for _, t in ipairs(tabs) do
+        local x, y = t.button:GetCenter()
+        x, y = x or 0, y or 0
+        minX, maxX = math.min(minX or x, x), math.max(maxX or x, x)
+        minY, maxY = math.min(minY or y, y), math.max(maxY or y, y)
+    end
+    local vertical = minX and (maxY - minY) > (maxX - minX)
     table.sort(tabs, function(a, b)
-        local ax, bx = a.button:GetLeft() or 0, b.button:GetLeft() or 0
-        if math.abs(ax - bx) > 2 then return ax < bx end
-        return (a.button:GetTop() or 0) > (b.button:GetTop() or 0)
+        local ax, ay = a.button:GetCenter()
+        local bx, by = b.button:GetCenter()
+        if vertical then return (ay or 0) > (by or 0) end
+        if math.abs((ax or 0) - (bx or 0)) > 2 then return (ax or 0) < (bx or 0) end
+        return (ay or 0) > (by or 0)
     end)
     return tabs
 end
@@ -235,8 +260,13 @@ local function UpdateTabs()
     for i, t in ipairs(tabs) do if t.selected then sel = i end end
     local on = #tabs > 1 and sel ~= nil
     if on then
-        tabPrev:SetAttribute("clickbutton", tabs[(sel - 2) % #tabs + 1].button)
-        tabNext:SetAttribute("clickbutton", tabs[sel % #tabs + 1].button)
+        for p, target in pairs({ [tabPrev] = tabs[(sel - 2) % #tabs + 1].button,
+            [tabNext] = tabs[sel % #tabs + 1].button }) do
+            local clickable = target:IsObjectType("Button")
+            p:SetAttribute("type", clickable and "click" or nil)
+            p:SetAttribute("clickbutton", clickable and target or nil)
+            p.mouseTarget = not clickable and target or nil
+        end
     end
     if on ~= tabsOn then
         tabsOn = on
