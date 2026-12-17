@@ -23,6 +23,14 @@ local proxy = CreateFrame("Button", "VUIGP_NavClick", header or UIParent, "Secur
 proxy:RegisterForClicks("AnyDown")
 proxy:SetAttribute("type", "click")
 
+-- L1 / R1: the focused window's previous / next tab, clicked the same secure way.
+local tabPrev = CreateFrame("Button", "VUIGP_NavTabPrev", header or UIParent, "SecureActionButtonTemplate")
+local tabNext = CreateFrame("Button", "VUIGP_NavTabNext", header or UIParent, "SecureActionButtonTemplate")
+for _, b in ipairs({ tabPrev, tabNext }) do
+    b:RegisterForClicks("AnyDown")
+    b:SetAttribute("type", "click")
+end
+
 local pointer = CreateFrame("Frame", "VUIGP_NavPointer", UIParent)
 pointer:SetSize(32, 32)
 pointer:SetFrameStrata("TOOLTIP")
@@ -168,6 +176,55 @@ local function Neighbour(list, from, dir)
     return best or wide
 end
 
+-- A window's tabs: Blizzard's two kinds. TabSystem tabs (TabSystemTemplates.lua: parent.tabs, tab:IsSelected())
+-- and PanelTemplates tabs, named <Window>Tab<n> on a window with numTabs (PanelTemplates_SetNumTabs), the selected
+-- one disabled (SharedUIPanelTemplates.lua PanelTemplates_SelectTab: tab:Disable()). The name test keeps other
+-- "Tab"-named buttons out (the character sheet's sidebar tabs).
+local function Tabs(w)
+    local tabs, seen = {}, {}
+    local function walk(f, depth)
+        if depth > 10 or seen[f] then return end
+        seen[f] = true
+        if (f.IsForbidden and f:IsForbidden()) or not f:IsVisible() then return end
+        if f:IsObjectType("Button") then
+            local parent = f:GetParent()
+            local name = f:GetName() or ""
+            if parent and type(parent.tabs) == "table" and f.GetTabID then
+                tabs[#tabs + 1] = { button = f, selected = f.IsSelected and f:IsSelected() or false }
+            elseif parent and parent.numTabs and parent:GetName()
+                and name:match("^" .. parent:GetName() .. "Tab%d+$") then
+                tabs[#tabs + 1] = { button = f, selected = not f:IsEnabled() }
+            end
+        end
+        for _, child in ipairs({ f:GetChildren() }) do walk(child, depth + 1) end
+    end
+    if w then walk(w, 0) end
+    table.sort(tabs, function(a, b)
+        local ax, bx = a.button:GetLeft() or 0, b.button:GetLeft() or 0
+        if math.abs(ax - bx) > 2 then return ax < bx end
+        return (a.button:GetTop() or 0) > (b.button:GetTop() or 0)
+    end)
+    return tabs
+end
+
+local tabsOn = false
+local function UpdateTabs()
+    if not header or InCombatLockdown() then return end
+    local tabs = Tabs(focus)
+    local sel
+    for i, t in ipairs(tabs) do if t.selected then sel = i end end
+    local on = #tabs > 1 and sel ~= nil
+    if on then
+        tabPrev:SetAttribute("clickbutton", tabs[(sel - 2) % #tabs + 1].button)
+        tabNext:SetAttribute("clickbutton", tabs[sel % #tabs + 1].button)
+    end
+    if on ~= tabsOn then
+        tabsOn = on
+        header:SetAttribute("navtabs", on and 1 or 0)
+        if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
+    end
+end
+
 local function SetActive(on)
     if not header or on == active or InCombatLockdown() then return end
     active = on
@@ -268,6 +325,7 @@ watch:SetScript("OnUpdate", function(_, dt)
     end
     if not current or not Contains(list, current) then Select(FirstButton(list)) end
     SetActive(true)
+    UpdateTabs()
 end)
 watch:RegisterEvent("PLAYER_REGEN_DISABLED")
 watch:SetScript("OnEvent", function()

@@ -359,6 +359,17 @@ header:SetAttribute("apply", [[
         if self:GetAttribute("rkey") == 1 then
             self:SetBindingClick(true, m .. "PADRTRIGGER", nav and "VUIGP_NavNext" or "VUIGP_ModR", "LeftButton")
         end
+        -- Forever pages a window's tabs with the shoulders (FrameControlsManager / TabIndicators); with the
+        -- highlight in a window that has tabs, L1 / R1 click the previous / next tab, else they target as usual.
+        local navtabs = nav and self:GetAttribute("navtabs") == 1
+        local lbtn = self:GetAttribute("lshoulderbtn")
+        if navtabs then
+            self:SetBindingClick(true, m .. "PADLSHOULDER", "VUIGP_NavTabPrev", "LeftButton")
+            self:SetBindingClick(true, m .. "PADRSHOULDER", "VUIGP_NavTabNext", "LeftButton")
+        else
+            if lbtn then self:SetBindingClick(true, m .. "PADLSHOULDER", lbtn, "LeftButton") end
+            self:SetBindingClick(true, m .. "PADRSHOULDER", "VUIGP_ModRS", "LeftButton")
+        end
         if s == 0 and t > 0 then
             for i = 1, 8 do
                 self:SetBindingClick(true, m .. keys[i], "VUIGP_Tgt" .. t .. "_" .. i, "LeftButton")
@@ -655,6 +666,7 @@ function NS.SetPressPath(on)
         b:SetAttribute("macrotext", macro)
     end
     local lmod = EmulatedModifier("PADLSHOULDER")
+    header:SetAttribute("lshoulderbtn", (lmod and tapL or shoulderL):GetName())
     for _, m in ipairs(MODS) do
         SetOverrideBindingClick(header, true, m .. "PADLSHOULDER", (lmod and tapL or shoulderL):GetName(),
             "LeftButton")
