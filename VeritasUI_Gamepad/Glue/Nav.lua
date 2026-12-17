@@ -22,6 +22,15 @@ local header = NS.pressHeader
 local proxy = CreateFrame("Button", "VUIGP_NavClick", header or UIParent, "SecureActionButtonTemplate")
 proxy:RegisterForClicks("AnyDown")
 proxy:SetAttribute("type", "click")
+-- Mouse-script widgets (no Click: the quest log's track checkbox, QuestMapFrame.lua:2341 OnMouseUp) get their own
+-- mouse scripts run from here after the (empty) secure click -- AddOn code, so only for such widgets.
+local function RunMouse(f, button)
+    if not f or not f:IsVisible() then return end
+    local down, up = f:GetScript("OnMouseDown"), f:GetScript("OnMouseUp")
+    if down then pcall(down, f, button) end
+    if up then pcall(up, f, button, true) end
+end
+proxy:SetScript("PostClick", function(self, button) RunMouse(self.mouseTarget, button) end)
 
 -- L1 / R1: the focused window's previous / next tab, clicked the same secure way.
 local tabPrev = CreateFrame("Button", "VUIGP_NavTabPrev", header or UIParent, "SecureActionButtonTemplate")
@@ -122,8 +131,11 @@ local function Candidates(w)
         if depth > 14 or #out >= 600 or seen[f] then return end
         seen[f] = true
         if (f.IsForbidden and f:IsForbidden()) or not f:IsVisible() then return end
-        if f:IsObjectType("Button") and f:IsMouseEnabled() and f:IsEnabled() and f:GetWidth() > 2 then
-            out[#out + 1] = f
+        if f:IsObjectType("Button") then
+            if f:IsMouseEnabled() and f:IsEnabled() and f:GetWidth() > 2 then out[#out + 1] = f end
+        elseif f:IsMouseEnabled() and f:GetScript("OnMouseUp") and f:GetWidth() > 2 and f:GetWidth() <= 80
+            and f:GetHeight() <= 80 then
+            out[#out + 1] = f       -- a small mouse-script widget (checkbox, side tab)
         end
         for _, child in ipairs({ f:GetChildren() }) do walk(child, depth + 1) end
     end
@@ -177,7 +189,25 @@ local function Select(b)
         return
     end
     current = b
-    proxy:SetAttribute("clickbutton", b)
+    -- What A / X press. A button that only passes its clicks to its parent (propagateMouseInput, no OnClick of its
+    -- own: the quest log's +/- CollapseButtonTemplate, ListTemplates.xml:3) would ignore Click(), so its parent is
+    -- clicked, as the mouse does. A widget without Click runs its mouse scripts (RunMouse above).
+    local target = b
+    while target and target:IsObjectType("Button") and not target:GetScript("OnClick") do
+        local ok, passes = pcall(target.GetPropagateMouseClicks, target)
+        local parent = target:GetParent()
+        if not (ok and passes and parent and parent:IsObjectType("Button")) then break end
+        target = parent
+    end
+    if target:IsObjectType("Button") then
+        proxy:SetAttribute("type", "click")
+        proxy:SetAttribute("clickbutton", target)
+        proxy.mouseTarget = nil
+    else
+        proxy:SetAttribute("type", nil)
+        proxy:SetAttribute("clickbutton", nil)
+        proxy.mouseTarget = target
+    end
     pcall(b.LockHighlight, b)
     -- Blizzard's own pointer position: its RIGHT on the button's LEFT, 10 in (SmartNavigation.xml cursorOffsetX,
     -- SmartNavigation.lua UpdateCursorPosition).
