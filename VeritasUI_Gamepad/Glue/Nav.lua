@@ -109,6 +109,12 @@ if art.Icon then art.Icon:SetFrameStrata("TOOLTIP") end
 local current, active, focus = nil, false, nil
 local known = {}            -- windows open at the last look, to notice a new one
 
+NS.navMenus = {}
+if EventRegistry then
+    EventRegistry:RegisterCallback("MenuProxy.OnShow", function(_, m) NS.navMenus[m] = true end, NS.navMenus)
+    EventRegistry:RegisterCallback("MenuProxy.OnHide", function(_, m) NS.navMenus[m] = nil end, NS.navMenus)
+end
+
 local function OpenWindows()
     local list, seen = {}, {}
     local function add(f)
@@ -122,19 +128,13 @@ local function OpenWindows()
     add(ContainerFrameCombinedBags)
     for i = 1, NUM_CONTAINER_FRAMES or 13 do add(_G["ContainerFrame" .. i]) end
     for _, name in ipairs(UISpecialFrames or {}) do add(_G[name]) end
-    -- Blizzard's menus (dropdowns, the minimap's tracking menu): private to Blizzard_Menu (Menu.lua:2667-2712 hands
-    -- out proxies only), so found as what they are: UIParent children with a ScrollBox at FULLSCREEN_DIALOG or
-    -- TOOLTIP strata (Menu.lua:2243-2257), looked for only while the manager says one is open.
-    local manager = _G.Menu and _G.Menu.GetManager and _G.Menu.GetManager()
-    if manager and manager:IsAnyMenuOpen() then
-        -- Forbidden children (owner 2026-12-16: Lua error on GetFrameStrata of one) are skipped first.
-        for _, c in ipairs({ UIParent:GetChildren() }) do
-            if not c:IsForbidden() and c:IsShown() and c.ScrollBox then
-                local strata = c:GetFrameStrata()
-                if strata == "FULLSCREEN_DIALOG" or strata == "TOOLTIP" then add(c) end
-            end
-        end
-    end
+    -- Popups (Log Out's Cancel, owner 2026-12-16: no way to reach it): StaticPopup1-4 (GameDialog.xml:348-363).
+    for i = 1, 4 do add(_G["StaticPopup" .. i]) end
+    -- Blizzard's menus (dropdowns, the minimap's tracking menu): their frames have no parent (Menu.lua:2187
+    -- SetParent(nil); AcquireMenu only copies UIParent's scale, :2278), so they are not UIParent children (owner
+    -- 2026-12-16: no pointer in the tracking menu). Each one announces itself (Menu.lua:1848 / 1852
+    -- EventRegistry "MenuProxy.OnShow" / "MenuProxy.OnHide").
+    for m in pairs(NS.navMenus) do add(m) end
     return list
 end
 
@@ -450,7 +450,9 @@ end
 -- merchant the bags open with it), then the backpack (owner 2026-12-16: Open All Bags put the focus on the reagent
 -- bag), then any other; if the focused one closed, the first open one in screen order.
 local function FocusRank(w)
-    if w.ScrollBox and w:GetFrameStrata() ~= "MEDIUM" and w:GetFrameStrata() ~= "HIGH" then return 4 end  -- a menu
+    local name = w:GetName() or ""
+    if name:match("^StaticPopup%d$") then return 5 end                                      -- a popup
+    if NS.navMenus[w] then return 4 end                                                      -- a menu
     for _, key in ipairs(PANEL_SLOTS) do if GetUIPanel(key) == w then return 3 end end
     if w == ContainerFrameCombinedBags then return 2 end
     local bag = w.GetBagID and w:GetBagID()

@@ -18,6 +18,25 @@ local _, NS = ...
 -- luacheck: globals VUIGP_GamepadRadial MainMenuBarBackpackButton GameTimeFrame TimeManagerClockButton
 -- luacheck: globals QuickJoinToastButton IsBagOpen BINDING_NAME_TOGGLEHOUSINGDASHBOARD ADVENTURE_JOURNAL ACHIEVEMENTS
 
+-- Radial icons drawn from files shipped in Art/, the same path as Forever's own radial icons (Atlas.lua). Owner
+-- 2026-12-16: PvP drew a black corner through Retail's own Crosshair_PVP_128, and Housing / Achievements drew
+-- nothing / a wrong crop through their micro buttons' textures. 7958581 is the crosshair sheet (512x256; PvP at
+-- 1-129, 1-129 and Unable-PvP at 131-259, UiTextureAtlasMember 37736 / 37741); radial-retail.tga holds Retail's
+-- Housing micro-button house (ui-hud-micromenu-housing-up/down/disabled-2x, 64x82) and the Achievements frame's
+-- shield (ui-achievement-shield-nopoints / -desaturated, 60x56), cut at their own pixels.
+do
+    local A = NS.ATLAS
+    A["Crosshair_PVP_128"] = { "7958581", 128, 128, 1 / 512, 129 / 512, 1 / 256, 129 / 256, false, false }
+    A["Crosshair_UnablePVP_128"] = { "7958581", 128, 128, 131 / 512, 259 / 512, 1 / 256, 129 / 256, false, false }
+    local function cut(x, y, w, h) return { "radial-retail.tga", w, h, x / 256, (x + w) / 256, y / 128, (y + h) / 128,
+        false, false } end
+    A["vuigp-radial-housing"] = cut(0, 0, 64, 82)
+    A["vuigp-radial-housing-down"] = cut(64, 0, 64, 82)
+    A["vuigp-radial-housing-disabled"] = cut(128, 0, 64, 82)
+    A["vuigp-radial-achievements"] = cut(192, 0, 60, 56)
+    A["vuigp-radial-achievements-disabled"] = cut(192, 60, 60, 56)
+end
+
 local header = NS.pressHeader
 if not header then return end
 local mods = NS.pressMods
@@ -154,7 +173,7 @@ end)
 -- Retail windows Forever's radial lacks (owner 2026-12-16): Housing Dashboard in place of Legacy (Forever-only,
 -- LegacyMicroButton), and Adventure Guide and Achievements on the right page, so the micro menu can go. Built with
 -- the radial's own micro-button handler class, taken from an existing entry (the class is local to the port).
--- Forever has art for the Adventure Guide only; the other two use their Retail micro-button art.
+-- Forever has art for the Adventure Guide only; the other two draw Retail's art from Art/ (top of this file).
 local added = false
 local function AddEntries()
     local radial = VUIGP_GamepadRadial
@@ -165,28 +184,11 @@ local function AddEntries()
     if added or not (class and class.Create and pages) then return end
     added = true
     local function shown(f) return f and f:IsShown() end
-    -- The micro button's own textures, whatever atlas names it uses (owner 2026-12-16: "UI-HUD-MicroMenu-Housing-Up"
-    -- drew nothing and left the label adrift). A function icon is the radial's own option (SetIcon, kind
-    -- "function", 38x38).
-    local function micro(button)
-        local function from(getter)
-            return function(tex)
-                local t = button[getter] and button[getter](button)
-                local atlas = t and t:GetAtlas()
-                if atlas then
-                    tex:SetAtlas(atlas)
-                elseif t then
-                    tex:SetTexture(t:GetTexture())
-                    tex:SetTexCoord(t:GetTexCoord())
-                end
-            end
-        end
-        return { up = from("GetNormalTexture"), down = from("GetPushedTexture"), disabled = from("GetDisabledTexture") }
-    end
     if _G.HousingMicroButton then
         options.housing = class.Create(_G.HousingMicroButton, { label = BINDING_NAME_TOGGLEHOUSINGDASHBOARD,
             isOpen = function() return shown(_G.HousingDashboardFrame) end,
-            icons = micro(_G.HousingMicroButton) })
+            icons = { up = "vuigp-radial-housing", down = "vuigp-radial-housing-down",
+                disabled = "vuigp-radial-housing-disabled" } })
     end
     if _G.EJMicroButton then
         options.adventure = class.Create(_G.EJMicroButton, { label = ADVENTURE_JOURNAL,
@@ -197,7 +199,8 @@ local function AddEntries()
     if _G.AchievementMicroButton then
         options.achievements = class.Create(_G.AchievementMicroButton, { label = ACHIEVEMENTS,
             isOpen = function() return shown(_G.AchievementFrame) end,
-            icons = micro(_G.AchievementMicroButton) })
+            icons = { up = "vuigp-radial-achievements", down = "vuigp-radial-achievements",
+                disabled = "vuigp-radial-achievements-disabled" } })
     end
     for _, page in ipairs(pages) do
         for i = 1, 8 do
