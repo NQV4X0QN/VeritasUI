@@ -258,6 +258,20 @@ local function Select(b)
     ShowTooltip(b)
 end
 
+-- The arrow on something that is not a navigator button (Glue/Prompts.lua: the chat edit box), while the navigator
+-- has nothing selected.
+function NS.NavPointAt(f)
+    if current then return end
+    pointer:ClearAllPoints()
+    if f then
+        pointer:SetPoint("RIGHT", f, "LEFT", 10, 0)
+        pointer:Show()
+        if art.IntroAnim then art.IntroAnim:Play() end
+    else
+        pointer:Hide()
+    end
+end
+
 local function Contains(list, b)
     for _, c in ipairs(list) do if c == b then return true end end
 end

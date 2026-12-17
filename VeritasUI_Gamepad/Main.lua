@@ -208,6 +208,7 @@ local function Apply()
     VUIGP_InputUtil.SetGamepadUI(db.enabled)
     if db.enabled then NS.SetPressPath(true) end
     if NS.SetNavPath then NS.SetNavPath(db.enabled) end
+    if NS.SetChatPromptsPath then NS.SetChatPromptsPath(db.enabled) end
     if NS.SetMenuRadialPath then NS.SetMenuRadialPath(db.enabled) end
     SetGamepadLayout(db.enabled)
 end

@@ -137,7 +137,8 @@ local function Hide()
 end
 
 -- Tabs the window's top row or column does not own: Retail's PanelTabs hang under the window from its left side.
--- Owner 2026-12-16: the legend goes under the window as in Forever, on the side away from bottom tabs.
+-- Owner 2026-12-16 (talents, character): the legend goes under those tabs, at the window's left -- beside them it
+-- jumped as each tab resized the window, and on a wide window it sat far from the tabs being read.
 local function BottomTabs(window, tabs)
     if not tabs or #tabs < 2 or tabs.vertical then return end
     local bottom = window:GetBottom()
@@ -148,15 +149,16 @@ end
 
 -- L1 / R1 glyphs at the two ends of the tabs the shoulders page (Forever: TabIndicators, L1 before the first tab and
 -- R1 after the last; above / below for a column of side tabs, left / right for a row).
-local function ShowIndicators(window, tabs)
-    for _, f in pairs(indicators) do f:Hide() end
+local function ShowIndicators(window, tabs, store)
+    store = store or indicators
+    for _, f in pairs(store) do f:Hide() end
     if not tabs or #tabs < 2 then return end
     for side, key in pairs({ L = "GAMEPAD_SHOULDER_LEFT", R = "GAMEPAD_SHOULDER_RIGHT" }) do
-        local f = indicators[side]
+        local f = store[side]
         if not f then
             f = CreateFrame("Frame", nil, UIParent, "VUIGP_InputPromptOneIconTemplate")
             f:SetPromptInputIconKey(1, _G[key])
-            indicators[side] = f
+            store[side] = f
         end
         f:SetParent(window)
         f:SetFrameStrata(window:GetFrameStrata())
@@ -201,20 +203,159 @@ function NS.RefreshNavFooter(window, button, tabs)
     legend:RefreshWithPromptedBindings(prompts)
     legend:ClearAllPoints()
     if low then
-        -- Right of the tabs; below them if the window is too narrow for both.
-        local tabsRight = low[#low].button:GetRight() or 0
-        local width = legend:GetWidth() or 0
-        local right = window:GetRight() or 0
-        if right - width >= tabsRight + 30 then     -- room for the R1 glyph after the last tab
-            legend:SetPoint("TOPRIGHT", window, "BOTTOMRIGHT", 0, 0)
-        else
-            local drop = (window:GetBottom() or 0) - (low[1].button:GetBottom() or 0)
-            legend:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 0, -drop)
-        end
+        local lowest = window:GetBottom() or 0      -- the selected tab hangs lowest
+        for _, t in ipairs(low) do lowest = math.min(lowest, t.button:GetBottom() or lowest) end
+        legend:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 0, -((window:GetBottom() or 0) - lowest) - 2)
     else
         legend:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 0, 0)
     end
     legend:Show()
     ShowIndicators(window, tabs)
     shownKey = key
+end
+
+-- Chat ---------------------------------------------------------------------------------------------------------------
+-- Forever's chat window with the controller (FloatingChatFrame.lua FocusGamepad / CreateFooter): text kept shown
+-- (SetFading false, FCF_FadeInChatFrame), the cursor's arrow on the edit box, a legend at the edit box's BOTTOMLEFT
+-- with A Send (editBox:SendMessage), X Chat Channels (ToggleChannelFrame), Y Tab Settings (FCF_Tab_SetupMenu on the
+-- window's tab) and B Back, and L1 / R1 paging the dock's tabs (FloatingChatFrameDockMixin SelectPrev/NextWindow ->
+-- FCFDock_SelectWindow) with their glyphs at the tab row's ends. Owner 2026-12-16: nothing showed under Retail's
+-- chat. Here it is shown while a chat edit box has the keyboard (the radial's Chat, or Enter).
+-- Keys: the edit box holds the keyboard, so the bars' bindings do not run. Two listeners, whichever the game feeds
+-- (unmeasured which): our own frame taking the pad's buttons (EnableGamePadButton, protected: out of combat), and the
+-- edit box's own OnKeyDown (post-hook). Both are hardware presses, which sending a message needs.
+-- luacheck: globals ChatFrameUtil GENERAL_CHAT_DOCK FCFDock_GetSelectedWindow FCFDock_SelectWindow ToggleChannelFrame
+-- luacheck: globals FCF_Tab_SetupMenu FCFTab_GetChatTabByID FCF_FadeInChatFrame CURRENT_CHAT_FRAME_ID ChannelFrame
+-- luacheck: globals ACTION_LABEL_SEND ACTION_LABEL_CHAT_CHANNELS ACTION_LABEL_TAB_SETTINGS GAMEPAD_FACE_TOP
+
+local chatLegend, chatIndicators, chatBox, chatFrameShown = nil, {}, nil, nil
+NS.chatPadTrace = {}        -- TEMPORARY (test branch): which listener saw which key, VeritasUI_GamepadDB.chatPadTrace
+
+local function DockFrames()
+    local dock = GENERAL_CHAT_DOCK
+    return dock and dock.DOCKED_CHAT_FRAMES or {}
+end
+
+local function StepTab(step)
+    local frames = DockFrames()
+    local selected = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
+    for i, f in ipairs(frames) do
+        if f == selected and frames[i + step] then
+            FCFDock_SelectWindow(GENERAL_CHAT_DOCK, frames[i + step])
+            return
+        end
+    end
+end
+
+local lastKey, lastAt
+local function ChatKey(key, source)
+    local box = chatBox
+    if not (box and box:HasFocus()) then return end
+    local now = GetTime()
+    if key == lastKey and now == lastAt then return end     -- both listeners saw the same press
+    lastKey, lastAt = key, now
+    table.insert(NS.chatPadTrace, source .. " " .. key)
+    if #NS.chatPadTrace > 40 then table.remove(NS.chatPadTrace, 1) end
+    local db = _G.VeritasUI_GamepadDB
+    if db then db.chatPadTrace = NS.chatPadTrace end
+    if key == "PAD1" then
+        box:SendMessage()
+    elseif key == "PAD2" then
+        box:ClearChat()
+    elseif key == "PAD3" then
+        if ChannelFrame and not ChannelFrame:IsShown() and ChannelFrame.SetShouldReturnToChat then
+            ChannelFrame:SetShouldReturnToChat(true)
+        end
+        ToggleChannelFrame()
+    elseif key == "PAD4" then
+        local frame = box.chatFrame
+        local tab = frame and FCFTab_GetChatTabByID(frame:GetID())
+        if tab then
+            CURRENT_CHAT_FRAME_ID = frame:GetID()
+            FCF_Tab_SetupMenu(tab)
+        end
+    elseif key == "PADLSHOULDER" then
+        StepTab(-1)
+    elseif key == "PADRSHOULDER" then
+        StepTab(1)
+    end
+end
+
+local pad = CreateFrame("Frame", "VUIGP_ChatPad", UIParent)
+pad:SetScript("OnGamePadButtonDown", function(_, key) ChatKey(key, "pad") end)
+local hookedBoxes = {}
+
+local function ChatTabs()
+    local frames = DockFrames()
+    if #frames < 2 then return end
+    local tabs = {}
+    for _, f in ipairs(frames) do
+        local tab = _G[f:GetName() .. "Tab"]
+        if tab and tab:IsShown() then tabs[#tabs + 1] = { button = tab } end
+    end
+    if #tabs > 1 then tabs.vertical = false; return tabs end
+end
+
+local function ChatEnd()
+    if chatLegend then chatLegend:Hide() end
+    for _, f in pairs(chatIndicators) do f:Hide() end
+    if chatFrameShown then
+        chatFrameShown:SetFading(true)
+        if chatFrameShown.ResetAllFadeTimes then chatFrameShown:ResetAllFadeTimes() end
+        chatFrameShown = nil
+    end
+    if NS.NavPointAt then NS.NavPointAt(nil) end
+    if not InCombatLockdown() then pad:EnableGamePadButton(false) end
+    chatBox = nil
+end
+
+local chatWatch = CreateFrame("Frame")
+local chatElapsed = 0
+chatWatch:SetScript("OnUpdate", function(_, dt)
+    chatElapsed = chatElapsed + dt
+    if chatElapsed < 0.1 then return end
+    chatElapsed = 0
+    local box = ChatFrameUtil and ChatFrameUtil.GetActiveWindow and ChatFrameUtil.GetActiveWindow()
+    if not (box and box:HasFocus()) or InCombatLockdown() then
+        if chatBox then ChatEnd() end
+        return
+    end
+    if box == chatBox then return end
+    if chatBox then ChatEnd() end
+    chatBox = box
+    if not hookedBoxes[box] then
+        hookedBoxes[box] = true
+        box:HookScript("OnKeyDown", function(_, key) ChatKey(key, "edit") end)
+    end
+    pad:EnableGamePadButton(true)
+    local frame = box.chatFrame
+    if frame then
+        frame:SetFading(false)
+        FCF_FadeInChatFrame(frame)
+        chatFrameShown = frame
+    end
+    if not chatLegend then
+        chatLegend = VUIGP_InputPromptLegends.CreateInputLegend(UIParent, "VUIGP_ChatFooterLegend", false)
+        for _, k in ipairs(ORDER) do
+            chatLegend:GetOrCreatePromptFrameUsingTemplateAndInputs("StandardOneIcon", { _G[k] },
+                GAMEPAD_PROMPT_DIVIDER_SLASH)
+        end
+    end
+    chatLegend:SetFrameStrata("DIALOG")
+    chatLegend:RefreshWithPromptedBindings({ Prompt(GAMEPAD_FACE_BOTTOM, ACTION_LABEL_SEND),
+        Prompt(GAMEPAD_FACE_LEFT, ACTION_LABEL_CHAT_CHANNELS), Prompt(GAMEPAD_FACE_TOP, ACTION_LABEL_TAB_SETTINGS),
+        Prompt(GAMEPAD_FACE_RIGHT, FRAME_ACTION_BACK) })
+    chatLegend:ClearAllPoints()
+    chatLegend:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, 0)
+    chatLegend:Show()
+    ShowIndicators(frame or box, ChatTabs(), chatIndicators)
+    if NS.NavPointAt then NS.NavPointAt(box) end
+end)
+chatWatch:RegisterEvent("PLAYER_REGEN_DISABLED")
+chatWatch:SetScript("OnEvent", function() if chatBox then ChatEnd() end end)
+chatWatch:Hide()
+
+function NS.SetChatPromptsPath(on)
+    chatWatch:SetShown(on)
+    if not on and chatBox then ChatEnd() end
 end
