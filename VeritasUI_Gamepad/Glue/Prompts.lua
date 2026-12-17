@@ -216,7 +216,8 @@ end
 
 -- Chat ---------------------------------------------------------------------------------------------------------------
 -- Forever's chat window with the controller (FloatingChatFrame.lua FocusGamepad / CreateFooter): text kept shown
--- (SetFading false, FCF_FadeInChatFrame), the cursor's arrow on the edit box, a legend at the edit box's BOTTOMLEFT
+-- (SetFading false; not FCF_FadeInChatFrame -- Blizzard's shared UIFrameFade from AddOn code, landmine 33), the
+-- arrow on the edit box, a legend at the edit box's BOTTOMLEFT
 -- with A Send (editBox:SendMessage), X Chat Channels (ToggleChannelFrame), Y Tab Settings (FCF_Tab_SetupMenu on the
 -- window's tab) and B Back, and L1 / R1 paging the dock's tabs (FloatingChatFrameDockMixin SelectPrev/NextWindow ->
 -- FCFDock_SelectWindow) with their glyphs at the tab row's ends. Owner 2026-12-16: nothing showed under Retail's
@@ -225,7 +226,8 @@ end
 -- (unmeasured which): our own frame taking the pad's buttons (EnableGamePadButton, protected: out of combat), and the
 -- edit box's own OnKeyDown (post-hook). Both are hardware presses, which sending a message needs.
 -- luacheck: globals ChatFrameUtil GENERAL_CHAT_DOCK FCFDock_GetSelectedWindow FCFDock_SelectWindow ToggleChannelFrame
--- luacheck: globals FCF_Tab_SetupMenu FCFTab_GetChatTabByID FCF_FadeInChatFrame CURRENT_CHAT_FRAME_ID ChannelFrame
+-- luacheck: globals FCF_Tab_SetupMenu FCFTab_GetChatTabByID CURRENT_CHAT_FRAME_ID ChannelFrame FrameUtil
+-- luacheck: globals FrameUtilQuadrantEnum
 -- luacheck: globals ACTION_LABEL_SEND ACTION_LABEL_CHAT_CHANNELS ACTION_LABEL_TAB_SETTINGS GAMEPAD_FACE_TOP
 
 local chatLegend, chatIndicators, chatBox, chatFrameShown = nil, {}, nil, nil
@@ -272,7 +274,24 @@ local function ChatKey(key, source)
         local tab = frame and FCFTab_GetChatTabByID(frame:GetID())
         if tab then
             CURRENT_CHAT_FRAME_ID = frame:GetID()
-            FCF_Tab_SetupMenu(tab)
+            local menu = FCF_Tab_SetupMenu(tab)
+            -- Retail puts a context menu at the mouse cursor unless the gamepad UI is on; Forever's gamepad path
+            -- puts it beside its owner, the side by the owner's screen quadrant (Menu.lua:2630-2643). Owner
+            -- 2026-12-16: the tab menu opened mid-screen.
+            if menu and menu.ClearAllPoints and FrameUtil and FrameUtil.GetScreenQuadrant then
+                local q = FrameUtil.GetScreenQuadrant(tab)
+                local Q = FrameUtilQuadrantEnum or {}
+                menu:ClearAllPoints()
+                if q == Q.BottomRight then
+                    menu:SetPoint("BOTTOMRIGHT", tab, "BOTTOMLEFT")
+                elseif q == Q.BottomLeft then
+                    menu:SetPoint("BOTTOMLEFT", tab, "BOTTOMRIGHT")
+                elseif q == Q.TopRight then
+                    menu:SetPoint("TOPRIGHT", tab, "TOPLEFT")
+                else
+                    menu:SetPoint("TOPLEFT", tab, "TOPRIGHT")
+                end
+            end
         end
     elseif key == "PADLSHOULDER" then
         StepTab(-1)
@@ -294,8 +313,10 @@ local function ChatTabs()
     if #frames < 2 then return end
     local tabs = {}
     for _, f in ipairs(frames) do
+        -- Only tabs on show by the window (VeritasUI's Fade Chat Tabs keeps them out of sight otherwise; owner
+        -- 2026-12-16: the L1 / R1 glyphs sat at the screen's top-left over hidden tabs).
         local tab = _G[f:GetName() .. "Tab"]
-        if tab and tab:IsShown() then tabs[#tabs + 1] = { button = tab } end
+        if tab and tab:IsVisible() and tab:GetEffectiveAlpha() > 0.5 then tabs[#tabs + 1] = { button = tab } end
     end
     if #tabs > 1 then tabs.vertical = false; return tabs end
 end
@@ -314,12 +335,37 @@ local function ChatEnd()
     chatBox = nil
 end
 
+-- A window or menu opened from chat (Chat Channels, Tab Settings) takes the controller, and chat gets it back when
+-- that closes -- Forever's chat gives up gamepad focus to the frame it opens and takes it back on its close
+-- (FloatingChatFrame.lua OpenGamepadTabMenu restoreGamepadFocusOnMenuClose; ChannelFrame SetShouldReturnToChat).
+-- Owner 2026-12-16: B closed chat first and the opened window second. The edit box lets go of the keyboard (so the
+-- navigator's B, Escape, closes that window) and is given it back, with its text, when the navigator has no window
+-- other than the one open when chat began.
+local suspended, windowAtStart
+
 local chatWatch = CreateFrame("Frame")
 local chatElapsed = 0
 chatWatch:SetScript("OnUpdate", function(_, dt)
     chatElapsed = chatElapsed + dt
     if chatElapsed < 0.1 then return end
     chatElapsed = 0
+    if suspended then
+        if InCombatLockdown() then return end
+        if NS.navWindow == windowAtStart then
+            local s = suspended
+            suspended = nil
+            ChatFrameUtil.ActivateChat(s.box)
+            if s.text and s.text ~= "" then s.box:SetText(s.text) end
+        end
+        return
+    end
+    if chatBox and NS.navWindow and NS.navWindow ~= windowAtStart and not InCombatLockdown() then
+        local box = chatBox
+        suspended = { box = box, text = box:GetText() }
+        ChatEnd()
+        box:ClearFocus()
+        return
+    end
     local box = ChatFrameUtil and ChatFrameUtil.GetActiveWindow and ChatFrameUtil.GetActiveWindow()
     if not (box and box:HasFocus()) or InCombatLockdown() then
         if chatBox then ChatEnd() end
@@ -328,6 +374,7 @@ chatWatch:SetScript("OnUpdate", function(_, dt)
     if box == chatBox then return end
     if chatBox then ChatEnd() end
     chatBox = box
+    windowAtStart = NS.navWindow
     if not hookedBoxes[box] then
         hookedBoxes[box] = true
         box:HookScript("OnKeyDown", function(_, key) ChatKey(key, "edit") end)
@@ -337,7 +384,6 @@ chatWatch:SetScript("OnUpdate", function(_, dt)
     local frame = box.chatFrame
     if frame then
         frame:SetFading(false)
-        FCF_FadeInChatFrame(frame)
         chatFrameShown = frame
     end
     if not chatLegend then
@@ -358,7 +404,10 @@ chatWatch:SetScript("OnUpdate", function(_, dt)
     if NS.NavPointAt then NS.NavPointAt(box) end
 end)
 chatWatch:RegisterEvent("PLAYER_REGEN_DISABLED")
-chatWatch:SetScript("OnEvent", function() if chatBox then ChatEnd() end end)
+chatWatch:SetScript("OnEvent", function()
+    if chatBox then ChatEnd() end
+    suspended = nil
+end)
 chatWatch:Hide()
 
 function NS.SetChatPromptsPath(on)

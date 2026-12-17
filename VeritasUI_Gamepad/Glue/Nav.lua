@@ -596,9 +596,11 @@ watch:SetScript("OnUpdate", function(_, dt)
     if #list == 0 then
         Select(nil)
         SetActive(false)
+        NS.navWindow = nil
         if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
         return
     end
+    NS.navWindow = focus        -- the window the navigator holds (Glue/Prompts.lua: chat gives way to it)
     if not current or not Contains(list, current) then Select(FirstButton(list)) end
     SetActive(true)
     UpdateTabs()
@@ -610,6 +612,7 @@ watch:SetScript("OnEvent", function()
     -- Combat: the bars take the D-pad back (navcombat driver); the pointer goes with them.
     Deselect()
     pointer:Hide()
+    NS.navWindow = nil
     if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
     -- PLAYER_REGEN_DISABLED comes before the lockdown: the bars get their highlight back for the fight, and the
     -- navigator takes the window again (SetActive) when it ends.
