@@ -23,20 +23,23 @@ local _, NS = ...
 -- did not match the radial's painted icons (owner 2026-12-16), so Art/radial-retail.tga holds icons painted for
 -- the radial in its style at the owner's request (Gemini 4 Neon art direction from Forever's 16 radial icons, image
 -- model render, keyed and cut to ~124 px like Forever's 128 px icons): up, down (80% brightness) and disabled
--- (grey). Drawn through NS.ATLAS, the same path as Forever's radial icons (Atlas.lua).
+-- (grey). Drawn through NS.ATLAS, the same path as Forever's radial icons (Atlas.lua). Each sits centred in a
+-- 160 px cell. Owner 2026-12-16: Achievements and PvP looked a touch large -- both fill their square, where
+-- Forever's square icons draw about 51-53 px of the radial's 57 (bags 52x53, talents 51x52, measured from
+-- Art/8260962 alpha), so those two are cut 139 px around their 124 px art (drawn ~51 px).
 do
     local A = NS.ATLAS
     local function cut(x, y, w, h) return { "radial-retail.tga", w, h, x / 512, (x + w) / 512, y / 512, (y + h) / 512,
         false, false } end
-    A["vuigp-radial-housing"] = cut(2, 4, 124, 120)
-    A["vuigp-radial-housing-down"] = cut(130, 4, 124, 120)
-    A["vuigp-radial-housing-disabled"] = cut(258, 4, 124, 120)
-    A["vuigp-radial-achievements"] = cut(386, 2, 123, 124)
-    A["vuigp-radial-achievements-down"] = cut(2, 130, 123, 124)
-    A["vuigp-radial-achievements-disabled"] = cut(130, 130, 123, 124)
-    A["vuigp-radial-pvp"] = cut(258, 130, 123, 124)
-    A["vuigp-radial-pvp-down"] = cut(386, 130, 123, 124)
-    A["vuigp-radial-pvp-disabled"] = cut(2, 258, 123, 124)
+    A["vuigp-radial-housing"] = cut(18, 20, 124, 120)
+    A["vuigp-radial-housing-down"] = cut(178, 20, 124, 120)
+    A["vuigp-radial-housing-disabled"] = cut(338, 20, 124, 120)
+    A["vuigp-radial-achievements"] = cut(11, 171, 139, 139)
+    A["vuigp-radial-achievements-down"] = cut(171, 171, 139, 139)
+    A["vuigp-radial-achievements-disabled"] = cut(331, 171, 139, 139)
+    A["vuigp-radial-pvp"] = cut(11, 331, 139, 139)
+    A["vuigp-radial-pvp-down"] = cut(171, 331, 139, 139)
+    A["vuigp-radial-pvp-disabled"] = cut(331, 331, 139, 139)
 end
 
 local header = NS.pressHeader
