@@ -6,8 +6,9 @@
 -- coordinates as Forever's, its own file 8281847) and a PlayStation set of its own, gamepad-ps-32x-* (file 6238483;
 -- Forever's gamepad-ps-* names do not exist in Retail). So every glyph the prompts ask for is turned into Retail's
 -- name for that button where Retail has one: Xbox -> its -flat name drawn from Retail's file (our Forever copies of
--- those names are dropped from NS.ATLAS), PlayStation -> gamepad-ps-32x-<button> (one image for every state).
--- Sets Retail has no art for (Switch) keep Forever's.
+-- those names are dropped from NS.ATLAS). PlayStation keeps Forever's own glyphs: Retail's gamepad-ps-32x-* (one
+-- image for every state) has a bright white rim, and the owner (2026-12-16, beside a Forever R2) asked for Forever's
+-- duller metal edge back. Sets Retail has no art for (Switch) keep Forever's too.
 --
 -- Footer. Forever's windows show a prompt legend under them while a controller drives them (PromptedBindingFooter,
 -- legend TOPLEFT on the window's BOTTOMLEFT, PromptedBindingFooter.lua ApplyInputLegendAttachment): A select first,
@@ -22,16 +23,9 @@ local _, NS = ...
 -- luacheck: globals RETURN_TO_GAME CONTEXT_ACTION_LABEL_USE CONTEXT_ACTION_LABEL_EQUIP CONTEXT_ACTION_LABEL_SELL
 -- luacheck: globals CONTEXT_ACTION_LABEL_BUY GameMenuFrame MerchantFrame FRAME_ACTION_CLOSE
 -- luacheck: globals GAMEPAD_PROMPT_DIVIDER_SLASH VUIGP_InputDeviceIconVariant
+-- luacheck: globals GAMEPAD_MENU_LEFT GAMEPAD_TRIGGER_LEFT GAMEPAD_TRIGGER_RIGHT
 
 -- Glyphs ------------------------------------------------------------------------------------------------------------
-
-local PS = {    -- Forever's PlayStation button part -> Retail's gamepad-ps-32x-<part>
-    buttoncrox = "x", buttoncircle = "circle", buttonsquare = "square", buttontriangle = "triangle",
-    triggerl1 = "l1", triggerr1 = "r1", triggerl2 = "l2", triggerr2 = "r2",
-    dpadall = "dpad", dpadleftright = "dpad", dpadupdown = "dpad", dpadup = "dpad-up", dpaddown = "dpad-down",
-    dpadleft = "dpad-left", dpadright = "dpad-right", stickl = "lstick", stickr = "rstick", stickl3 = "l3",
-    stickr3 = "r3", menu = "options", touchpad = "touchpad",
-}
 
 local function Exists(name) return C_Texture.GetAtlasInfo(name) ~= nil end
 
@@ -43,9 +37,6 @@ local function Retail(name)
     local out
     if name:find("^gamepad%-xbox1%-") then
         out = name:find("%-flat%-") and name or name:gsub("%-(%a+)$", "-flat-%1")
-    elseif name:find("^gamepad%-ps%-") then
-        local part = name:gsub("^gamepad%-ps%-", ""):gsub("%-%a+$", ""):gsub("%-flat$", "")
-        out = PS[part] and ("gamepad-ps-32x-" .. PS[part])
     end
     if out and not Exists(out) then out = nil end
     retailName[name] = out or false
@@ -150,8 +141,8 @@ end
 -- L1 / R1 glyphs at the two ends of the tabs the shoulders page (Forever: TabIndicators, L1 before the first tab and
 -- R1 after the last; above / below for a column of side tabs, left / right for a row). At the first / last tab the
 -- shoulder that cannot page further shows disabled (TabIndicators.lua UpdateTabIndicators -> SetDisabled), read from
--- tabs.prevOff / tabs.nextOff. Retail has a disabled glyph for Xbox (-flat-disabled: grey, max 155 of 248) but only
--- one PlayStation glyph (gamepad-ps-32x-*), so that one is greyed the same way here.
+-- tabs.prevOff / tabs.nextOff. A set with no disabled image of its own (the same name as normal; Retail's
+-- gamepad-ps-32x-* was one) is greyed the way Retail's Xbox -flat-disabled is (grey, max 155 of 248).
 local DISABLED = 5          -- InputIconTexture.lua InputIconTextureState.Disabled (file-local there)
 local function DimIfNoArt(f, key)
     local set = VUIGP_InputIconTextureSetUtility.GetActiveInputIconButtonTextures(key,
@@ -194,6 +185,69 @@ local function ShowIndicators(window, tabs, store)
     end
 end
 
+-- Focus art (Forever: FocusEffects.lua + FrameControlsManager.lua RefreshJumpHints). Retail's windows carry the same
+-- pieces (FocusFramesInterfaceMixin, a hidden FrameGlow child: SharedUIPanelTemplates.xml:485/599, its atlas picked
+-- by layoutType, FocusEffects.lua FrameGlowTable), unused because Retail never focuses them. Here:
+--   * the window the navigator holds shows its own FrameGlow (shown directly: StartFocus would write isFocused on
+--     Blizzard's window from AddOn code);
+--   * with the controller in the window, the window L2 goes to gets an L2 glyph and the one R2 goes to an R2 glyph,
+--     centred on their bottom edge (FrameLeft/RightJumpHintTemplate: CENTER on BOTTOM, y 4, strata HIGH);
+--   * with the controller given back to the game (Nav.lua focus toggle), the held window gets the toggle's glyph
+--     there instead (FrameFocusJumpHintTemplate, GAMEPAD_MENU_LEFT: View / touchpad) and no glow.
+-- Our glyph frames, not the windows' own LeftJumpHint etc. (those draw Retail's input icons, not these).
+local glowShown
+local hints = {}
+local function Glow(w)
+    if not w then return end
+    local ok, g = pcall(function() return w.GetFocusFrameGlow and w:GetFocusFrameGlow() or w.FrameGlow end)
+    if ok and type(g) == "table" and g.Show and g.GlowTexture then return g end
+end
+
+local function Hint(name, key, w)
+    local f = hints[name]
+    if not f then
+        f = CreateFrame("Frame", nil, UIParent, "VUIGP_InputPromptOneIconTemplate")
+        f:SetPromptInputIconKey(1, key)
+        hints[name] = f
+    end
+    f:SetParent(w)
+    f:SetFrameStrata("HIGH")
+    f:SetFrameLevel(w:GetFrameLevel() + 30)
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", w, "BOTTOM", 0, 4)
+    f:SetPressable()
+    f:Show()
+end
+
+-- Called by Nav.lua each look: the windows L2 / R2 step through in order, the held one, and whether the controller
+-- is in it (false: given back to the game). nil windows clears everything.
+function NS.RefreshFocusArt(windows, held, inWindow)
+    local glow = inWindow and Glow(held) or nil
+    if glowShown and glowShown ~= glow then glowShown:Hide() end
+    if glow then glow:Show() end
+    glowShown = glow
+    for _, f in pairs(hints) do f:Hide() end
+    if not (windows and held) then return end
+    if not inWindow then
+        Hint("focus", GAMEPAD_MENU_LEFT, held)
+        return
+    end
+    for i, w in ipairs(windows) do
+        if w == held then
+            if windows[i - 1] then Hint("prev", GAMEPAD_TRIGGER_LEFT, windows[i - 1]) end
+            if windows[i + 1] then Hint("next", GAMEPAD_TRIGGER_RIGHT, windows[i + 1]) end
+        end
+    end
+end
+
+-- The footer sits over the glow's edge (InputLegendPromptGroup.lua:71-74: one level above the glow).
+local function AboveGlow(f, window)
+    local g = Glow(window)
+    if g and g:GetFrameStrata() == window:GetFrameStrata() then
+        f:SetFrameLevel(math.max(window:GetFrameLevel() + 20, g:GetFrameLevel() + 1))
+    end
+end
+
 -- Called by Nav.lua each look (0.1 s, out of combat) with the window it drives, the highlighted button and the tabs
 -- L1 / R1 page (nil when they page none).
 function NS.RefreshNavFooter(window, button, tabs)
@@ -221,6 +275,7 @@ function NS.RefreshNavFooter(window, button, tabs)
     legend:SetParent(window)
     legend:SetFrameStrata(window:GetFrameStrata())
     legend:SetFrameLevel(window:GetFrameLevel() + 20)
+    AboveGlow(legend, window)
     legend:RefreshWithPromptedBindings(prompts)
     legend:ClearAllPoints()
     if low then

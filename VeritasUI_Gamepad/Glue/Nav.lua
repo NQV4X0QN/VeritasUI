@@ -108,6 +108,9 @@ if art.Icon then art.Icon:SetFrameStrata("TOOLTIP") end
 
 local current, active, focus = nil, false, nil
 local known = {}            -- windows open at the last look, to notice a new one
+-- The controller given back to the game with the window left open (Forever TOGGLEUIFOCUS on View / the touchpad:
+-- FrameControlsManager.lua ToggleUIFocus -> SetUIFocusState). A window opening takes it again.
+local uiOff = false
 
 NS.navMenus = {}
 if EventRegistry then
@@ -537,6 +540,7 @@ local function UpdateFocus()
     known = now
     if fresh and #Candidates(fresh) > 0 then
         focus = fresh
+        uiOff = false
     elseif not (focus and now[focus] and #Candidates(focus) > 0) then
         focus = nil
         for _, w in ipairs(windows) do
@@ -546,15 +550,23 @@ local function UpdateFocus()
     return windows
 end
 
-local function Cycle(step)
+-- The windows L2 / R2 step through, left to right. Forever stops at the ends (FrameControlsManager.lua
+-- FocusPreviousFrame / FocusNextFrame return at index 1 / #shownFrames), as its jump hints show (RefreshJumpHints:
+-- L2 only on a window before, R2 only on one after).
+local function Steppable()
     local windows = {}
     for _, w in ipairs(ByScreenOrder(OpenWindows())) do
         if #Candidates(w) > 0 then windows[#windows + 1] = w end
     end
-    if #windows < 2 then return end
-    local i = 1
+    return windows
+end
+
+local function Cycle(step)
+    local windows = Steppable()
+    local i
     for n, w in ipairs(windows) do if w == focus then i = n end end
-    focus = windows[(i - 1 + step) % #windows + 1]
+    if not i or not windows[i + step] then return end
+    focus = windows[i + step]
     Select(nil)
     local list = Candidates(focus)
     Select(FirstButton(list))
@@ -566,6 +578,13 @@ for name, step in pairs({ Prev = -1, Next = 1 }) do
         if not InCombatLockdown() then Cycle(step) end
     end)
 end
+
+-- The focus toggle (Press.lua apply binds PADBACK to it while a window is open, out of combat). Applied on the
+-- next look (0.1 s).
+local focusToggle = CreateFrame("Button", "VUIGP_NavFocus", header or UIParent)
+focusToggle:SetScript("OnClick", function()
+    if not InCombatLockdown() and focus then uiOff = not uiOff end
+end)
 
 -- Scrolling: Up / Down with nothing further that way, inside a scrolling list, turn the list by one mouse-wheel
 -- notch -- the list's own OnMouseWheel script (ScrollBox: ScrollController.lua:93 OnMouseWheel -> ScrollIncrease /
@@ -626,15 +645,27 @@ watch:SetScript("OnUpdate", function(_, dt)
         Select(nil)
         SetActive(false)
         NS.navWindow = nil
+        uiOff = false
         if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
+        if NS.RefreshFocusArt then NS.RefreshFocusArt(nil) end
+        return
+    end
+    if uiOff then
+        -- The window stays open, the D-pad and A / B / X go back to the bars; the toggle's glyph marks the window.
+        Select(nil)
+        SetActive(false)
+        NS.navWindow = nil
+        if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
+        if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, false) end
         return
     end
     NS.navWindow = focus        -- the window the navigator holds (Glue/Prompts.lua: chat gives way to it)
     if not current or not Contains(list, current) then Select(FirstButton(list)) end
     SetActive(true)
     UpdateTabs()
-    -- Forever's prompt footer under the window (Glue/Prompts.lua).
+    -- Forever's prompt footer under the window, its glow, and L2 / R2 on the windows either side (Glue/Prompts.lua).
     if NS.RefreshNavFooter then NS.RefreshNavFooter(focus, current, pagedTabs) end
+    if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, true) end
 end)
 watch:RegisterEvent("PLAYER_REGEN_DISABLED")
 watch:SetScript("OnEvent", function()
@@ -643,6 +674,7 @@ watch:SetScript("OnEvent", function()
     pointer:Hide()
     NS.navWindow = nil
     if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
+    if NS.RefreshFocusArt then NS.RefreshFocusArt(nil) end
     -- PLAYER_REGEN_DISABLED comes before the lockdown: the bars get their highlight back for the fight, and the
     -- navigator takes the window again (SetActive) when it ends.
     if active or holdUntil then
@@ -663,6 +695,7 @@ function NS.SetNavPath(on)
             HoldBars(false)
         end
         if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
+        if NS.RefreshFocusArt then NS.RefreshFocusArt(nil) end
         focus, known = nil, {}
     end
 end

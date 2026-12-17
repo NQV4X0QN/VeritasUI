@@ -426,6 +426,14 @@ header:SetAttribute("apply", [[
         end
     end
     self:SetAttribute("barstate", s)
+    -- Forever's focus toggle (TOGGLEUIFOCUS on View / the PlayStation touchpad = PADBACK, GAMEPAD_MENU_LEFT in
+    -- InputIconTexture.lua): while a window is open, out of combat and nothing held, PADBACK gives the controller
+    -- to the game or takes it back (Glue/Nav.lua VUIGP_NavFocus); otherwise the player's own binding (Open All Bags).
+    if s == 0 and t == 0 and w == 1 and self:GetAttribute("navcombat") ~= 1 then
+        self:SetBindingClick(true, "PADBACK", "VUIGP_NavFocus", "LeftButton")
+    else
+        self:ClearBinding("PADBACK")
+    end
     -- The class action radial (Glue/Radial.lua) opens on R1+R2; it watches R2 here.
     if self:GetAttribute("radialcheck") then self:RunAttribute("radialcheck") end
 ]])
