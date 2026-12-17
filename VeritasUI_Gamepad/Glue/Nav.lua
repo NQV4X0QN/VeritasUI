@@ -556,17 +556,21 @@ watch:SetScript("OnUpdate", function(_, dt)
     if #list == 0 then
         Select(nil)
         SetActive(false)
+        if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
         return
     end
     if not current or not Contains(list, current) then Select(FirstButton(list)) end
     SetActive(true)
     UpdateTabs()
+    -- Forever's prompt footer under the window (Glue/Prompts.lua).
+    if NS.RefreshNavFooter then NS.RefreshNavFooter(focus, current) end
 end)
 watch:RegisterEvent("PLAYER_REGEN_DISABLED")
 watch:SetScript("OnEvent", function()
     -- Combat: the bars take the D-pad back (navcombat driver); the pointer goes with them.
     Deselect()
     pointer:Hide()
+    if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
 end)
 watch:Hide()
 
@@ -575,6 +579,7 @@ function NS.SetNavPath(on)
     if not on then
         Select(nil)
         SetActive(false)
+        if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
         focus, known = nil, {}
     end
 end

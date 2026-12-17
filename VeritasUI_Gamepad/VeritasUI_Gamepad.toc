@@ -116,4 +116,5 @@ Glue\Press.lua
 Glue\Radial.lua
 Glue\Nav.lua
 Glue\MenuRadial.lua
+Glue\Prompts.lua
 Main.lua
