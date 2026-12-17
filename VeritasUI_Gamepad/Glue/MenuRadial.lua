@@ -218,8 +218,32 @@ local function AddEntries()
     end
     local right = pages[3] and pages[3].buttons
     if right then
-        if options.adventure and right[3] == nil then right[3] = "adventure" end
-        if options.achievements and right[4] == nil then right[4] = "achievements" end
+        -- Achievements at the top, Adventure Guide top-left (owner 2026-12-16).
+        if options.achievements and right[3] == nil then right[3] = "achievements" end
+        if options.adventure and right[4] == nil then right[4] = "adventure" end
+    end
+end
+
+-- A one-word label wider than the segment's 80-unit label box (GamepadRadial.xml IconLabel, Size 80x40, no room to
+-- wrap) is cut to "Achieveme..." (owner 2026-12-16) in every slot, since the box is the same in all of them. Such a
+-- label gets a box as wide as the word, up to 110; every other label keeps Forever's 80.
+local function FitLabel(label)
+    label:SetWidth(80)
+    local text = label:GetText()
+    if text and not text:find(" ") then
+        local need = label:GetUnboundedStringWidth() + 4
+        if need > 80 then label:SetWidth(math.min(need, 110)) end
+    end
+end
+local fitted = {}
+local function FitLabels(radial)
+    for _, segment in ipairs(radial.SegmentList or {}) do
+        local label = segment.IconLabel
+        if label and not fitted[label] then
+            fitted[label] = true
+            hooksecurefunc(label, "SetText", FitLabel)
+            FitLabel(label)
+        end
     end
 end
 
@@ -227,5 +251,11 @@ function NS.SetMenuRadialPath(on)
     if on then
         AddEntries()
         Hook()
+        local radial = VUIGP_GamepadRadial
+        if radial and not fitted[radial] then
+            fitted[radial] = true
+            radial:HookScript("OnShow", FitLabels)     -- segments built later are caught on the next open
+            FitLabels(radial)
+        end
     end
 end
