@@ -285,6 +285,10 @@ local TRACE_SLOTS = { "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "Bo
 local tracePieces
 
 -- The glow piece for each of the window's border textures, or nil when any of them is not Retail's metal border.
+-- Bags: ContainerFrame.lua:981 NineSliceUtil.UpdateCornerCropping re-sets both bottom corners by file and coordinates
+-- (NineSlice.lua ClipNineSliceBottomCorner: no atlas left to read, top cropped by the overlap; owner 2026-12-17: the
+-- bag window kept the old glow), so a bottom corner with no atlas is the metal one when the rest are.
+local CROPPABLE = { BottomLeftCorner = "bl", BottomRightCorner = "br" }
 local function TracedPieces(root)
     local ns = root.NineSlice
     if type(ns) ~= "table" then return end
@@ -292,7 +296,9 @@ local function TracedPieces(root)
     for _, slot in ipairs(TRACE_SLOTS) do
         local piece = ns[slot]
         local atlas = piece and piece.GetAtlas and piece:GetAtlas()
-        local key = type(atlas) == "string" and TRACE_BY_ATLAS[atlas:lower():gsub("%-2x$", "")]
+        local named = type(atlas) == "string" and atlas ~= ""
+        local key = named and TRACE_BY_ATLAS[(atlas:lower():gsub("%-2x$", ""))] or nil
+        if not key and piece and not named then key = CROPPABLE[slot] end
         if not (key and piece:IsShown()) then return end
         out[slot] = { piece = piece, key = key }
     end
@@ -311,7 +317,14 @@ local function ShowTraced(traced)
     for _, slot in ipairs(TRACE_SLOTS) do
         local t, info = tracePieces[slot], traced[slot]
         local p = TRACE_PIECES[info.key]
-        t:SetTexCoord(p[1] / TRACE_W, p[3] / TRACE_W, p[2] / TRACE_H, p[4] / TRACE_H)
+        local top = p[2]
+        if CROPPABLE[slot] then
+            -- A cropped bottom corner loses rows from its top (ClipNineSliceBottomCorner); the glow loses the same.
+            local full = (p[4] - p[2]) / 2 - p[8]
+            local h = info.piece:GetHeight() or full
+            if h > 0 and h < full then top = top + (full - h) * 2 end
+        end
+        t:SetTexCoord(p[1] / TRACE_W, p[3] / TRACE_W, top / TRACE_H, p[4] / TRACE_H)
         t:ClearAllPoints()
         t:SetPoint("TOPLEFT", info.piece, "TOPLEFT", -p[5], p[6])
         t:SetPoint("BOTTOMRIGHT", info.piece, "BOTTOMRIGHT", p[7], -p[8])
@@ -362,7 +375,7 @@ local function ShowGlow(w)
     glowFrame:SetFrameLevel(GlowLevel(w))
     local traced = spec == WINDOW_GLOW and TracedPieces(root) or nil
     local key = tostring(root) .. tostring(portrait) .. (portrait and portrait:GetWidth() or 0)
-        .. tostring(traced ~= nil)
+        .. tostring(traced ~= nil) .. (traced and math.floor(traced.BottomLeftCorner.piece:GetHeight() + 0.5) or "")
     if glowFrame.vuiKey == key and glowFrame:IsShown() then return end
     glowFrame.vuiKey = key
     if traced then
