@@ -281,8 +281,12 @@ local function ChatKey(key, source)
     end
 end
 
+-- A frame with an OnGamePadButtonDown script takes every pad button, the bars' bindings included (owner 2026-12-16
+-- on d4f39db: Menu and the rest did nothing, the script was set at load), so the script is set only while a chat box
+-- has the keyboard and cleared with it -- as Forever's own takers do (ActionBarEditFrame.lua:323/327,
+-- FlyoutRadial.lua:250/254).
 local pad = CreateFrame("Frame", "VUIGP_ChatPad", UIParent)
-pad:SetScript("OnGamePadButtonDown", function(_, key) ChatKey(key, "pad") end)
+local function PadKey(_, key) ChatKey(key, "pad") end
 local hookedBoxes = {}
 
 local function ChatTabs()
@@ -305,6 +309,7 @@ local function ChatEnd()
         chatFrameShown = nil
     end
     if NS.NavPointAt then NS.NavPointAt(nil) end
+    pad:SetScript("OnGamePadButtonDown", nil)
     if not InCombatLockdown() then pad:EnableGamePadButton(false) end
     chatBox = nil
 end
@@ -327,6 +332,7 @@ chatWatch:SetScript("OnUpdate", function(_, dt)
         hookedBoxes[box] = true
         box:HookScript("OnKeyDown", function(_, key) ChatKey(key, "edit") end)
     end
+    pad:SetScript("OnGamePadButtonDown", PadKey)
     pad:EnableGamePadButton(true)
     local frame = box.chatFrame
     if frame then
