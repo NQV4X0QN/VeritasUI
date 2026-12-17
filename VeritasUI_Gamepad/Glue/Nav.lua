@@ -431,18 +431,45 @@ for name, step in pairs({ Prev = -1, Next = 1 }) do
     end)
 end
 
+-- Scrolling: Up / Down with nothing further that way, inside a scrolling list, turn the list by one mouse-wheel
+-- notch -- the list's own OnMouseWheel script (ScrollBox: ScrollController.lua:93 OnMouseWheel -> ScrollIncrease /
+-- ScrollDecrease; old ScrollFrames: their template's OnMouseWheel), then the move is tried again on what scrolled in.
+-- Forever's SmartNavigation scrolls from secure code (HandleScroll); this runs as AddOn code (unmeasured for lists
+-- where a later click is protected).
+local function WheelTarget(b)
+    local f = b:GetParent()
+    while f and f ~= UIParent do
+        if f:GetScript("OnMouseWheel") and f:IsMouseWheelEnabled() then return f end
+        f = f:GetParent()
+    end
+end
+
+local function Move(dir, retried)
+    if InCombatLockdown() then return end
+    local list = Candidates(focus)
+    if not current or not Contains(list, current) then
+        Select(FirstButton(list))
+        return
+    end
+    local n = Neighbour(list, current, dir)
+    -- A neighbour outside the list the current button scrolls in is "further that way" only after the list ends.
+    local wheel = (dir == "Up" or dir == "Down") and WheelTarget(current)
+    if n and wheel and WheelTarget(n) ~= wheel and not retried then n = nil end
+    if n then Select(n); return end
+    if not wheel or retried then
+        if retried then
+            local fallback = Neighbour(Candidates(focus), current, dir)
+            if fallback then Select(fallback) end
+        end
+        return
+    end
+    pcall(wheel:GetScript("OnMouseWheel"), wheel, dir == "Down" and -1 or 1)
+    C_Timer.After(0.05, function() Move(dir, true) end)
+end
+
 for dir in pairs(DIRS) do
     local b = CreateFrame("Button", "VUIGP_Nav" .. dir, header or UIParent)
-    b:SetScript("OnClick", function()
-        if InCombatLockdown() then return end
-        local list = Candidates(focus)
-        if not current or not Contains(list, current) then
-            Select(FirstButton(list))
-            return
-        end
-        local n = Neighbour(list, current, dir)
-        if n then Select(n) end
-    end)
+    b:SetScript("OnClick", function() Move(dir) end)
 end
 
 -- 0.1 s watch out of combat: windows come and go, buttons appear (bag slots, merchant pages).
