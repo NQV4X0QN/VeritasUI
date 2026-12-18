@@ -989,7 +989,7 @@ end
 -- SetUnit("mouseover") -- and faded when the reticle leaves it. Players and NPCs only; objects are not units.
 -- TEMPORARY trace: db.tipTrace.
 if not VUI.IS_FOREVER then
-    local ours, lastTick = false, 0
+    local ours, lastTick, lastProbe, oursObject = false, 0, nil, false
     local function TipLog(line)
         if not db then return end
         db.tipTrace = db.tipTrace or {}
@@ -1014,8 +1014,36 @@ if not VUI.IS_FOREVER then
     end)
     tip:SetScript("OnUpdate", function()
         local now = GetTime()
-        if not ours or now - lastTick < 0.1 then return end
+        if now - lastTick < 0.1 then return end
         lastTick = now
+        -- Objects (owner 2026-12-18: units work on 6aa7bb5, objects show nothing). PROBE: what Retail offers for an
+        -- object under the reticle -- mouseover, the soft-interact unit (game objects are units: UnitIsGameObject,
+        -- Main.lua plate code), world-cursor data. EXPERIMENT: with no mouseover unit, a soft-interact game object gets
+        -- its tooltip from SetUnit("softinteract") (Forever's reticle aims interactions: GamepadReticle.lua:1-3).
+        if Reticle() then
+            local soft = UnitExists("softinteract") and UnitIsGameObject("softinteract")
+            local probe = ("mouseover=%s softObject=%s worldCursorData=%s"):format(tostring(UnitExists("mouseover")),
+                tostring(soft), tostring(C_TooltipInfo.GetWorldCursor() ~= nil))
+            if probe ~= lastProbe then
+                lastProbe = probe
+                TipLog(probe)
+            end
+            if soft and not UnitExists("mouseover") and not oursObject then
+                local ok, err = pcall(function()
+                    GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+                    GameTooltip:SetUnit("softinteract")
+                end)
+                oursObject = ok
+                TipLog(("object: ok=%s err=%s shown=%s lines=%s"):format(tostring(ok), tostring(err),
+                    tostring(GameTooltip:IsShown()), tostring(GameTooltip:NumLines())))
+            elseif oursObject and (not soft or UnitExists("mouseover")) then
+                oursObject = false
+                if not UnitExists("mouseover") and GameTooltip:IsShown() and GameTooltip:GetOwner() == UIParent then
+                    GameTooltip:FadeOut()
+                end
+            end
+        end
+        if not ours then return end
         if not UnitExists("mouseover") or not Reticle() then
             ours = false
             if GameTooltip:IsShown() and GameTooltip:GetOwner() == UIParent then GameTooltip:FadeOut() end
