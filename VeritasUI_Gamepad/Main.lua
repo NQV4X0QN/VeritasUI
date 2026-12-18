@@ -9,7 +9,6 @@ local _, NS = ...
 -- luacheck: globals SetUnitCursorTexture GetPhysicalScreenSize UnitCanAttack GetCVarBool TOOLTIP_UNIT_LEVEL
 -- luacheck: globals C_TooltipInfo UnitSelectionColor STANDARD_TEXT_FONT GetCameraZoom CheckInteractDistance
 -- luacheck: globals SetGamePadFreeLook IsGamePadFreelookEnabled IsCursorVisible GameTooltip_SetDefaultAnchor
--- luacheck: globals SetCursorPosition
 -- luacheck: globals GetUIPanel
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
@@ -979,48 +978,6 @@ if not VUI.IS_FOREVER then
         if not UnitExists("mouseover") or not Reticle() then
             ours = false
             if GameTooltip:IsShown() and GameTooltip:GetOwner() == UIParent then GameTooltip:FadeOut() end
-        end
-    end)
-end
-
--- EXPERIMENT 2 (object tooltips, owner 2026-12-18): objects only get a tooltip from the world-cursor data, filled
--- only for the physical mouse. Retail lets insecure code move the real cursor "once in response to gamepad input
--- hardware events" (SetCursorPosition, InputDocumentation.lua:272-283). 4bc5e06 listened to the sticks on a frame
--- and killed them (any stick-enabled frame takes both sticks). Here the stick's direction key presses are used
--- instead: with CVar GamePadStickAxisButtons on (Glue/Radial.lua sets it while the Gamepad UI is on) each stick
--- direction is also a key, PADLSTICKUP etc., and those presses arrived with the sticks still moving the character
--- (padTrace 2026-12-18: "button PADRSTICKRIGHT ->" while running). Bound here without priority, so the radials'
--- own priority bindings win while they are open. Whether a bound stick key still leaves the stick moving: UNMEASURED
--- (escape: /gamepad). TEMPORARY trace: db.tipTrace.
-if not VUI.IS_FOREVER then
-    local aim = CreateFrame("Button", "VUIGP_ReticleAim", UIParent)
-    aim:RegisterForClicks("AnyDown")
-    local logged = 0
-    aim:SetScript("OnClick", function(_, key)
-        local r = _G.VUIGP_GamepadReticle
-        if not (r and IsGamePadFreelookEnabled() and not IsCursorVisible() and not NS.navWindow) then return end
-        local x, y = r:GetCenter()
-        local s = r:GetEffectiveScale()
-        local ok, err = pcall(SetCursorPosition, x * s, y * s)
-        local cx, cy = GetCursorPosition()
-        if db and logged < 30 then
-            logged = logged + 1
-            C_Timer.After(0.1, function()
-                db.tipTrace = db.tipTrace or {}
-                table.insert(db.tipTrace, date("%H:%M:%S ") .. ("aim %s: ok=%s err=%s want=%.0f,%.0f now=%.0f,%.0f"
-                    .. " worldCursorData=%s"):format(tostring(key), tostring(ok), tostring(err), x * s, y * s,
-                    cx or -1, cy or -1, tostring(C_TooltipInfo.GetWorldCursor() ~= nil)))
-                if #db.tipTrace > 40 then table.remove(db.tipTrace, 1) end
-            end)
-        end
-    end)
-    local KEYS = { "PADLSTICKUP", "PADLSTICKRIGHT", "PADLSTICKDOWN", "PADLSTICKLEFT",
-        "PADRSTICKUP", "PADRSTICKRIGHT", "PADRSTICKDOWN", "PADRSTICKLEFT" }
-    aim:RegisterEvent("PLAYER_LOGIN")
-    aim:SetScript("OnEvent", function()
-        if InCombatLockdown() or not (db and db.enabled) then return end
-        for _, m in ipairs(NS.pressMods or { "" }) do
-            for _, k in ipairs(KEYS) do SetOverrideBindingClick(aim, false, m .. k, "VUIGP_ReticleAim", k) end
         end
     end)
 end
