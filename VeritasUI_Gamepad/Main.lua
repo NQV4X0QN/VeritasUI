@@ -8,6 +8,7 @@ local _, NS = ...
 -- luacheck: globals GAMEPAD_FACE_LEFT UnitIsGameObject C_NamePlate UnitIsInInteractRange UnitIsDead
 -- luacheck: globals SetUnitCursorTexture GetPhysicalScreenSize UnitCanAttack GetCVarBool TOOLTIP_UNIT_LEVEL
 -- luacheck: globals C_TooltipInfo UnitSelectionColor STANDARD_TEXT_FONT GetCameraZoom CheckInteractDistance
+-- luacheck: globals SetGamePadFreeLook IsGamePadFreelookEnabled IsCursorVisible
 -- luacheck: globals GetUIPanel
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
@@ -327,6 +328,21 @@ events:SetScript("OnEvent", function(_, event, name)
         if not VUI.IS_FOREVER then GuardRetailStickListener() end
         if db and db.enabled then
             Apply()
+            -- TEMPORARY probe (owner 2026-12-18: after a /reload the mouse cursor sits mid-screen until the controller
+            -- moves, then it becomes the small reticle). HYPOTHESIS: the reticle is the game's gamepad free-look
+            -- state; Retail has SetGamePadFreeLook (KethoDoc GlobalAPI), Forever's UI never calls it. Result and
+            -- state before / after -> db.padTrace (the pad probe also logs every free-look change).
+            if not VUI.IS_FOREVER and SetGamePadFreeLook then
+                C_Timer.After(0.5, function()
+                    local before = IsGamePadFreelookEnabled and IsGamePadFreelookEnabled()
+                    local ok, err = pcall(SetGamePadFreeLook, true)
+                    db.padTrace = db.padTrace or {}
+                    table.insert(db.padTrace, date("%H:%M:%S ") .. ("login SetGamePadFreeLook(true): ok=%s err=%s"
+                        .. " freelook %s -> %s, cursor visible %s"):format(tostring(ok), tostring(err),
+                        tostring(before), tostring(IsGamePadFreelookEnabled and IsGamePadFreelookEnabled()),
+                        tostring(IsCursorVisible and IsCursorVisible())))
+                end)
+            end
             if not VUI.IS_FOREVER then
                 -- Measured 2026-12-15/16 (login chat report, now removed): bars 1-8 report shown until ~3 s after
                 -- login with Gamepad active and taken out of it, and hidden after one more layout step. So at 3.1 s,
@@ -943,7 +959,7 @@ SLASH_VERITASUIGAMEPAD2 = "/gp"
 -- binding the game holds for it (GetBindingAction with overrides). VeritasUI_GamepadDB.padTrace, last 30. Finds
 -- what the touchpad press is now and where it goes (e596bf4 onward: it never reached VUIGP_NavFocus).
 do
-    local mappedDown, rawDown = {}, {}
+    local mappedDown, lastState = {}, nil
     local probe = CreateFrame("Frame")
     probe:SetScript("OnUpdate", function()
         if not (db and db.enabled) or VUI.IS_FOREVER then return end
@@ -956,19 +972,19 @@ do
             local m = C_GamePad.GetDeviceMappedState()
             for i, down in ipairs(m and m.buttons or {}) do
                 if down and not mappedDown[i] then
-                    -- Index base of ButtonIndexToBinding unsourced: both read, the A press shows which is right.
-                    local key = C_GamePad.ButtonIndexToBinding(i - 1)
-                    local key1 = C_GamePad.ButtonIndexToBinding(i)
-                    Log(("mapped %d %s -> %s | %s -> %s (touch cvar %s)"):format(i, tostring(key),
-                        tostring(key and GetBindingAction(key, true)), tostring(key1),
-                        tostring(key1 and GetBindingAction(key1, true)), tostring(GetCVar("GamePadTouchCursorEnable"))))
+                    local key = C_GamePad.ButtonIndexToBinding(i - 1)      -- 0-based (measured 2026-12-18)
+                    Log(("button %s -> %s"):format(tostring(key), tostring(key and GetBindingAction(key, true))))
                 end
                 mappedDown[i] = down
             end
-            local raw = C_GamePad.GetDeviceRawState(C_GamePad.GetActiveDeviceID())
-            for i, down in ipairs(raw and raw.buttons or {}) do
-                if down and not rawDown[i] then Log(("raw %d"):format(i - 1)) end
-                rawDown[i] = down
+            -- What the cursor / reticle state is: free look, cursor shown, stick cursor control.
+            local state = ("freelook=%s cursorVisible=%s stickCursor=%s"):format(
+                tostring(IsGamePadFreelookEnabled and IsGamePadFreelookEnabled()),
+                tostring(IsCursorVisible and IsCursorVisible()),
+                tostring(IsGamePadCursorControlEnabled and IsGamePadCursorControlEnabled()))
+            if state ~= lastState then
+                Log("state " .. state)
+                lastState = state
             end
         end)
         if not ok then probe:SetScript("OnUpdate", nil) end
