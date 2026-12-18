@@ -866,6 +866,7 @@ end
 -- (unmeasured here). Out of combat only, as the rest of the navigator.
 local stick = CreateFrame("Frame", "VUIGP_NavStick", UIParent)
 local stickOn, stickY = false, 0
+local stickList, lastY      -- the list the stick scrolls, and where the selected row last was (screen y)
 local function OnStick(_, name, _, y)
     -- TEMPORARY (test branch): which stick names Retail sends, VeritasUI_GamepadDB.stickNames.
     local db = _G.VeritasUI_GamepadDB
@@ -897,6 +898,7 @@ end
 local function SetStick(on)
     if on == stickOn or InCombatLockdown() then return end
     stickOn, stickY = on, 0
+    if not on then stickList = nil end
     stick:SetScript("OnGamePadStick", on and OnStick or nil)
     pcall(stick.EnableGamePadStick, stick, on)
 end
@@ -906,10 +908,39 @@ local function MaxScrollSpeed()
     return ok and type(v) == "number" and v > 0 and v or 700
 end
 
+-- The list the stick is scrolling and where the selected row last was (screen y). Owner 2026-12-17 on c54312e: at
+-- the end of Quality of Life the arrow left the list for Options' category list (the selection had scrolled out,
+-- no row of the "same list" was found, and the watch put the arrow back on the window's start button); that let
+-- the stick go to the camera mid-push, which jerked the camera. So a lost selection is replaced from inside the
+-- list's own area, and the stick is kept until it is let go (see the watch).
+local function InList(b, t)
+    local x, y = b:GetCenter()
+    local l, btm, w, h = t:GetRect()
+    return x and l and x >= l and x <= l + w and y >= btm and y <= btm + h
+end
+local function NearestInList(t, y)
+    if not (t and y and t:IsVisible()) then return end
+    local best, bestD
+    for _, b in ipairs(Candidates(focus)) do
+        if InList(b, t) then
+            local _, by = b:GetCenter()
+            local d = math.abs(by - y)
+            if not bestD or d < bestD then best, bestD = b, d end
+        end
+    end
+    return best
+end
+NS.navNearestInStickList = function()
+    if stickOn and stickList then return NearestInList(stickList, lastY) end
+end
+
 stick:SetScript("OnUpdate", function(_, dt)
-    if not stickOn or stickY == 0 or InCombatLockdown() then return end
-    local t = ScrollList()
+    if not stickOn or InCombatLockdown() then return end
+    if current and Seen(current) then lastY = select(2, current:GetCenter()) end
+    if stickY == 0 then return end
+    local t = ScrollList() or (stickList and stickList:IsVisible() and stickList) or nil
     if not t then return end
+    stickList = t
     local step = stickY * MaxScrollSpeed() * dt
     if t.ScrollToOffset then
         local off, range = t:GetDerivedScrollOffset(), t:GetDerivedScrollRange()
@@ -918,18 +949,10 @@ stick:SetScript("OnUpdate", function(_, dt)
         local range = t:GetVerticalScrollRange() or 0
         t:SetVerticalScroll(math.max(0, math.min(range, (t:GetVerticalScroll() or 0) - step)))
     end
-    -- The selected row scrolled out of view: the nearest one of this list still in view.
-    if current and not Seen(current) then
-        local _, cy = current:GetCenter()
-        local best, bestD
-        for _, b in ipairs(Candidates(focus)) do
-            local _, y = b:GetCenter()
-            if y and cy and WheelTarget(b) == t then
-                local d = math.abs(y - cy)
-                if not bestD or d < bestD then best, bestD = b, d end
-            end
-        end
-        if best then Select(best) end
+    -- The selected row scrolled out of view: the nearest row inside the list's area.
+    if not (current and Seen(current) and InList(current, t)) then
+        local best = NearestInList(t, lastY)
+        if best and best ~= current then Select(best) end
     end
 end)
 
@@ -968,10 +991,13 @@ watch:SetScript("OnUpdate", function(_, dt)
         return
     end
     NS.navWindow = focus        -- the window the navigator holds (Glue/Prompts.lua: chat gives way to it)
-    if not current or not Contains(list, current) then Select(StartButton(focus, list)) end
+    if not current or not Contains(list, current) then
+        Select(NS.navNearestInStickList and NS.navNearestInStickList() or StartButton(focus, list))
+    end
     SetActive(true)
     local list2 = ScrollList()
-    SetStick(list2 ~= nil and CanScroll(list2))
+    -- Let go of the stick only once it is back in the centre: handing a pushed stick to the camera turns it at once.
+    SetStick((list2 ~= nil and CanScroll(list2)) or (stickOn and stickY ~= 0))
     UpdateTabs()
     -- Forever's prompt footer under the window, its glow, and L2 / R2 on the windows either side (Glue/Prompts.lua).
     if NS.RefreshNavFooter then NS.RefreshNavFooter(focus, current, pagedTabs) end
