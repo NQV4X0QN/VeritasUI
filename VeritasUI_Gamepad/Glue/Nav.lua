@@ -16,6 +16,8 @@ local _, NS = ...
 -- luacheck: globals GetUIPanel GameMenuFrame UISpecialFrames ContainerFrameCombinedBags NUM_CONTAINER_FRAMES
 -- luacheck: globals GameTooltip GetNumBuybackItems issecurevariable GetCVarNumberOrDefault C_GamePad SetCVar
 -- luacheck: globals ERROR_NO_FRAME_TO_FOCUS GAMEPAD_MENU_LEFT
+-- luacheck: globals ContainerFrameItemButton_CalculateItemTooltipAnchors GameTooltip_ShowCompareItem
+-- luacheck: globals EquipmentFlyout_SetTooltipAnchor ItemUtil
 
 local PANEL_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
 
@@ -205,6 +207,12 @@ end
 -- tainted the bag button, and its next use was refused (owner 2026-12-16: ADDON_ACTION_FORBIDDEN
 -- UseContainerItem() after a tooltip had been shown by build 95c456b). So the tooltip is our own call, for the
 -- buttons that carry an item: bag slots, equipment slots, merchant goods and the buyback slot.
+-- Placed and filled exactly as the button's own tooltip code does it, because that code takes over: GameTooltip's
+-- OnUpdate calls owner:UpdateTooltip() (live GameTooltip.lua:457), which every one of these buttons has
+-- (ContainerFrame.lua:1653 -> OnUpdate, PaperDollFrame.lua:1722 -> PaperDollItemSlotButton_OnEnter, MerchantFrame.lua
+-- 669 -> MerchantItemButton_OnEnter). Placed any other way, the tooltip jumped there a moment later (owner
+-- 2026-12-18: right of the item, then left). Bag slots: left or right by screen half
+-- (ContainerFrameItemButton_CalculateItemTooltipAnchors, ContainerFrame.lua:1622-1632, reads the button only).
 local function ShowTooltip(b)
     local name = b:GetName() or ""
     local id = b:GetID()
@@ -213,14 +221,21 @@ local function ShowTooltip(b)
         if type(bag) == "number" then
             -- Only real bag slots: other item buttons carry the same mixin method with no bag (owner 2026-12-16:
             -- C_TooltipInfo.GetBagItem bad argument #1 when R2 moved to the merchant).
-            GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+            GameTooltip:SetOwner(b, "ANCHOR_NONE")
+            ContainerFrameItemButton_CalculateItemTooltipAnchors(b, GameTooltip)
             GameTooltip:SetBagItem(bag, id)
+            if TooltipUtil.ShouldDoItemComparison(GameTooltip) then GameTooltip_ShowCompareItem(GameTooltip) end
         elseif name:match("^Character.+Slot$") then
-            GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-            GameTooltip:SetInventoryItem("player", id)
+            if not EquipmentFlyout_SetTooltipAnchor(b) then GameTooltip:SetOwner(b, "ANCHOR_RIGHT") end
+            ItemUtil.DisplayEquipSlotTooltip(b, GameTooltip, id, true, b.checkRelic)
         elseif name:match("^MerchantItem%d+ItemButton$") then
             GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-            GameTooltip:SetMerchantItem(id)
+            if MerchantFrame.selectedTab == 1 then
+                GameTooltip:SetMerchantItem(id)
+                GameTooltip_ShowCompareItem(GameTooltip)
+            else
+                GameTooltip:SetBuybackItem(id)
+            end
         elseif name == "MerchantBuyBackItemItemButton" then
             GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
             GameTooltip:SetBuybackItem(GetNumBuybackItems())
