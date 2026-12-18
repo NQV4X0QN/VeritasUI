@@ -3117,32 +3117,3 @@ loginFrame:SetScript("OnEvent", function(self)
     self:UnregisterEvent("PLAYER_LOGIN")
     VUI.Print("VeritasUI", format("VeritasUI v%s loaded — " .. VUI.COL.YELLOW .. "/vui|r for commands", VUI.VERSION))
 end)
-
--- TEMPORARY (test branch test/retail-gamepad-bar, 2026-12-18): WoW Forever only, read only. Owner: in Forever the
--- gamepad reticle disappears when he stops and comes back when he moves; Blizzard_Gamepad GamepadReticle.lua:47-53
--- shows it whenever IsCursorVisible() is false. Logs every change of the cursor / free-look / reticle state to
--- VeritasUI_LibDB.reticleTrace (last 40), to copy the same rule in Retail.
-if VUI.IS_FOREVER then
-    -- luacheck: globals IsCursorVisible IsGamePadFreelookEnabled IsGamePadCursorControlEnabled
-    local last
-    local probe = CreateFrame("Frame")
-    probe:SetScript("OnUpdate", function()
-        local db = _G.VeritasUI_LibDB
-        if type(db) ~= "table" then return end
-        local ok = pcall(function()
-            local ret = _G.GamepadReticle
-            local state = ("cursorVisible=%s freelook=%s stickCursor=%s reticle=%s icons=%s alpha=%.2f"):format(
-                tostring(IsCursorVisible()), tostring(IsGamePadFreelookEnabled()),
-                tostring(IsGamePadCursorControlEnabled()), tostring(ret and ret:IsShown()),
-                tostring(ret and ret.Icons and ret.Icons:IsShown()),
-                ret and ret.Icons and ret.Icons:GetEffectiveAlpha() or -1)
-            if state ~= last then
-                last = state
-                db.reticleTrace = db.reticleTrace or {}
-                table.insert(db.reticleTrace, date("%H:%M:%S ") .. state)
-                if #db.reticleTrace > 40 then table.remove(db.reticleTrace, 1) end
-            end
-        end)
-        if not ok then probe:SetScript("OnUpdate", nil) end
-    end)
-end

@@ -328,20 +328,12 @@ events:SetScript("OnEvent", function(_, event, name)
         if not VUI.IS_FOREVER then GuardRetailStickListener() end
         if db and db.enabled then
             Apply()
-            -- TEMPORARY probe (owner 2026-12-18: after a /reload the mouse cursor sits mid-screen until the controller
-            -- moves, then it becomes the small reticle). HYPOTHESIS: the reticle is the game's gamepad free-look
-            -- state; Retail has SetGamePadFreeLook (KethoDoc GlobalAPI), Forever's UI never calls it. Result and
-            -- state before / after -> db.padTrace (the pad probe also logs every free-look change).
+            -- Start with the controller's reticle, not the mouse cursor (owner 2026-12-18). Measured 69aae99 (Mac):
+            -- the reticle is the game's gamepad free look -- SetGamePadFreeLook(true) took freelook false -> true and
+            -- hid the cursor, so the ported GamepadReticle shows (GamepadReticle.lua OnUpdate: not IsCursorVisible).
+            -- Owner: Forever's reticle stays on screen too, moving or not.
             if not VUI.IS_FOREVER and SetGamePadFreeLook then
-                C_Timer.After(0.5, function()
-                    local before = IsGamePadFreelookEnabled and IsGamePadFreelookEnabled()
-                    local ok, err = pcall(SetGamePadFreeLook, true)
-                    db.padTrace = db.padTrace or {}
-                    table.insert(db.padTrace, date("%H:%M:%S ") .. ("login SetGamePadFreeLook(true): ok=%s err=%s"
-                        .. " freelook %s -> %s, cursor visible %s"):format(tostring(ok), tostring(err),
-                        tostring(before), tostring(IsGamePadFreelookEnabled and IsGamePadFreelookEnabled()),
-                        tostring(IsCursorVisible and IsCursorVisible())))
-                end)
+                C_Timer.After(0.5, function() pcall(SetGamePadFreeLook, true) end)
             end
             if not VUI.IS_FOREVER then
                 -- Measured 2026-12-15/16 (login chat report, now removed): bars 1-8 report shown until ~3 s after
