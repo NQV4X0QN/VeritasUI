@@ -15,6 +15,7 @@
 local _, NS = ...
 -- luacheck: globals EditModeManagerFrame HUD_EDIT_MODE_GAMEPAD_MAIN_ACTION_BAR_LABEL
 -- luacheck: globals HUD_EDIT_MODE_INSTRUCTIONS_CLICK_TO_EDIT GameFontHighlightLarge NineSliceUtil PixelUtil
+-- luacheck: globals HUD_EDIT_MODE_REVERT_CHANGES HUD_EDIT_MODE_RESET_POSITION
 local VUI = _G.VeritasUI
 if not VUI or VUI.IS_FOREVER then return end   -- Forever's own Edit Mode has the bar
 
@@ -38,6 +39,7 @@ local SNAP = 8           -- units: snap range when Edit Mode's own (EditModeMagn
 local DEFAULT_X, DEFAULT_Y = 0, 110
 
 local box, selected
+local SetSelected
 local function Bar() return _G.VUIGP_GamepadMainActionBarFrame end
 local function DB() return _G.VeritasUI_GamepadDB end
 
@@ -146,11 +148,97 @@ local function HidePreview()
     end
 end
 
-local function SetSelected(on)
+-- The settings dialog a selected system gets (EditModeDialogs.xml:254-329 EditModeSystemSettingsDialog): the
+-- system's name, Revert Changes (EditModeSystemSettingsDialogButtonTemplate, 180x28), a divider, and Reset To Default
+-- Position (EditModeSystemSettingsDialogExtraButtonTemplate, 330x28; EditModeSystemTemplates.lua:538-547, enabled
+-- only away from the default). Blizzard's dialog belongs to Edit Mode, so this is our own copy, at its default spot
+-- (BOTTOMRIGHT of UIParent -250, 200: EditModeSystemTemplates.lua:434). Revert Changes puts the bar back where it
+-- was when Edit Mode opened (moves are kept on drop, so that is the change there is to revert).
+local dialog, entry
+local function IsAt(x, y, px, py) return math.abs(x - px) < 0.5 and math.abs(y - py) < 0.5 end
+
+local function RefreshDialog()
+    if not (dialog and dialog:IsShown()) then return end
+    local x, y = Saved()
+    dialog.Revert:SetEnabled(entry and not IsAt(x, y, entry[1], entry[2]))
+    dialog.Reset:SetEnabled(not IsAt(x, y, DEFAULT_X, DEFAULT_Y))
+end
+
+-- Keeps a position for the active layout (nil = the default) and moves the bar there.
+local function Keep(x, y)
+    local db = DB()
+    if db then
+        db.barPositions = db.barPositions or {}
+        db.barPositions[LayoutName()] = x and { x = x, y = y } or nil
+    end
+    Place(x or DEFAULT_X, y or DEFAULT_Y)
+    RefreshDialog()
+end
+
+local function Button(parent, template, w, text, onClick)
+    local b = CreateFrame("Button", nil, parent, template)
+    b:SetSize(w, 28)
+    b:SetText(text)
+    b:SetScript("OnClick", onClick)
+    return b
+end
+
+local function BuildDialog()
+    dialog = CreateFrame("Frame", "VUIGP_GamepadBarEditDialog", UIParent)
+    dialog:SetSize(370, 151)
+    dialog:SetFrameStrata("DIALOG")
+    dialog:SetFrameLevel(200)
+    dialog:EnableMouse(true)
+    dialog:SetMovable(true)
+    dialog:SetClampedToScreen(true)
+    dialog:RegisterForDrag("LeftButton")
+    dialog:SetScript("OnDragStart", dialog.StartMoving)
+    dialog:SetScript("OnDragStop", dialog.StopMovingOrSizing)
+    dialog:Hide()
+    dialog.Border = CreateFrame("Frame", nil, dialog, "DialogBorderTranslucentTemplate")
+    dialog.Title = dialog:CreateFontString(nil, "ARTWORK", "GameFontHighlightLarge")
+    dialog.Title:SetPoint("TOP", 0, -15)
+    dialog.Title:SetText(NAME)
+    dialog.CloseButton = CreateFrame("Button", nil, dialog, "UIPanelCloseButton")
+    dialog.CloseButton:SetPoint("TOPRIGHT")
+    dialog.CloseButton:SetScript("OnClick", function() SetSelected(false) end)
+    dialog.Revert = Button(dialog, "UIPanelButtonTemplate", 180, HUD_EDIT_MODE_REVERT_CHANGES or "Revert Changes",
+        function() Keep(entry[1], entry[2]) end)
+    dialog.Revert:SetPoint("TOPLEFT", 20, -52)
+    dialog.Divider = dialog:CreateTexture(nil, "ARTWORK")
+    dialog.Divider:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-OnlineDivider")
+    dialog.Divider:SetSize(330, 16)
+    dialog.Divider:SetPoint("TOPLEFT", dialog.Revert, "BOTTOMLEFT", 0, -2)
+    dialog.Reset = Button(dialog, "UIPanelButtonTemplate", 330,
+        HUD_EDIT_MODE_RESET_POSITION or "Reset To Default Position", function() Keep(nil) end)
+    dialog.Reset:SetPoint("TOPLEFT", dialog.Divider, "BOTTOMLEFT", 0, -2)
+    -- Escape closes it, as Blizzard's does (EditModeDialogs.lua:511-521); other keys go on to the game.
+    dialog:SetScript("OnKeyDown", function(self, key)
+        if key == "ESCAPE" then
+            self:SetPropagateKeyboardInput(false)
+            SetSelected(false)
+        else
+            self:SetPropagateKeyboardInput(true)
+        end
+    end)
+end
+
+function SetSelected(on)
     selected = on
     NineSliceUtil.ApplyLayout(box, SELECTION_LAYOUT, on and SELECTED or HIGHLIGHT)
     box.Label:SetText(on and NAME or CLICK)
     box.Label:SetShown(on or box.hover)
+    if on then
+        if not dialog then BuildDialog() end
+        if not dialog:IsShown() then
+            dialog:ClearAllPoints()
+            dialog:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -250, 200)
+        end
+        dialog:Show()
+        RefreshDialog()
+    elseif dialog then
+        dialog:Hide()
+    end
 end
 
 local function Build()
@@ -211,17 +299,11 @@ local function Build()
         if not bar then return end
         HidePreview()
         bar:StopMovingOrSizing()
-        local x, y = SnapToGrid(Offsets())
-        local db = DB()
-        if db then
-            db.barPositions = db.barPositions or {}
-            db.barPositions[LayoutName()] = { x = x, y = y }
-        end
-        Place(x, y)
+        Keep(SnapToGrid(Offsets()))
     end)
-    -- A click anywhere else deselects it, as clicking off a Blizzard system does.
+    -- A click anywhere else deselects it, as clicking off a Blizzard system does (its dialog counts as itself).
     box:SetScript("OnEvent", function(self)
-        if selected and not self:IsMouseOver() then SetSelected(false) end
+        if selected and not self:IsMouseOver() and not (dialog and dialog:IsMouseOver()) then SetSelected(false) end
     end)
 end
 
@@ -229,6 +311,7 @@ local function Enter()
     local bar = Bar()
     if not (bar and bar:IsShown()) then return end
     if not box then Build() end
+    entry = { Saved() }
     box:ClearAllPoints()
     box:SetAllPoints(bar)
     SetSelected(false)
@@ -238,6 +321,8 @@ end
 
 local function Exit()
     HidePreview()
+    if dialog then dialog:Hide() end
+    selected = false
     if box then
         box:UnregisterEvent("GLOBAL_MOUSE_DOWN")
         box:Hide()
