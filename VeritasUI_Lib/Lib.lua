@@ -978,6 +978,23 @@ VUI.PadBackend = PadBackend
 VUI.GamepadUIOn = GamepadUIOn
 VUI.ForeverPadOn = ForeverPadOn
 
+-- A controller jump: when the D-pad leaves `button` towards `dir` ("UP" / "DOWN" / "LEFT" / "RIGHT"), go to `target`
+-- instead -- a frame, or a function answering a frame, true (handled: stay; Forever's SelectButton refuses a
+-- non-frame, SmartNavigation.lua:1505-1527) or nil (move on as usual). Forever: Blizzard's own override
+-- (SmartNavigation_AddJumpNavigationOverride, Utility.lua:414-420), set out of combat. Retail: kept on the button
+-- for VeritasUI_Gamepad's navigator (Glue/Nav.lua Move), which reads it the same way.
+function VUI.PadJumpOverride(button, dir, target)
+    if not (button and dir) then return end
+    local backend = PadBackend()
+    if backend == "forever" then
+        local jump, dirs = _G.SmartNavigation_AddJumpNavigationOverride, _G.SMART_NAV_INPUT_DIRECTION
+        if jump and dirs and dirs[dir] and not InCombatLockdown() then pcall(jump, button, dirs[dir], target) end
+    elseif backend == "retail" then
+        button._vuiPadJump = button._vuiPadJump or {}
+        button._vuiPadJump[dir] = target
+    end
+end
+
 -- ── Controller: the right stick scrolls a list of ours, as it scrolls the chat window (owner's request, 2026-12-14) ──
 -- Blizzard turns the right stick into scrolling for the focused window's scroll frame: chat registers its own with
 -- SmartNavigation:SetScrollFrameForFrame from its panel-added callback (forever Blizzard_ChatFrameBase/Mainline/
@@ -1326,8 +1343,6 @@ function VUI.CreateScrollList(parent, bar, opts)
     function list:JumpDownFrom(frame) self.jumpFrom[#self.jumpFrom + 1] = frame; self:UpdateJumps() end
     function list:UpdateJumps()
         if #self.jumpFrom == 0 or not GamepadUIOn() or InCombatLockdown() then return end
-        local jump, dirs = _G.SmartNavigation_AddJumpNavigationOverride, _G.SMART_NAV_INPUT_DIRECTION
-        if not (jump and dirs and dirs.DOWN) then return end
         local off = scroll:GetVerticalScroll() or 0
         local best, bestY
         for _, row in pairs(self.rows) do
@@ -1337,7 +1352,7 @@ function VUI.CreateScrollList(parent, bar, opts)
                 if y and y >= off - 0.5 and (not bestY or y < bestY) then best, bestY = row, y end
             end
         end
-        if best then for _, f in ipairs(self.jumpFrom) do pcall(jump, f, dirs.DOWN, best) end end
+        if best then for _, f in ipairs(self.jumpFrom) do VUI.PadJumpOverride(f, "DOWN", best) end end
     end
     scroll:HookScript("OnVerticalScroll", function() list:UpdateJumps() end)
     -- opts.virtual (audit 2026-12-11 A1 follow-up, owner-measured: All CVars' ~1,700 rows, one Button each, made

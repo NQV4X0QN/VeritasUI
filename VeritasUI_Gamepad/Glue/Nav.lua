@@ -14,7 +14,7 @@
 -- combat the D-pad goes back to the bars (Press.lua navcombat driver).
 local _, NS = ...
 -- luacheck: globals GetUIPanel GameMenuFrame UISpecialFrames ContainerFrameCombinedBags NUM_CONTAINER_FRAMES
--- luacheck: globals GameTooltip GetNumBuybackItems
+-- luacheck: globals GameTooltip GetNumBuybackItems issecurevariable
 
 local PANEL_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
 
@@ -172,7 +172,9 @@ local function Candidates(w)
         seen[f] = true
         if (f.IsForbidden and f:IsForbidden()) or not f:IsVisible() then return end
         if f:IsObjectType("Button") then
-            if f:IsMouseEnabled() and f:IsEnabled() and f:GetWidth() > 2 and Seen(f) then out[#out + 1] = f end
+            -- Disabled too, as Forever's (SmartNavigation_CanFocusFrame, Utility.lua:263-277, never asks): owner
+            -- 2026-12-17, the Auction House's Scan button greys while it scans and the arrow was bumped off it.
+            if f:IsMouseEnabled() and f:GetWidth() > 2 and Seen(f) then out[#out + 1] = f end
         elseif f:IsMouseEnabled() and f:GetScript("OnMouseUp") and f:GetWidth() > 2 and f:GetWidth() <= 80
             and f:GetHeight() <= 80 and Seen(f) then
             out[#out + 1] = f       -- a small mouse-script widget (checkbox, side tab)
@@ -214,11 +216,39 @@ local function ShowTooltip(b)
     if not ok and GameTooltip:GetOwner() == b then GameTooltip:Hide() end
 end
 
+-- An AddOn's own button (VeritasUI's sell strip, Junk Lists rows, the Scan button): its OnEnter / OnLeave already
+-- run as AddOn code under the mouse, so running them from here taints nothing new, and the button shows its own
+-- tooltip as it does under Forever's SmartNavigation (FocusEnter / FocusExit, SmartNavigation.lua:747-757; owner
+-- 2026-12-17: no tooltips on the sell strip or in Junk Lists). Told by the first named frame from the button up:
+-- a global an AddOn created is not secure (issecurevariable). Blizzard's buttons keep ShowTooltip above.
+local function IsAddonButton(b)
+    local f = b
+    while f do
+        local name = f.GetName and f:GetName()
+        if name and _G[name] == f then return not issecurevariable(_G, name) end
+        f = f:GetParent()
+    end
+    return false
+end
+
+local function RunScript(b, script, ...)
+    local fn = b:GetScript(script)
+    if fn then pcall(fn, b, ...) end
+end
+
 local function Deselect()
     if not current then return end
-    pcall(current.UnlockHighlight, current)
-    if GameTooltip:GetOwner() == current then GameTooltip:Hide() end
+    local b = current
+    pcall(b.UnlockHighlight, b)
     current = nil
+    if b._vuiNavAddon then
+        b._vuiNavAddon = nil
+        RunScript(b, "OnLeave", false)
+    end
+    -- Forever's selection callbacks (SmartNavigation.lua:680 OnSmartNavDeselect, :710 OnSmartNavSelect): an AddOn
+    -- sets them on its own buttons (VeritasUI's Scan button shows its scan progress).
+    if type(b.OnSmartNavDeselect) == "function" then pcall(b.OnSmartNavDeselect, b) end
+    if GameTooltip:GetOwner() == b then GameTooltip:Hide() end
 end
 
 local function Select(b)
@@ -265,7 +295,13 @@ local function Select(b)
     pointer:SetPoint("RIGHT", b, "LEFT", 10, 0)
     pointer:Show()
     if art.IntroAnim then art.IntroAnim:Play() end
-    ShowTooltip(b)
+    if IsAddonButton(b) then
+        b._vuiNavAddon = true
+        RunScript(b, "OnEnter", false)
+    else
+        ShowTooltip(b)
+    end
+    if current == b and type(b.OnSmartNavSelect) == "function" then pcall(b.OnSmartNavSelect, b) end
 end
 
 -- The arrow on something that is not a navigator button (Glue/Prompts.lua: the chat edit box), while the navigator
@@ -673,6 +709,19 @@ local function Move(dir, retried)
     local list = Candidates(focus)
     if not current or not Contains(list, current) then
         Select(StartButton(focus, list))
+        return
+    end
+    -- A jump the button's AddOn set (VUI.PadJumpOverride, VeritasUI_Lib/Lib.lua): a frame to go to, or a function
+    -- answering one, true (it handled the press -- the sell strip paged: stay) or nil (move on as usual), read as
+    -- Forever's SmartNavigation_GetNavigationOverrideFrame does (Utility.lua:513-525).
+    local jump = current._vuiPadJump and current._vuiPadJump[dir:upper()]
+    if type(jump) == "function" then
+        local ok, answer = pcall(jump)
+        jump = ok and answer or nil
+    end
+    if jump == true then return end
+    if type(jump) == "table" and jump.IsVisible and jump:IsVisible() and Contains(list, jump) then
+        Select(jump)
         return
     end
     local n = Neighbour(list, current, dir)

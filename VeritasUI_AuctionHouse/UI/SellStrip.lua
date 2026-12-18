@@ -709,10 +709,10 @@ end
 -- where it is (SmartNavigation.lua:1503-1528, Utility.lua:414-420 and :513-525). Right on the last icon and
 -- left on the first move the strip one item, like one wheel notch, while there are more items that way;
 -- otherwise the D-pad moves on as before. Set once, out of combat (Build), as Blizzard requires
--- (Utility.lua:14-16). Mouse play never calls these.
+-- (Utility.lua:14-16). Mouse play never calls these. Set through VUI.PadJumpOverride, which Retail's controller UI
+-- (VeritasUI_Gamepad's navigator) reads the same way.
 local function WirePadPaging()
-    local addOverride, dirs = _G.SmartNavigation_AddJumpNavigationOverride, _G.SMART_NAV_INPUT_DIRECTION
-    if not (addOverride and dirs and dirs.LEFT and dirs.RIGHT) then return end
+    if not VUI.PadJumpOverride then return end
     local function page(delta)
         return function()
             local maxOffset = math.max(0, #state.items - VISIBLE)
@@ -723,8 +723,8 @@ local function WirePadPaging()
             return true
         end
     end
-    pcall(addOverride, state.buttons[VISIBLE], dirs.RIGHT, page(1))
-    pcall(addOverride, state.buttons[1], dirs.LEFT, page(-1))
+    VUI.PadJumpOverride(state.buttons[VISIBLE], "RIGHT", page(1))
+    VUI.PadJumpOverride(state.buttons[1], "LEFT", page(-1))
 end
 
 local function Build()
