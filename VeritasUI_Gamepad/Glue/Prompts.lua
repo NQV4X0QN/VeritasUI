@@ -287,6 +287,8 @@ local TRACE_PIECES = {      -- atlas px left, top, right, bottom; outward margin
     dialog_header_left = { 388, 4, 480, 110, 14, 14, 0, 0, 2 },
     dialog_header_center = { 100, 114, 164, 220, 0, 14, 0, 0, 2 },
     dialog_header_right = { 4, 114, 96, 220, 0, 14, 14, 0, 2 },
+    dialog_tl_help = { 4, 280, 112, 388, 18, 18, -4, -4, 2 },     -- anchors set in CornerButtons
+    dialog_tr_close = { 116, 280, 208, 372, 0, 14, 14, 0, 2 },
 }
 local TRACE_BY_ATLAS = {
     ["ui-frame-portraitmetal-cornertopleft"] = "tl_portrait",
@@ -340,7 +342,7 @@ end
 -- One glow texture: file, atlas px rect, and two anchors { region, point, its point, x, y }.
 local function AddPiece(out, region, key, top)
     local p = TRACE_PIECES[key]
-    local e = { f = p[9] or 1, l = p[1], t = top or p[2], r = p[3], b = p[4],
+    local e = { key = key, f = p[9] or 1, l = p[1], t = top or p[2], r = p[3], b = p[4],
         a1 = { region, "TOPLEFT", "TOPLEFT", -p[5], p[6] }, a2 = { region, "BOTTOMRIGHT", "BOTTOMRIGHT", p[7], -p[8] } }
     out[#out + 1] = e
     return e
@@ -391,6 +393,33 @@ local function HeaderPieces(root, out)
     top.hide = ll - 14 <= el
 end
 
+-- Buttons over a dialog's top corners, traced with the border as one outline (owner 2026-12-17, Edit Mode: the
+-- glow ignored the help circle and the close button). EditModeManager.xml: .Tutorial (MainHelpPlateButton, 64x64 at
+-- TOPLEFT -20, 20; its ring centred 12, -12 from the corner) and .CloseButton (24x24 at TOPRIGHT). The help corner is
+-- larger than the corner texture, so the top and left edges start 4 units later.
+local function Near(a, b) return a and b and math.abs(a - b) < 3 end
+local function CornerButtons(root, out)
+    local tl, tr = out.TopLeftCorner, out.TopRightCorner
+    if not (tl and tr and tl.key == "dialog_tl" and tr.key == "dialog_tr") then return end
+    local c = tl.a1[1]
+    local help = root.Tutorial
+    if help and help.IsShown and help:IsShown() and Near(help:GetLeft(), c:GetLeft() - 20)
+        and Near(help:GetTop(), c:GetTop() + 20) then
+        local p = TRACE_PIECES.dialog_tl_help
+        tl.l, tl.t, tl.r, tl.b = p[1], p[2], p[3], p[4]
+        tl.a1 = { c, "TOPLEFT", "TOPLEFT", -18, 18 }
+        tl.a2 = { c, "BOTTOMRIGHT", "BOTTOMRIGHT", 4, -4 }
+        out.TopEdge.a1 = { c, "TOPLEFT", "TOPRIGHT", 4, 14 }
+        out.LeftEdge.a1 = { c, "TOPLEFT", "BOTTOMLEFT", -14, -4 }
+    end
+    local close, k = root.CloseButton, tr.a1[1]
+    if close and close.IsShown and close:IsShown() and Near(close:GetRight(), k:GetRight())
+        and Near(close:GetTop(), k:GetTop()) then
+        local p = TRACE_PIECES.dialog_tr_close
+        tr.l, tr.t, tr.r, tr.b = p[1], p[2], p[3], p[4]
+    end
+end
+
 local function FindAtlas(frame, name, depth)
     for _, r in ipairs({ frame:GetRegions() }) do
         local a = r.GetAtlas and r:GetAtlas()
@@ -418,6 +447,7 @@ local function TracedPieces(root, menu)
     local ns = root.NineSlice or root.Border
     if type(ns) ~= "table" or not BorderPieces(ns, out) then return end
     HeaderPieces(root, out)
+    CornerButtons(root, out)
     return out
 end
 
@@ -637,7 +667,10 @@ function NS.RefreshNavFooter(window, button, tabs)
     -- hung well below the tracking menu), so its footer goes on that edge, as a window's goes on its frame. The
     -- Dialog border's visible edge is 6 units inside its corner texture on the left and bottom (measured from its
     -- art, vuigp-focus-glow2 dialog_edge_left / dialog_edge_bottom; owner 2026-12-17: the Game Menu's and Edit Mode's
-    -- footers stuck out past the window's left edge).
+    -- footers stuck out past the window's left edge). Forever's Game Menu footer sits clear of the border's corner
+    -- diamond and a little under the bottom edge (GameMenuFrame.lua:318 SetAnchorOffsets(10, 6), on Forever's art);
+    -- measured from the owner's Forever / Retail screenshots 2026-12-17: 6 units right of the visible left edge, 1
+    -- unit below the visible bottom edge.
     local menuBg = NS.navMenus and NS.navMenus[window] and FindAtlas(window, MENU_ATLAS, 1)
     local root = GlowRoot(window)
     local border = root.NineSlice or root.Border
@@ -646,7 +679,7 @@ function NS.RefreshNavFooter(window, button, tabs)
     if menuBg then
         legend:SetPoint("TOPLEFT", menuBg, "BOTTOMLEFT", MENU_EDGE_LEFT, MENU_EDGE_BOTTOM)
     elseif dialogBL and not low then
-        legend:SetPoint("TOPLEFT", dialogBL, "BOTTOMLEFT", DIALOG_EDGE, DIALOG_EDGE)
+        legend:SetPoint("TOPLEFT", dialogBL, "BOTTOMLEFT", DIALOG_EDGE + 6, DIALOG_EDGE - 1)
     elseif low then
         local lowest = window:GetBottom() or 0      -- the selected tab hangs lowest
         for _, t in ipairs(low) do lowest = math.min(lowest, t.button:GetBottom() or lowest) end
