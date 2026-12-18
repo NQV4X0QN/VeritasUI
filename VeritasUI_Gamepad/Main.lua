@@ -1020,6 +1020,8 @@ if not VUI.IS_FOREVER then
         -- object under the reticle -- mouseover, the soft-interact unit (game objects are units: UnitIsGameObject,
         -- Main.lua plate code), world-cursor data. EXPERIMENT: with no mouseover unit, a soft-interact game object gets
         -- its tooltip from SetUnit("softinteract") (Forever's reticle aims interactions: GamepadReticle.lua:1-3).
+        -- 8bab424 (Mac, mailbox 14:53:53): softinteract existed with the interact icon up, but UnitIsGameObject said
+        -- false, so the experiment never ran; it now takes any soft-interact unit while no unit is under the reticle.
         local inReticle = Reticle() and true or false
         if inReticle ~= lastReticle then
             lastReticle = inReticle
@@ -1027,9 +1029,9 @@ if not VUI.IS_FOREVER then
                 tostring(IsGamePadFreelookEnabled()), tostring(IsCursorVisible()), tostring(NS.navWindow ~= nil)))
         end
         if inReticle then
-            local soft = UnitExists("softinteract") and UnitIsGameObject("softinteract")
+            local soft = UnitExists("softinteract")
             local probe = ("mouseover=%s soft=%s softObject=%s worldCursorData=%s cvar=%s"):format(
-                tostring(UnitExists("mouseover")), tostring(UnitExists("softinteract")), tostring(soft),
+                tostring(UnitExists("mouseover")), tostring(soft), tostring(soft and UnitIsGameObject("softinteract")),
                 tostring(C_TooltipInfo.GetWorldCursor() ~= nil), tostring(GetCVar("SoftTargetInteract")))
             if probe ~= lastProbe then
                 lastProbe = probe
