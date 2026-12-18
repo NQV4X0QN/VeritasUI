@@ -658,6 +658,9 @@ local function SetActive(on)
     active = on
     holdUntil = nil
     HoldBars(on)
+    -- Units under the reticle get their tooltip / hover only while no window holds the controller, as Forever's
+    -- RefreshGamepadCursorHovering (FrameControlsManager.lua:897-901: not isUIFocused).
+    pcall(C_GamePad.SetAllowHoverEventsWithFreeLook, not on)
     header:SetAttribute("navon", on and 1 or 0)
     if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
 end

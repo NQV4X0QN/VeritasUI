@@ -330,10 +330,14 @@ events:SetScript("OnEvent", function(_, event, name)
             Apply()
             -- Start with the controller's reticle, not the mouse cursor (owner 2026-12-18). Measured 69aae99 (Mac):
             -- the reticle is the game's gamepad free look -- SetGamePadFreeLook(true) took freelook false -> true and
-            -- hid the cursor, so the ported GamepadReticle shows (GamepadReticle.lua OnUpdate: not IsCursorVisible).
-            -- Owner: Forever's reticle stays on screen too, moving or not.
+            -- hid the cursor, so the ported GamepadReticle can show (GamepadReticle.lua OnUpdate: not IsCursorVisible).
             if not VUI.IS_FOREVER and SetGamePadFreeLook then
-                C_Timer.After(0.5, function() pcall(SetGamePadFreeLook, true) end)
+                C_Timer.After(0.5, function()
+                    pcall(SetGamePadFreeLook, true)
+                    -- Tooltips for what the reticle is on (owner 2026-12-18; Forever turns this on whenever no window
+                    -- has the controller: FrameControlsManager.lua:897-901). Glue/Nav.lua SetActive keeps it in step.
+                    pcall(C_GamePad.SetAllowHoverEventsWithFreeLook, not NS.navWindow)
+                end)
             end
             if not VUI.IS_FOREVER then
                 -- Measured 2026-12-15/16 (login chat report, now removed): bars 1-8 report shown until ~3 s after
@@ -947,11 +951,16 @@ end
 -- and comes back the moment either stick moves). Forever's GamepadReticle shows it whenever the cursor is hidden
 -- (GamepadReticle.lua:47-53), so there the game must show the (undrawn) gamepad cursor when the sticks rest --
 -- HYPOTHESIS, unmeasured in Forever. Here the cursor stays hidden (free look, above), so the rule is applied to the
--- reticle itself, after Blizzard's own OnUpdate. STICK_REST is a guess, not a Forever value.
-local STICK_REST = 0.1
+-- reticle itself, after Blizzard's own OnUpdate: shown at once when a stick moves, faded out when both rest (owner:
+-- Forever fades it). STICK_REST and FADE_OUT are guesses, not Forever values. The fade is on the dot texture, so it
+-- never fights the swing timer's UIFrameFadeIn/Out of Icons (GamepadReticle.lua:39-45).
+local STICK_REST, FADE_OUT = 0.1, 0.5
 local reticle = _G.VUIGP_GamepadReticle
-if reticle and reticle.Icons and not VUI.IS_FOREVER then
-    reticle:HookScript("OnUpdate", function(self)
+local dot = reticle and reticle.Icons and reticle.Icons.StandardIcon
+if dot and not VUI.IS_FOREVER then
+    local alpha = 0
+    dot:SetAlpha(alpha)
+    reticle:HookScript("OnUpdate", function(self, elapsed)
         if not self.Icons:IsShown() then return end
         local st = C_GamePad.GetDeviceMappedState()
         local pushed = false
@@ -960,7 +969,11 @@ if reticle and reticle.Icons and not VUI.IS_FOREVER then
             local s = st.sticks[i]
             if (name == "Movement" or name == "Camera") and s and (s.len or 0) > STICK_REST then pushed = true end
         end
-        if not pushed then self.Icons:Hide() end
+        local want = pushed and 1 or math.max(0, alpha - (elapsed or 0) / FADE_OUT)
+        if want ~= alpha then
+            alpha = want
+            dot:SetAlpha(alpha)
+        end
     end)
 end
 
