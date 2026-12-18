@@ -119,9 +119,10 @@ end
 -- sees the keyboard-and-mouse UI, so 2 is turned into 0 for as long as ours is on; 0 or 1 is the player's own choice.
 -- The temporary value is dropped first every time (and at load), so one left over from before a /reload never
 -- reads as the player's own.
--- TEST (e596bf4, owner 2026-12-18): with it at 0 the touchpad press did nothing either. Probe: NS.touchProbe off
--- (/gamepad touch) leaves the player's value, to see whether 0 also stops the press.
-NS.touchProbe = true
+-- TEST (e596bf4, owner 2026-12-18): with it at 0 the touchpad press did nothing either, and still nothing after the
+-- value went back to 2 in the same session (a1d78ce, 37dd082). Probe: off by default, so a client restart starts
+-- with the touchpad untouched; /gamepad touch turns the override on.
+NS.touchProbe = false
 local function SetTouchCursor(gamepadUI)
     pcall(function()
         C_CVar.RemoveTempCVar("GamePadTouchCursorEnable")
