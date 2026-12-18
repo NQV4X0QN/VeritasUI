@@ -229,6 +229,7 @@ local function Select(b)
         return
     end
     current = b
+    if focus and NS.navLastButton then NS.navLastButton(focus, b) end
     -- What A / X press. A button that only passes its clicks to its parent (propagateMouseInput, no OnClick of its
     -- own: the quest log's +/- CollapseButtonTemplate, ListTemplates.xml:3) would ignore Click(), so its parent is
     -- clicked, as the mouse does. A widget without Click runs its mouse scripts (RunMouse above).
@@ -285,17 +286,49 @@ local function Contains(list, b)
     for _, c in ipairs(list) do if c == b then return true end end
 end
 
--- The first button of a window, reading order (top row, then left), skipping its close button.
+-- The first button of a window, reading order (top row, then left), skipping its close button and its help ("?")
+-- button (owner 2026-12-17: a window opened with the arrow on its close button or its help button).
+local function IsCornerButton(b)
+    local name = b:GetDebugName() or ""
+    if name:find("[Cc]lose") or name:find("Tutorial") or name:find("HelpButton") or name:find("HelpPlate") then
+        return true
+    end
+    return b.mainHelpPlateButtonTooltipText ~= nil or b.helpPlate ~= nil   -- MainHelpPlateButton (HelpPlate.xml)
+end
 local function FirstButton(list)
     local best, bx, by
     for _, b in ipairs(list) do
         local x, y = b:GetCenter()
-        local name = b:GetDebugName() or ""
-        if x and not name:find("CloseButton") and not name:find("closeButton") then
+        if x and not IsCornerButton(b) then
             if not best or y > by + 4 or (math.abs(y - by) <= 4 and x < bx) then best, bx, by = b, x, y end
         end
     end
     return best
+end
+
+-- Where the arrow starts in a window, as Forever's SmartNavigation picks it (SmartNavigation.lua:949-964
+-- SelectFirstButton): the window's last button if it is still there, else the button the window names for itself
+-- (SetTargetButtonForFrame), else the first button. Forever's Options names its selected category
+-- (Blizzard_SettingsPanel.lua:208-211 SmartNavPanelInfoAdded -> GetCategoryList():GetSelectedCategoryButton());
+-- that call, the only one for a window Retail has, is made here (owner 2026-12-17: Forever opens Options on
+-- Controls). Forever forgets a window's last button when the window closes (RemovePanelInfo); so does this.
+local lastButton = setmetatable({}, { __mode = "k" })
+NS.navLastButton = function(w, b) lastButton[w] = b end
+local function TargetButton(w)
+    if w == _G.SettingsPanel and w.GetCategoryList then
+        local ok, list = pcall(w.GetCategoryList, w)
+        if ok and list and list.GetSelectedCategoryButton then
+            local ok2, b = pcall(list.GetSelectedCategoryButton, list)
+            if ok2 then return b end
+        end
+    end
+end
+local function StartButton(w, list)
+    local last = w and lastButton[w]
+    if last and Contains(list, last) then return last end
+    local target = w and TargetButton(w)
+    if target and Contains(list, target) then return target end
+    return FirstButton(list)
 end
 
 -- Nearest button in a direction: within a 60 degree-ish cone first, by distance along the direction plus twice the
@@ -543,6 +576,9 @@ local function UpdateFocus()
             if rank > freshRank then fresh, freshRank = w, rank end
         end
     end
+    for w in pairs(known) do
+        if not now[w] then lastButton[w] = nil end      -- closed: forgotten, as Forever's RemovePanelInfo does
+    end
     known = now
     if fresh and #Candidates(fresh) > 0 then
         focus = fresh
@@ -575,7 +611,7 @@ local function Cycle(step)
     focus = windows[i + step]
     Select(nil)
     local list = Candidates(focus)
-    Select(FirstButton(list))
+    Select(StartButton(focus, list))
 end
 
 for name, step in pairs({ Prev = -1, Next = 1 }) do
@@ -618,7 +654,7 @@ local function Move(dir, retried)
     if InCombatLockdown() then return end
     local list = Candidates(focus)
     if not current or not Contains(list, current) then
-        Select(FirstButton(list))
+        Select(StartButton(focus, list))
         return
     end
     local n = Neighbour(list, current, dir)
@@ -675,7 +711,7 @@ watch:SetScript("OnUpdate", function(_, dt)
         return
     end
     NS.navWindow = focus        -- the window the navigator holds (Glue/Prompts.lua: chat gives way to it)
-    if not current or not Contains(list, current) then Select(FirstButton(list)) end
+    if not current or not Contains(list, current) then Select(StartButton(focus, list)) end
     SetActive(true)
     UpdateTabs()
     -- Forever's prompt footer under the window, its glow, and L2 / R2 on the windows either side (Glue/Prompts.lua).
