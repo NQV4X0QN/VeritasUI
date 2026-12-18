@@ -943,6 +943,27 @@ local function PlateProbe(arg)
     end
 end
 
+-- The reticle only while a thumbstick is pushed (owner 2026-12-18: in Forever it disappears when the character stops
+-- and comes back the moment either stick moves). Forever's GamepadReticle shows it whenever the cursor is hidden
+-- (GamepadReticle.lua:47-53), so there the game must show the (undrawn) gamepad cursor when the sticks rest --
+-- HYPOTHESIS, unmeasured in Forever. Here the cursor stays hidden (free look, above), so the rule is applied to the
+-- reticle itself, after Blizzard's own OnUpdate. STICK_REST is a guess, not a Forever value.
+local STICK_REST = 0.1
+local reticle = _G.VUIGP_GamepadReticle
+if reticle and reticle.Icons and not VUI.IS_FOREVER then
+    reticle:HookScript("OnUpdate", function(self)
+        if not self.Icons:IsShown() then return end
+        local st = C_GamePad.GetDeviceMappedState()
+        local pushed = false
+        for i = 1, st and st.stickCount or 0 do
+            local name = C_GamePad.StickIndexToConfigName(i - 1)
+            local s = st.sticks[i]
+            if (name == "Movement" or name == "Camera") and s and (s.len or 0) > STICK_REST then pushed = true end
+        end
+        if not pushed then self.Icons:Hide() end
+    end)
+end
+
 SLASH_VERITASUIGAMEPAD1 = "/gamepad"
 SLASH_VERITASUIGAMEPAD2 = "/gp"
 
