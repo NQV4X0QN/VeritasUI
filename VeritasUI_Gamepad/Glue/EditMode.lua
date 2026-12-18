@@ -103,16 +103,36 @@ local function SameSettings(a, b)
     return true
 end
 
+-- TEMPORARY (test branch, owner 2026-12-18: in Edit Mode the settings show only after leaving it): one chat line
+-- per Edit Mode enter and per setting change, with what the top bar is after the refresh, and any refresh error.
+local function Trace(what, err)
+    local bar = Bar()
+    local pu = bar and bar.PageUnit
+    local top = pu and pu.actionBars and pu.actionBars.topBar
+    if not top then return end
+    local icon = top.Left and top.Left.ActionButton1 and top.Left.ActionButton1.ButtonIcon
+    print(("|cff33ff99[Gamepad TEST]|r bar %s: editModeActive=%s usable=%s activeTop=%s scaledUp=%s focus=%s"
+        .. " icon=%s prompts=%s expand=%s%s"):format(what, tostring(bar.editModeActive),
+        tostring(top.IsActionBarUsable and top:IsActionBarUsable()), tostring(pu.activeBar == top),
+        tostring(top.actionBarScaledUp), tostring(top.BackgroundFocus:IsShown()), tostring(icon and icon:IsShown()),
+        tostring(bar.showButtonIcons), tostring(bar.shouldExpand), err and (" ERR " .. tostring(err)) or ""))
+end
+
 local function ApplySettings(values)
     local bar = Bar()
     if not bar then return end
     if InCombatLockdown() then NS.AfterCombat(box or bar, "settings", function() ApplySettings(values) end); return end
+    local err
     for _, d in ipairs(SETTINGS) do
         if type(bar[d.set]) == "function" then
             local old = bar[d.set](bar, values[d.key])
-            if old ~= values[d.key] and type(bar[d.refresh]) == "function" then pcall(bar[d.refresh], bar) end
+            if old ~= values[d.key] and type(bar[d.refresh]) == "function" then
+                local ok, e = pcall(bar[d.refresh], bar)
+                if not ok then err = e end
+            end
         end
     end
+    Trace("settings", err)
 end
 NS.ApplyGamepadBarSettings = function() ApplySettings(SavedSettings()) end
 
@@ -474,10 +494,17 @@ local function EditModeActive(on)
     local bar = Bar()
     if not bar or InCombatLockdown() then return end
     bar.editModeActive = on or nil
-    if type(bar.RefreshActiveActionBar) == "function" then pcall(bar.RefreshActiveActionBar, bar) end
+    local err
+    if type(bar.RefreshActiveActionBar) == "function" then
+        local ok, e = pcall(bar.RefreshActiveActionBar, bar)
+        if not ok then err = e end
+    end
     if not on and type(bar.UpdateActionBarFocusedState) == "function" then
         pcall(bar.UpdateActionBarFocusedState, bar)
     end
+    Trace(on and "enter" or "exit", err)
+    -- Edit Mode's own work right after entering (binding sets, layout) can reset the bars; read again a moment later.
+    if on then C_Timer.After(0.5, function() Trace("enter+0.5") end) end
 end
 
 local function Enter()
