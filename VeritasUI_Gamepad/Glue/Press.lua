@@ -252,7 +252,7 @@ header:SetAttribute("_onstate-lshoulder", [[
 -- the ping wheel -- what Forever's TogglePingSystem does with the same PingListenerFrame). Forever's radial picks
 -- with the right stick through its own binding code, which is AddOn code here and is refused in combat; so in
 -- combat Menu is Blizzard's TOGGLEGAMEMENU (the owner's own Menu binding) and the radial is out of combat only.
--- View (TOGGLEUIFOCUS, window navigation) is not built: it keeps the player's own binding.
+-- View (and the PlayStation touchpad press, the same key) is Forever's TOGGLEUIFOCUS: see the end of apply.
 --
 -- Circle on a window. Forever's B closes the window it is on (FrameControlsManager, not built here); with no window
 -- it is Back. Here, while any window is open, B is Blizzard's TOGGLEGAMEMENU -- the Escape key, which closes the open
@@ -434,18 +434,12 @@ header:SetAttribute("apply", [[
         end
     end
     self:SetAttribute("barstate", s)
-    -- Forever's focus toggle (TOGGLEUIFOCUS on View; on PlayStation Forever draws the touchpad for it,
-    -- GAMEPAD_MENU_LEFT in InputIconTexture.lua): while a window is open, out of combat and nothing held, it gives
-    -- the controller to the game or takes it back (Glue/Nav.lua VUIGP_NavFocus); otherwise the player's own
-    -- bindings. Which key the Mac reports for the touchpad and the PS button is unmeasured (owner 2026-12-16: the
-    -- touchpad did nothing with PADBACK alone; PADBACK is Open All Bags in his bindings), so all three take it.
-    local focusKeys = newtable("PADBACK", "PADSOCIAL", "PADSYSTEM")
-    for i = 1, 3 do
-        if s == 0 and t == 0 and (w == 1 or w == 2) and self:GetAttribute("navcombat") ~= 1 then
-            self:SetBindingClick(true, focusKeys[i], "VUIGP_NavFocus", focusKeys[i])
-        else
-            self:ClearBinding(focusKeys[i])
-        end
+    -- View is Forever's TOGGLEUIFOCUS and nothing else (Blizzard_Gamepad/Bindings.xml:6, GamepadModeInGameCore, so
+    -- it replaces the player's own PADBACK binding whenever the Gamepad UI is on). On PlayStation the touchpad press
+    -- is the same key (GAMEPAD_MENU_LEFT = PADBACK, SharedConstants.lua Shp_TouchpadL; measured 2026-12-18 focusTrace).
+    -- Glue/Nav.lua VUIGP_NavFocus gives the controller to the game or takes it back, or says there is no window.
+    for n = 1, 8 do
+        self:SetBindingClick(true, mods[n] .. "PADBACK", "VUIGP_NavFocus", "PADBACK")
     end
     -- The class action radial (Glue/Radial.lua) opens on R1+R2; it watches R2 here.
     if self:GetAttribute("radialcheck") then self:RunAttribute("radialcheck") end

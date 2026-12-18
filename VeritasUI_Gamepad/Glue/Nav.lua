@@ -15,6 +15,7 @@
 local _, NS = ...
 -- luacheck: globals GetUIPanel GameMenuFrame UISpecialFrames ContainerFrameCombinedBags NUM_CONTAINER_FRAMES
 -- luacheck: globals GameTooltip GetNumBuybackItems issecurevariable GetCVarNumberOrDefault C_GamePad SetCVar
+-- luacheck: globals ERROR_NO_FRAME_TO_FOCUS
 
 local PANEL_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
 
@@ -739,20 +740,18 @@ for name, step in pairs({ Prev = -1, Next = 1 }) do
     end)
 end
 
--- The focus toggle (Press.lua apply binds PADBACK to it while a window is open, out of combat). Applied on the
--- next look (0.1 s).
+-- The focus toggle, View / the PlayStation touchpad (Press.lua apply binds PADBACK to it whenever the Gamepad UI is
+-- on). Applied on the next look (0.1 s). With no window to focus it says so, as Forever's SetUIFocusState does
+-- (FrameControlsManager.lua:632-634).
 local focusToggle = CreateFrame("Button", "VUIGP_NavFocus", header or UIParent)
 focusToggle:RegisterForClicks("AnyUp")
-focusToggle:SetScript("OnClick", function(_, key)
-    -- TEMPORARY (test branch): which key reached the toggle (Press.lua binds the key name as the click's button),
-    -- VeritasUI_GamepadDB.focusTrace.
-    local db = _G.VeritasUI_GamepadDB
-    if db then
-        db.focusTrace = db.focusTrace or {}
-        table.insert(db.focusTrace, date("%H:%M:%S") .. " " .. tostring(key) .. " focus=" .. tostring(focus ~= nil))
-        if #db.focusTrace > 20 then table.remove(db.focusTrace, 1) end
+focusToggle:SetScript("OnClick", function()
+    local combat = InCombatLockdown()
+    if not focus or (not combat and #Candidates(focus) == 0) then
+        UIErrorsFrame:AddExternalErrorMessage(ERROR_NO_FRAME_TO_FOCUS)
+        return
     end
-    if not InCombatLockdown() and focus then uiOff = not uiOff end
+    if not combat then uiOff = not uiOff end
 end)
 
 -- Scrolling: Up / Down with nothing further that way, inside a scrolling list, turn the list by one mouse-wheel

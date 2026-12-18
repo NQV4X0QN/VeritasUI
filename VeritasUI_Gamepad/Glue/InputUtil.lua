@@ -114,11 +114,28 @@ local function RunAll(tbl, newType, oldType)
     end
 end
 
+-- The touchpad moves the cursor only in the keyboard-and-mouse UI: CVar GamePadTouchCursorEnable, default 2 =
+-- "enable in mkb ui / disable in gamepad ui" (Retail and Forever clients, KethoDoc CVars.lua). Retail's client always
+-- sees the keyboard-and-mouse UI, so 2 is turned into 0 for as long as ours is on; 0 or 1 is the player's own choice.
+local touchCursorOff = false
+local function SetTouchCursor(gamepadUI)
+    pcall(function()
+        if gamepadUI and GetCVar("GamePadTouchCursorEnable") == "2" then
+            C_CVar.SetTempCVar("GamePadTouchCursorEnable", "0")
+            touchCursorOff = true
+        elseif not gamepadUI and touchCursorOff then
+            C_CVar.RemoveTempCVar("GamePadTouchCursorEnable")
+            touchCursorOff = false
+        end
+    end)
+end
+
 function U.SetGamepadUI(on)
     local newStyle = on and GAMEPAD or MKB
     if newStyle == currentStyle then return end
     local oldStyle = currentStyle
     currentStyle = newStyle
+    SetTouchCursor(newStyle == GAMEPAD)
     RunAll(callbacksHighPrio, newStyle, oldStyle)
     RunAll(callbacks, newStyle, oldStyle)
 end
