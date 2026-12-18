@@ -370,7 +370,9 @@ header:SetAttribute("apply", [[
     local keys = newtable("PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1")
     local mods = newtable("", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-CTRL-SHIFT-")
     local w = self:GetAttribute("winopen")
-    local nav = s == 0 and t == 0 and w == 1 and self:GetAttribute("navon") == 1
+    -- w 2 = a window B closes itself (VUIGP_PressClose: the clock, VeritasUI's Options dropdown list); the D-pad and A
+    -- drive it like any other (owner 2026-12-17: neither could be moved through while w 2 kept them on the bars).
+    local nav = s == 0 and t == 0 and (w == 1 or w == 2) and self:GetAttribute("navon") == 1
         and self:GetAttribute("navcombat") ~= 1
     for n = 1, 8 do
         local m = mods[n]
@@ -438,7 +440,7 @@ header:SetAttribute("apply", [[
     -- touchpad did nothing with PADBACK alone; PADBACK is Open All Bags in his bindings), so all three take it.
     local focusKeys = newtable("PADBACK", "PADSOCIAL", "PADSYSTEM")
     for i = 1, 3 do
-        if s == 0 and t == 0 and w == 1 and self:GetAttribute("navcombat") ~= 1 then
+        if s == 0 and t == 0 and (w == 1 or w == 2) and self:GetAttribute("navcombat") ~= 1 then
             self:SetBindingClick(true, focusKeys[i], "VUIGP_NavFocus", focusKeys[i])
         else
             self:ClearBinding(focusKeys[i])
