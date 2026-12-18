@@ -6,10 +6,15 @@
 -- So the bar gets its own selection box, built the way Blizzard builds a system's (EditModeSystemTemplates.xml:11-41,
 -- EditModeSystemTemplates.lua:3338-3461): Blizzard's EditModeSystemSelectionLayout with the blue
 -- "editmode-actionbar-highlight" kit, the yellow "editmode-actionbar-selected" kit once clicked, the mouse-over copy
--- at 0.4 alpha, "Click to edit" / the system's name as its label. It never touches Edit Mode: it follows Edit Mode's
--- own notices (EventRegistry "EditMode.Enter" / "EditMode.Exit", EditModeManager.lua:105, 124) and only reads Edit
--- Mode's state (grid, snap). A move is kept when the bar is dropped: Edit Mode's Save button only lights for changes
--- in Edit Mode's own data, which this move is not (owner 2026-12-17: no Save, the bar went back on leaving).
+-- at 0.4 alpha, "Click to edit" / the system's name as its label. It follows Edit Mode's own notices (EventRegistry
+-- "EditMode.Enter" / "EditMode.Exit" / "EditMode.SavedLayouts", EditModeManager.lua:105, 124, 1659) and reads Edit
+-- Mode's state (grid, snap, its buttons). Its only write is the enabled state of Edit Mode's Save and Revert All
+-- Changes buttons (owner 2026-12-17: Save should light for our move like for any element): a widget call, the same
+-- one Blizzard makes (SetHasActiveChanges, :272-281), never a write to Edit Mode's tables or hasActiveChanges.
+-- A move is pending until Edit Mode's Save (SaveLayouts -> "EditMode.SavedLayouts"), dropped by Revert All Changes
+-- (seen as a click on that button: RevertAllChanges sends no notice) or by leaving Edit Mode without saving.
+-- ⚠ Leaving with only our move unsaved gives no "unsaved changes" prompt: Edit Mode asks only about its own
+-- (HasActiveChanges), and setting that flag from here would taint Edit Mode.
 -- Positions are kept per Edit Mode layout (by name). Blizzard's elements cannot snap to this box (their snapping
 -- only knows registered systems).
 local _, NS = ...
@@ -153,25 +158,69 @@ end
 -- Position (EditModeSystemSettingsDialogExtraButtonTemplate, 330x28; EditModeSystemTemplates.lua:538-547, enabled
 -- only away from the default). Blizzard's dialog belongs to Edit Mode, so this is our own copy, at its default spot
 -- (BOTTOMRIGHT of UIParent -250, 200: EditModeSystemTemplates.lua:434). Revert Changes puts the bar back where it
--- was when Edit Mode opened (moves are kept on drop, so that is the change there is to revert).
-local dialog, entry
+-- was when Edit Mode opened.
+local dialog, entry, pending
 local function IsAt(x, y, px, py) return math.abs(x - px) < 0.5 and math.abs(y - py) < 0.5 end
+
+-- Where the bar is in this Edit Mode session: the pending move, else the saved spot.
+local function Current()
+    if pending then return pending[1], pending[2] end
+    return Saved()
+end
+local function HasPendingMove()
+    if not pending then return false end
+    local x, y = Saved()
+    return not IsAt(pending[1], pending[2], x, y)
+end
+
+-- Edit Mode's Save / Revert All Changes lit while our move is pending; Blizzard sets them from its own changes
+-- whenever those change (SetHasActiveChanges), so they are re-lit each frame while ours is pending.
+local function LightSave()
+    local mgr = EditModeManagerFrame
+    if not (mgr and HasPendingMove()) then return end
+    for _, b in ipairs({ mgr.SaveChangesButton, mgr.RevertAllChangesButton }) do
+        if b and not b:IsEnabled() then b:SetEnabled(true) end
+    end
+end
+local function UnlightSave()
+    local mgr = EditModeManagerFrame
+    if not (mgr and mgr.HasActiveChanges) or mgr:HasActiveChanges() then return end
+    for _, b in ipairs({ mgr.SaveChangesButton, mgr.RevertAllChangesButton }) do
+        if b and b:IsEnabled() then b:SetEnabled(false) end
+    end
+end
 
 local function RefreshDialog()
     if not (dialog and dialog:IsShown()) then return end
-    local x, y = Saved()
+    local x, y = Current()
     dialog.Revert:SetEnabled(entry and not IsAt(x, y, entry[1], entry[2]))
     dialog.Reset:SetEnabled(not IsAt(x, y, DEFAULT_X, DEFAULT_Y))
 end
 
--- Keeps a position for the active layout (nil = the default) and moves the bar there.
+-- Moves the bar for this session (saved by Edit Mode's Save).
 local function Keep(x, y)
+    pending = { x, y }
+    Place(x, y)
+    if HasPendingMove() then LightSave() else UnlightSave() end
+    RefreshDialog()
+end
+
+local function Commit()
+    if not HasPendingMove() then pending = nil; return end
     local db = DB()
     if db then
         db.barPositions = db.barPositions or {}
-        db.barPositions[LayoutName()] = x and { x = x, y = y } or nil
+        local x, y = pending[1], pending[2]
+        db.barPositions[LayoutName()] = not IsAt(x, y, DEFAULT_X, DEFAULT_Y) and { x = x, y = y } or nil
     end
-    Place(x or DEFAULT_X, y or DEFAULT_Y)
+    pending = nil
+    entry = { Saved() }
+    RefreshDialog()
+end
+
+local function Drop()
+    pending = nil
+    Place(Saved())
     RefreshDialog()
 end
 
@@ -210,7 +259,7 @@ local function BuildDialog()
     dialog.Divider:SetSize(330, 16)
     dialog.Divider:SetPoint("TOPLEFT", dialog.Revert, "BOTTOMLEFT", 0, -2)
     dialog.Reset = Button(dialog, "UIPanelButtonTemplate", 330,
-        HUD_EDIT_MODE_RESET_POSITION or "Reset To Default Position", function() Keep(nil) end)
+        HUD_EDIT_MODE_RESET_POSITION or "Reset To Default Position", function() Keep(DEFAULT_X, DEFAULT_Y) end)
     dialog.Reset:SetPoint("TOPLEFT", dialog.Divider, "BOTTOMLEFT", 0, -2)
     -- Escape closes it, as Blizzard's does (EditModeDialogs.lua:511-521); other keys go on to the game.
     dialog:SetScript("OnKeyDown", function(self, key)
@@ -302,8 +351,20 @@ local function Build()
         Keep(SnapToGrid(Offsets()))
     end)
     -- A click anywhere else deselects it, as clicking off a Blizzard system does (its dialog counts as itself).
-    box:SetScript("OnEvent", function(self)
+    -- Edit Mode's Revert All Changes drops our move too (RevertAllChanges, EditModeManager.lua:1670, sends no
+    -- notice, so the click on it is watched: a read of the button, nothing hooked).
+    box:SetScript("OnEvent", function(self, event)
+        if event == "GLOBAL_MOUSE_UP" then
+            local revert = EditModeManagerFrame and EditModeManagerFrame.RevertAllChangesButton
+            if pending and revert and revert:IsEnabled() and revert:IsMouseOver() then
+                C_Timer.After(0, function() Drop(); UnlightSave() end)
+            end
+            return
+        end
         if selected and not self:IsMouseOver() and not (dialog and dialog:IsMouseOver()) then SetSelected(false) end
+    end)
+    box:SetScript("OnUpdate", function()
+        if pending then LightSave() end
     end)
 end
 
@@ -311,11 +372,13 @@ local function Enter()
     local bar = Bar()
     if not (bar and bar:IsShown()) then return end
     if not box then Build() end
+    pending = nil
     entry = { Saved() }
     box:ClearAllPoints()
     box:SetAllPoints(bar)
     SetSelected(false)
     box:RegisterEvent("GLOBAL_MOUSE_DOWN")
+    box:RegisterEvent("GLOBAL_MOUSE_UP")
     box:Show()
 end
 
@@ -325,23 +388,38 @@ local function Exit()
     selected = false
     if box then
         box:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+        box:UnregisterEvent("GLOBAL_MOUSE_UP")
         box:Hide()
         GameTooltip:Hide()
     end
-    Place(Saved())
+    Drop()          -- left without saving (a Save already committed it)
 end
 
 if EventRegistry then
     EventRegistry:RegisterCallback("EditMode.Enter", Enter, NS)
     EventRegistry:RegisterCallback("EditMode.Exit", Exit, NS)
+    EventRegistry:RegisterCallback("EditMode.SavedLayouts", Commit, NS)
 end
 
 -- The saved spot on login and whenever the layout changes (Edit Mode's layout dropdown, our own layout switch).
+-- Switching layouts inside Edit Mode starts that layout's session afresh, as Blizzard's elements do.
+local lastLayout
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
 events:SetScript("OnEvent", function()
     C_Timer.After(0, function()
-        if not (EditModeManagerFrame and EditModeManagerFrame:IsEditModeActive()) then Place(Saved()) end
+        local name = LayoutName()
+        local active = EditModeManagerFrame and EditModeManagerFrame:IsEditModeActive()
+        if not active then
+            Place(Saved())
+        elseif name ~= lastLayout then
+            pending = nil
+            entry = { Saved() }
+            Place(Saved())
+            UnlightSave()
+            RefreshDialog()
+        end
+        lastLayout = name
     end)
 end)
