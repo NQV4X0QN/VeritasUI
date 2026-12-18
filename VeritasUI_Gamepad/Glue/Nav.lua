@@ -14,7 +14,7 @@
 -- combat the D-pad goes back to the bars (Press.lua navcombat driver).
 local _, NS = ...
 -- luacheck: globals GetUIPanel GameMenuFrame UISpecialFrames ContainerFrameCombinedBags NUM_CONTAINER_FRAMES
--- luacheck: globals GameTooltip GetNumBuybackItems issecurevariable
+-- luacheck: globals GameTooltip GetNumBuybackItems issecurevariable GetCVarNumberOrDefault
 
 local PANEL_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
 
@@ -852,6 +852,82 @@ for dir in pairs(DIRS) do
     b:SetScript("OnClick", function() Move(dir) end)
 end
 
+-- The right stick scrolls the focused window's list, as Forever's SmartNavigation does once a window names its
+-- scroll frame (SetRightStickScrollingEnabled / OnGamepadRightStick, SmartNavigation.lua:300-317, :1696-1708: speed =
+-- stick Y x SmartNavigationScrollSpeed; ScrollFrames moved with SetVerticalScroll, :486-499), and the arrow moves to
+-- the nearest row still in view (UpdateScrollSelection :61-71). The list: the one a VeritasUI window names (Lib
+-- VUI.PadScrollFrame: Advanced Options, the trainer), else the one the selected button scrolls in (Options, the
+-- quest log). The stick is taken on a frame only while there is such a list (OnGamePadStick, as Blizzard's axis
+-- listener, InputAxisBinding.lua:31-58: "Camera" answered false = used; any other stick answered true = passed on,
+-- so the left stick still moves the character). Out of combat only, as the rest of the navigator.
+local stick = CreateFrame("Frame", "VUIGP_NavStick", UIParent)
+local stickOn, stickY = false, 0
+stick:SetScript("OnGamePadStick", function(_, name, _, y)
+    -- TEMPORARY (test branch): which stick names Retail sends, VeritasUI_GamepadDB.stickNames.
+    local db = _G.VeritasUI_GamepadDB
+    if db and name then
+        db.stickNames = db.stickNames or {}
+        db.stickNames[tostring(name)] = true
+    end
+    -- Passed on in combat too, should the frame still hold the stick there (it is let go before the lockdown).
+    if (name ~= "Camera" and name ~= "Right") or InCombatLockdown() then return true end
+    stickY = y or 0
+    return false
+end)
+
+local function ScrollList()
+    local s = focus and focus._vuiPadScroll
+    if s and s.IsVisible and s:IsVisible() then return s end
+    local t = current and WheelTarget(current)
+    if t and (t.ScrollToOffset or t.SetVerticalScroll) then return t end
+end
+
+local function CanScroll(t)
+    if t.GetDerivedScrollRange then
+        local ok, r = pcall(t.GetDerivedScrollRange, t)
+        return ok and type(r) == "number" and r > 0.01
+    end
+    return t.GetVerticalScrollRange and (t:GetVerticalScrollRange() or 0) > 0.01 or false
+end
+
+local function SetStick(on)
+    if on == stickOn or InCombatLockdown() then return end
+    stickOn, stickY = on, 0
+    pcall(stick.EnableGamePadStick, stick, on)
+end
+
+local function MaxScrollSpeed()
+    local ok, v = pcall(GetCVarNumberOrDefault, "SmartNavigationScrollSpeed")
+    return ok and type(v) == "number" and v > 0 and v or 700
+end
+
+stick:SetScript("OnUpdate", function(_, dt)
+    if not stickOn or stickY == 0 or InCombatLockdown() then return end
+    local t = ScrollList()
+    if not t then return end
+    local step = stickY * MaxScrollSpeed() * dt
+    if t.ScrollToOffset then
+        local off, range = t:GetDerivedScrollOffset(), t:GetDerivedScrollRange()
+        pcall(t.ScrollToOffset, t, math.max(0, math.min(range, off - step)), true)
+    else
+        local range = t:GetVerticalScrollRange() or 0
+        t:SetVerticalScroll(math.max(0, math.min(range, (t:GetVerticalScroll() or 0) - step)))
+    end
+    -- The selected row scrolled out of view: the nearest one of this list still in view.
+    if current and not Seen(current) then
+        local _, cy = current:GetCenter()
+        local best, bestD
+        for _, b in ipairs(Candidates(focus)) do
+            local _, y = b:GetCenter()
+            if y and cy and WheelTarget(b) == t then
+                local d = math.abs(y - cy)
+                if not bestD or d < bestD then best, bestD = b, d end
+            end
+        end
+        if best then Select(best) end
+    end
+end)
+
 -- 0.1 s watch out of combat: windows come and go, buttons appear (bag slots, merchant pages).
 local watch = CreateFrame("Frame")
 local elapsed = 0
@@ -868,6 +944,7 @@ watch:SetScript("OnUpdate", function(_, dt)
             HoldBars(false)
         end
         Select(nil)
+        SetStick(false)
         SetActive(false)
         NS.navWindow = nil
         uiOff = false
@@ -878,6 +955,7 @@ watch:SetScript("OnUpdate", function(_, dt)
     if uiOff then
         -- The window stays open, the D-pad and A / B / X go back to the bars; the toggle's glyph marks the window.
         Select(nil)
+        SetStick(false)
         SetActive(false)
         NS.navWindow = nil
         if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
@@ -887,6 +965,8 @@ watch:SetScript("OnUpdate", function(_, dt)
     NS.navWindow = focus        -- the window the navigator holds (Glue/Prompts.lua: chat gives way to it)
     if not current or not Contains(list, current) then Select(StartButton(focus, list)) end
     SetActive(true)
+    local list2 = ScrollList()
+    SetStick(list2 ~= nil and CanScroll(list2))
     UpdateTabs()
     -- Forever's prompt footer under the window, its glow, and L2 / R2 on the windows either side (Glue/Prompts.lua).
     if NS.RefreshNavFooter then NS.RefreshNavFooter(focus, current, pagedTabs) end
@@ -894,7 +974,9 @@ watch:SetScript("OnUpdate", function(_, dt)
 end)
 watch:RegisterEvent("PLAYER_REGEN_DISABLED")
 watch:SetScript("OnEvent", function()
-    -- Combat: the bars take the D-pad back (navcombat driver); the pointer goes with them.
+    -- Combat: the bars take the D-pad back (navcombat driver); the pointer goes with them, the stick back to the
+    -- camera (before the lockdown, as below).
+    SetStick(false)
     Deselect()
     pointer:Hide()
     NS.navWindow = nil

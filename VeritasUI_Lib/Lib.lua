@@ -1034,10 +1034,13 @@ local function PadScrollHint(bar)
     tex:SetPoint("BOTTOMRIGHT", 8, -8)
     bar._vuiPadHint = hint
 end
+-- Retail's controller UI (VeritasUI_Gamepad Glue/Nav.lua) reads window._vuiPadScroll itself; Retail loads
+-- SmartNavigation but never runs it, so nothing is handed to it there.
 function VUI.PadScrollFrame(window, scroll, bar)
-    if not (window and ForeverPadOn()) or InCombatLockdown() then return end
+    if not (window and GamepadUIOn()) or InCombatLockdown() then return end
     PadScrollHint(bar)
     window._vuiPadScroll = scroll
+    if not ForeverPadOn() then return end
     window.smartNavPanelInfoAddedCallback = function()
         local nav = _G.SmartNavigation
         if nav and nav.SetScrollFrameForFrame then
