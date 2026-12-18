@@ -17,7 +17,7 @@ local _, NS = ...
 -- luacheck: globals GameTooltip GetNumBuybackItems issecurevariable GetCVarNumberOrDefault C_GamePad SetCVar
 -- luacheck: globals ERROR_NO_FRAME_TO_FOCUS GAMEPAD_MENU_LEFT
 -- luacheck: globals ContainerFrameItemButton_CalculateItemTooltipAnchors GameTooltip_ShowCompareItem
--- luacheck: globals EquipmentFlyout_SetTooltipAnchor ItemUtil
+-- luacheck: globals EquipmentFlyout_SetTooltipAnchor ItemUtil IsGamePadCursorControlEnabled SetGamePadCursorControl
 
 local PANEL_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
 
@@ -456,6 +456,20 @@ local function TargetButton(w, list)
             if ok2 then return b end
         end
     end
+    -- A profession opens on the first recipe of its list, not a header or a corner button (owner 2026-12-18:
+    -- "should start on the first item in the left panel list", Magical Mulch under the Mulch header). Rows are
+    -- ScrollBox frames whose tree node data has recipeInfo (headers: categoryInfo; Blizzard_ProfessionsRecipeList.lua).
+    local pf = _G.ProfessionsFrame
+    local rl = pf and w == pf and pf.CraftingPage and pf.CraftingPage.RecipeList
+    if rl and rl.ScrollBox then
+        local target = rl.ScrollBox.ScrollTarget or rl.ScrollBox
+        return FirstOf(list, function(b)
+            if b:GetParent() ~= target or not b.GetElementData then return false end
+            local ok, node = pcall(b.GetElementData, b)
+            local data = ok and node and node.GetData and node:GetData()
+            return type(data) == "table" and data.recipeInfo ~= nil
+        end)
+    end
 end
 local function StartButton(w, list)
     local last = w and lastButton[w]
@@ -685,6 +699,16 @@ local function SetActive(on)
     if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
 end
 
+-- The game's stick cursor stays off while the navigator holds a window, as Forever's SmartNavigation turns it off
+-- (SmartNavigation.lua:379-380 ShowCursor). Retail turns it on for a UI panel that opens (UIParentPanelManager.lua
+-- 878-879, CVar GamePadCursorAutoEnable; owner 2026-12-18: a glowing mouse cursor in the middle of the professions
+-- window, moved by the right stick). Checked on every look, as the panel may turn it on after the window shows.
+local function NoStickCursor()
+    if IsGamePadCursorControlEnabled and IsGamePadCursorControlEnabled() then
+        pcall(SetGamePadCursorControl, false)
+    end
+end
+
 local function ByScreenOrder(windows)
     table.sort(windows, function(a, b)
         local ax, bx = a:GetLeft() or 0, b:GetLeft() or 0
@@ -780,7 +804,7 @@ local SEARCHES = {
     { box = function()
         local p = _G.ProfessionsFrame
         return p and p.CraftingPage and p.CraftingPage.RecipeList and p.CraftingPage.RecipeList.SearchBox
-    end, size = 28, x = -8 },
+    end, size = 28, x = -8, center = true },
 }
 
 local function Inside(f, w)
@@ -822,7 +846,13 @@ local function RefreshSearchGlyph(show)
     searchGlyph:SetSize(s.size, s.size)
     searchGlyph:SetFrameLevel(box:GetFrameLevel() + 5)
     searchGlyph:ClearAllPoints()
-    searchGlyph:SetPoint("RIGHT", box, "LEFT", s.x, 0)
+    if s.center then
+        -- Forever's spot (left of the box) is outside Retail's professions window, whose box starts at the window's
+        -- edge; owner 2026-12-18: in the middle of the box instead.
+        searchGlyph:SetPoint("CENTER", box, "CENTER")
+    else
+        searchGlyph:SetPoint("RIGHT", box, "LEFT", s.x, 0)
+    end
     searchGlyph:Show()
 end
 NS.RefreshSearchGlyph = RefreshSearchGlyph
@@ -1183,6 +1213,7 @@ watch:SetScript("OnUpdate", function(_, dt)
         return
     end
     NS.navWindow = focus        -- the window the navigator holds (Glue/Prompts.lua: chat gives way to it)
+    NoStickCursor()
     if Searching() then
         SetSearching(true)
         Select(nil)
