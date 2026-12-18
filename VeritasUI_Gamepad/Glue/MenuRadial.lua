@@ -176,8 +176,6 @@ local function Hook()
         header:SetAttribute("menuopen", 1)
     end)
     radial:HookScript("OnHide", function()
-        -- TEMPORARY (test branch): who closes the radial (owner 2026-12-16: Menu does nothing on d4f39db).
-        print("|cff33ff99[Gamepad TEST]|r radial hidden by: " .. (debugstack(2, 4, 0) or "?"):gsub("\n", " / "))
         if InCombatLockdown() then return end
         ClearOverrideBindings(bindOwner)
         header:SetAttribute("menuopen", 0)

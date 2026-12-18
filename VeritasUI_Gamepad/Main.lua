@@ -937,6 +937,43 @@ end
 
 SLASH_VERITASUIGAMEPAD1 = "/gamepad"
 SLASH_VERITASUIGAMEPAD2 = "/gp"
+
+-- TEMPORARY (test branch, 2026-12-18): every controller button that goes down while the Gamepad UI is on, read
+-- from the device state (C_GamePad.GetDeviceMappedState / GetDeviceRawState, read only, consumes nothing), with the
+-- binding the game holds for it (GetBindingAction with overrides). VeritasUI_GamepadDB.padTrace, last 30. Finds
+-- what the touchpad press is now and where it goes (e596bf4 onward: it never reached VUIGP_NavFocus).
+do
+    local mappedDown, rawDown = {}, {}
+    local probe = CreateFrame("Frame")
+    probe:SetScript("OnUpdate", function()
+        if not (db and db.enabled) or VUI.IS_FOREVER then return end
+        local ok = pcall(function()
+            local function Log(line)
+                db.padTrace = db.padTrace or {}
+                table.insert(db.padTrace, date("%H:%M:%S ") .. line)
+                if #db.padTrace > 30 then table.remove(db.padTrace, 1) end
+            end
+            local m = C_GamePad.GetDeviceMappedState()
+            for i, down in ipairs(m and m.buttons or {}) do
+                if down and not mappedDown[i] then
+                    -- Index base of ButtonIndexToBinding unsourced: both read, the A press shows which is right.
+                    local key = C_GamePad.ButtonIndexToBinding(i - 1)
+                    local key1 = C_GamePad.ButtonIndexToBinding(i)
+                    Log(("mapped %d %s -> %s | %s -> %s (touch cvar %s)"):format(i, tostring(key),
+                        tostring(key and GetBindingAction(key, true)), tostring(key1),
+                        tostring(key1 and GetBindingAction(key1, true)), tostring(GetCVar("GamePadTouchCursorEnable"))))
+                end
+                mappedDown[i] = down
+            end
+            local raw = C_GamePad.GetDeviceRawState(C_GamePad.GetActiveDeviceID())
+            for i, down in ipairs(raw and raw.buttons or {}) do
+                if down and not rawDown[i] then Log(("raw %d"):format(i - 1)) end
+                rawDown[i] = down
+            end
+        end)
+        if not ok then probe:SetScript("OnUpdate", nil) end
+    end)
+end
 SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     if not db then return end
     if (msg or ""):lower():match("^%s*debug") then Debug(); return end
@@ -954,6 +991,11 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
         if NS.RefreshTouchCursor then NS.RefreshTouchCursor() end
         VUI.Print(TAG, ("touch cursor override %s, GamePadTouchCursorEnable = %s"):format(
             NS.touchProbe and "ON" or "OFF", tostring(GetCVar("GamePadTouchCursorEnable"))))
+        return
+    end
+    -- Only a bare /gamepad switches the UI (and reloads): a word this build does not know must never do that.
+    if sub then
+        VUI.Print(TAG, ("unknown command '%s'. /gamepad alone switches the Gamepad UI."):format(sub))
         return
     end
     if VUI.IS_FOREVER then

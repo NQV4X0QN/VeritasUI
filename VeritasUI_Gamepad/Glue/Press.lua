@@ -337,19 +337,7 @@ moveWatch:RegisterEvent("PLAYER_STARTED_MOVING")
 moveWatch:SetScript("OnEvent", function() sitting = false end)
 local menuButton = CreateFrame("Button", "VUIGP_PressMenu", header)
 menuButton:SetScript("OnClick", function()
-    -- TEMPORARY (test branch, owner 2026-12-16: Menu stopped opening the radial on d4f39db): one chat line per
-    -- press -- whether the press got here, the radial before / after, and any error the open raised.
-    local radial = _G.VUIGP_GamepadRadial
-    local before = radial and radial:IsShown()
-    local ok, err = true, nil
-    if VUIGP_GamepadMode and VUIGP_GamepadMode.OpenRadial then
-        ok, err = xpcall(VUIGP_GamepadMode.OpenRadial,
-            function(e) return tostring(e) .. " | " .. debugstack(2, 3, 0) end)
-    end
-    local pad = _G.VUIGP_ChatPad
-    print(("|cff33ff99[Gamepad TEST]|r Menu: radial %s -> %s, gamepad UI %s, chat pad %s%s"):format(tostring(before),
-        tostring(radial and radial:IsShown()), tostring(VUIGP_InputUtil and VUIGP_InputUtil.IsGamepadUIEnabled()),
-        tostring(pad and pad:IsGamePadButtonEnabled()), ok and "" or (", ERROR " .. tostring(err))))
+    if VUIGP_GamepadMode and VUIGP_GamepadMode.OpenRadial then VUIGP_GamepadMode.OpenRadial() end
 end)
 header:SetAttribute("_onstate-menu", [[
     local mods = newtable("", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-CTRL-SHIFT-")
