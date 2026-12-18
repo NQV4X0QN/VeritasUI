@@ -341,6 +341,14 @@ events:SetScript("OnEvent", function(_, event, name)
                     db.padTrace = db.padTrace or {}
                     table.insert(db.padTrace, date("%H:%M:%S ") .. ("login hover set: ok=%s err=%s now=%s"):format(
                         tostring(okH), tostring(errH), tostring(C_GamePad.GetAllowHoverEventsWithFreeLook())))
+                    -- EXPERIMENT (object tooltips, 2026-12-18): objects get a tooltip only from the world-cursor data,
+                    -- which stayed empty in free look (8bab424, 43d72ee). HYPOTHESIS: it reads the hidden cursor's
+                    -- own position, which sits wherever the mouse left it; CVar GamePadCursorCentering ("When using
+                    -- GamePad, center the cursor", default 0, Retail client) would put it under the reticle. A
+                    -- temporary value; the trace's worldCursorData shows whether the data appears.
+                    if GetCVar("GamePadCursorCentering") == "0" then
+                        pcall(C_CVar.SetTempCVar, "GamePadCursorCentering", "1")
+                    end
                 end)
             end
             if not VUI.IS_FOREVER then
