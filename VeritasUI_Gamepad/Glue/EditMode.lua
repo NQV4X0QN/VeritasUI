@@ -14,7 +14,7 @@
 -- only knows registered systems).
 local _, NS = ...
 -- luacheck: globals EditModeManagerFrame HUD_EDIT_MODE_GAMEPAD_MAIN_ACTION_BAR_LABEL
--- luacheck: globals HUD_EDIT_MODE_INSTRUCTIONS_CLICK_TO_EDIT GameFontHighlightLarge NineSliceUtil
+-- luacheck: globals HUD_EDIT_MODE_INSTRUCTIONS_CLICK_TO_EDIT GameFontHighlightLarge NineSliceUtil PixelUtil
 local VUI = _G.VeritasUI
 if not VUI or VUI.IS_FOREVER then return end   -- Forever's own Edit Mode has the bar
 
@@ -33,7 +33,7 @@ local SELECTION_LAYOUT = {
 local HIGHLIGHT, SELECTED = "editmode-actionbar-highlight", "editmode-actionbar-selected"
 local NAME = HUD_EDIT_MODE_GAMEPAD_MAIN_ACTION_BAR_LABEL or "Gamepad Action Bar"
 local CLICK = HUD_EDIT_MODE_INSTRUCTIONS_CLICK_TO_EDIT or "Click to edit"
-local SNAP = 10          -- units: how near a grid line an edge or centre must be to snap to it
+local SNAP = 8           -- units: snap range when Edit Mode's own (EditModeMagnetismManager.magnetismRange) is unread
 -- The bar's default spot (MainActionBarFrame.xml: BOTTOM of UIParent, +110; Forever's preset).
 local DEFAULT_X, DEFAULT_Y = 0, 110
 
@@ -73,6 +73,7 @@ local function Offsets()
 end
 
 -- Edit Mode's grid: lines through its centre every gridSpacing units (EditModeManager.lua:1787-1830 UpdateGrid).
+-- Returns the snapped offsets and the grid line each axis snaps to (UIParent units from its centre, or nil).
 local function SnapToGrid(x, y)
     local mgr = EditModeManagerFrame
     local grid = mgr and mgr.Grid
@@ -86,25 +87,63 @@ local function SnapToGrid(x, y)
     cx, cy = cx * gs, cy * gs
     local spacing = grid.gridSpacing * gs
     local w, h = bar:GetWidth() * s, bar:GetHeight() * s
-    local pw = UIParent:GetWidth()
+    local pw, ph = UIParent:GetWidth(), UIParent:GetHeight()
+    local range = (_G.EditModeMagnetismManager and _G.EditModeMagnetismManager.magnetismRange) or SNAP
     local function Nearest(v, centre)
         local n = math.floor((v - centre) / spacing + 0.5)
         return centre + n * spacing
     end
     -- x is the bar's centre from the screen's centre; its edges are x -+ w/2.
-    local best, dx = SNAP, nil
+    local best, dx, lineX = range, nil, nil
     for _, edge in ipairs({ x - w / 2, x, x + w / 2 }) do
         local abs = pw / 2 + edge
-        local d = Nearest(abs, cx) - abs
-        if math.abs(d) < best then best, dx = math.abs(d), d end
+        local target = Nearest(abs, cx)
+        local d = target - abs
+        if math.abs(d) < best then best, dx, lineX = math.abs(d), d, target - pw / 2 end
     end
-    best = SNAP
-    local dy
+    best = range
+    local dy, lineY
     for _, edge in ipairs({ y, y + h / 2, y + h }) do
-        local d = Nearest(edge, cy) - edge
-        if math.abs(d) < best then best, dy = math.abs(d), d end
+        local target = Nearest(edge, cy)
+        local d = target - edge
+        if math.abs(d) < best then best, dy, lineY = math.abs(d), d, target - ph / 2 end
     end
-    return x + (dx or 0), y + (dy or 0)
+    return x + (dx or 0), y + (dy or 0), lineX, lineY
+end
+
+-- Edit Mode's snap preview while dragging: red lines on the grid lines the bar will snap to (EditModeManager.lua
+-- RefreshSnapPreviewLines; EditModeTemplates.xml MagnetismPreviewLineTemplate red, EditModeTemplates.lua:190-258
+-- 1.5 px, full screen, HIGH strata like its MagnetismPreviewLinesContainer, EditModeManager.xml:55).
+local preview, lineV, lineH
+local function PreviewLine()
+    local l = preview:CreateLine(nil, "OVERLAY")
+    l:SetColorTexture(1, 0, 0, 1)
+    l:Hide()
+    return l
+end
+local function ShowLine(l, vertical, offset)
+    if not offset then l:Hide(); return end
+    if vertical then
+        l:SetStartPoint("TOP", UIParent, offset, 0)
+        l:SetEndPoint("BOTTOM", UIParent, offset, 0)
+    else
+        l:SetStartPoint("LEFT", UIParent, 0, offset)
+        l:SetEndPoint("RIGHT", UIParent, 0, offset)
+    end
+    l:SetThickness(PixelUtil.GetNearestPixelSize(1.5, l:GetEffectiveScale(), 1.5))
+    l:Show()
+end
+local function UpdatePreview()
+    local _, _, lx, ly = SnapToGrid(Offsets())
+    ShowLine(lineV, true, lx)
+    ShowLine(lineH, false, ly)
+end
+local function HidePreview()
+    if preview then
+        preview:SetScript("OnUpdate", nil)
+        lineV:Hide()
+        lineH:Hide()
+    end
 end
 
 local function SetSelected(on)
@@ -159,10 +198,18 @@ local function Build()
         bar:SetMovable(true)
         bar:SetClampedToScreen(true)
         bar:StartMoving()
+        if not preview then
+            preview = CreateFrame("Frame", nil, UIParent)
+            preview:SetFrameStrata("HIGH")
+            preview:SetAllPoints(UIParent)
+            lineV, lineH = PreviewLine(), PreviewLine()
+        end
+        preview:SetScript("OnUpdate", UpdatePreview)
     end)
     box:SetScript("OnDragStop", function()
         local bar = Bar()
         if not bar then return end
+        HidePreview()
         bar:StopMovingOrSizing()
         local x, y = SnapToGrid(Offsets())
         local db = DB()
@@ -190,6 +237,7 @@ local function Enter()
 end
 
 local function Exit()
+    HidePreview()
     if box then
         box:UnregisterEvent("GLOBAL_MOUSE_DOWN")
         box:Hide()
