@@ -337,6 +337,13 @@ events:SetScript("OnEvent", function(_, event, name)
                     -- Tooltips for what the reticle is on (owner 2026-12-18; Forever turns this on whenever no window
                     -- has the controller: FrameControlsManager.lua:897-901). Glue/Nav.lua SetActive keeps it in step.
                     pcall(C_GamePad.SetAllowHoverEventsWithFreeLook, not NS.navWindow)
+                    -- EXPERIMENT (object tooltips, 2026-12-18): the game's own soft-target tooltip for interactables,
+                    -- CVar SoftTargetTooltipInteract (both clients; Forever's Options > Accessibility "Show Target
+                    -- Tooltip" sets it with SoftTargetTooltipEnemy, Accessibility.lua:158-170; Forever's gamepad Core
+                    -- leaves it alone). Whether it shows the mailbox in Retail: unmeasured. Temporary value.
+                    if GetCVar("SoftTargetTooltipInteract") == "0" then
+                        pcall(C_CVar.SetTempCVar, "SoftTargetTooltipInteract", "1")
+                    end
                 end)
             end
             if not VUI.IS_FOREVER then
@@ -947,35 +954,8 @@ local function PlateProbe(arg)
     end
 end
 
--- The reticle only while a thumbstick is pushed (owner 2026-12-18: in Forever it disappears when the character stops
--- and comes back the moment either stick moves). Forever's GamepadReticle shows it whenever the cursor is hidden
--- (GamepadReticle.lua:47-53), so there the game must show the (undrawn) gamepad cursor when the sticks rest --
--- HYPOTHESIS, unmeasured in Forever. Here the cursor stays hidden (free look, above), so the rule is applied to the
--- reticle itself, after Blizzard's own OnUpdate: shown at once when a stick moves, faded out when both rest (owner:
--- Forever fades it). STICK_REST and FADE_OUT are guesses, not Forever values. The fade is on the dot texture, so it
--- never fights the swing timer's UIFrameFadeIn/Out of Icons (GamepadReticle.lua:39-45).
-local STICK_REST, FADE_OUT = 0.1, 0.5
-local reticle = _G.VUIGP_GamepadReticle
-local dot = reticle and reticle.Icons and reticle.Icons.StandardIcon
-if dot and not VUI.IS_FOREVER then
-    local alpha = 0
-    dot:SetAlpha(alpha)
-    reticle:HookScript("OnUpdate", function(self, elapsed)
-        if not self.Icons:IsShown() then return end
-        local st = C_GamePad.GetDeviceMappedState()
-        local pushed = false
-        for i = 1, st and st.stickCount or 0 do
-            local name = C_GamePad.StickIndexToConfigName(i - 1)
-            local s = st.sticks[i]
-            if (name == "Movement" or name == "Camera") and s and (s.len or 0) > STICK_REST then pushed = true end
-        end
-        local want = pushed and 1 or math.max(0, alpha - (elapsed or 0) / FADE_OUT)
-        if want ~= alpha then
-            alpha = want
-            dot:SetAlpha(alpha)
-        end
-    end)
-end
+-- The reticle stays on screen as Forever's does (owner 2026-12-18, correcting his earlier report: Forever never fades
+-- it; it only goes when the game window loses focus). Blizzard's ported GamepadReticle needs nothing from us.
 
 -- Tooltip for what the reticle is on (owner 2026-12-18). Retail shows world tooltips from the game's
 -- WORLD_CURSOR_TOOLTIP_UPDATE event (Blizzard_Game EventRouting.lua:117 -> GameTooltip:SetWorldCursor,
