@@ -116,26 +116,32 @@ end
 
 -- The touchpad moves the cursor only in the keyboard-and-mouse UI: CVar GamePadTouchCursorEnable, default 2 =
 -- "enable in mkb ui / disable in gamepad ui" (Retail and Forever clients, KethoDoc CVars.lua). Retail's client always
--- sees the keyboard-and-mouse UI, so 2 is turned into 0 for as long as ours is on; 0 or 1 is the player's own choice.
--- The temporary value is dropped first every time (and at load), so one left over from before a /reload never
--- reads as the player's own.
--- TEST (e596bf4, owner 2026-12-18): set to 0 mid-session, the touchpad press stopped and stayed dead after the value
--- went back to 2 (a1d78ce, 37dd082); after a client restart with no override it worked (b8970fb). Probe: is it the
--- value 0 or the change mid-session? /gamepad touch saves the choice (db.touchProbe), applied from the next load.
+-- sees the keyboard-and-mouse UI, so 2 is turned into 0 (a temporary value: the player's own stays saved) while ours
+-- is on; 0 or 1 is the player's own choice.
+-- MEASURED (owner, Mac, 2026-12-18): set once as the AddOn loads after a game start, 0 stops the slide and the press
+-- still arrives as PADBACK (65ce7a7). In sessions where it was changed again (back to 2, or 0 again after a /reload:
+-- e596bf4, a1d78ce, 37dd082) the press stopped until the game restarted. So it is changed only when it must: never
+-- re-set when already 0 (ours from before a /reload, or the player's), dropped only when the Gamepad UI is off.
 local function SetTouchCursor(gamepadUI)
     pcall(function()
-        C_CVar.RemoveTempCVar("GamePadTouchCursorEnable")
         local db = _G.VeritasUI_GamepadDB
-        if gamepadUI and db and db.touchProbe and GetCVar("GamePadTouchCursorEnable") == "2" then
-            C_CVar.SetTempCVar("GamePadTouchCursorEnable", "0")
+        if not db then return end
+        local value = GetCVar("GamePadTouchCursorEnable")
+        if gamepadUI then
+            if value == "2" then
+                C_CVar.SetTempCVar("GamePadTouchCursorEnable", "0")
+                db.touchCursorOff = true
+            end
+        elseif db.touchCursorOff then
+            if value == "0" then C_CVar.RemoveTempCVar("GamePadTouchCursorEnable") end
+            db.touchCursorOff = nil
         end
     end)
 end
-SetTouchCursor(false)
-function NS.RefreshTouchCursor() SetTouchCursor(currentStyle == GAMEPAD) end
 
 function U.SetGamepadUI(on)
     local newStyle = on and GAMEPAD or MKB
+    SetTouchCursor(newStyle == GAMEPAD)
     if newStyle == currentStyle then return end
     local oldStyle = currentStyle
     currentStyle = newStyle
