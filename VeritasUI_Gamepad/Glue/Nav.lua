@@ -858,22 +858,26 @@ end
 -- the nearest row still in view (UpdateScrollSelection :61-71). The list: the one a VeritasUI window names (Lib
 -- VUI.PadScrollFrame: Advanced Options, the trainer), else the one the selected button scrolls in (Options, the
 -- quest log). The stick is taken on a frame only while there is such a list (OnGamePadStick, as Blizzard's axis
--- listener, InputAxisBinding.lua:31-58: "Camera" answered false = used; any other stick answered true = passed on,
--- so the left stick still moves the character). Out of combat only, as the rest of the navigator.
+-- listener, InputAxisBinding.lua:31-58: "Camera" answered false = used, any other answered true). Owner 2026-12-17
+-- on d001a5c: with the frame merely holding the script, both sticks were dead everywhere after a reload (as a frame
+-- with an OnGamePadButtonDown script takes every button, d4f39db) -- so the script is set only while the stick is
+-- taken, and the frame is let go at load. Radial.lua measured 2026-12-15 that a stick-enabled frame kills both
+-- sticks' normal use, so while a list holds the right stick the left one may not move the character either
+-- (unmeasured here). Out of combat only, as the rest of the navigator.
 local stick = CreateFrame("Frame", "VUIGP_NavStick", UIParent)
 local stickOn, stickY = false, 0
-stick:SetScript("OnGamePadStick", function(_, name, _, y)
+local function OnStick(_, name, _, y)
     -- TEMPORARY (test branch): which stick names Retail sends, VeritasUI_GamepadDB.stickNames.
     local db = _G.VeritasUI_GamepadDB
     if db and name then
         db.stickNames = db.stickNames or {}
         db.stickNames[tostring(name)] = true
     end
-    -- Passed on in combat too, should the frame still hold the stick there (it is let go before the lockdown).
     if (name ~= "Camera" and name ~= "Right") or InCombatLockdown() then return true end
     stickY = y or 0
     return false
-end)
+end
+pcall(stick.EnableGamePadStick, stick, false)
 
 local function ScrollList()
     local s = focus and focus._vuiPadScroll
@@ -893,6 +897,7 @@ end
 local function SetStick(on)
     if on == stickOn or InCombatLockdown() then return end
     stickOn, stickY = on, 0
+    stick:SetScript("OnGamePadStick", on and OnStick or nil)
     pcall(stick.EnableGamePadStick, stick, on)
 end
 
