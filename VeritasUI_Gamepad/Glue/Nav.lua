@@ -29,6 +29,11 @@ proxy:SetAttribute("type", "click")
 -- mouse scripts run from here after the (empty) secure click -- AddOn code, so only for such widgets.
 local function RunMouse(f, button)
     if not f or not f:IsVisible() then return end
+    -- An edit box (a window's search box, selected by View): A puts the cursor in it, as the mouse's click does.
+    if f:IsObjectType("EditBox") then
+        f:SetFocus()
+        return
+    end
     local down, up = f:GetScript("OnMouseDown"), f:GetScript("OnMouseUp")
     if down then pcall(down, f, button) end
     if up then pcall(up, f, button, true) end
@@ -762,37 +767,62 @@ end
 -- on). Applied on the next look (0.1 s). With no window to focus it says so, as Forever's SetUIFocusState does
 -- (FrameControlsManager.lua:632-634).
 -- In a window that gives View its own job, View does that job while the window holds the controller, as Forever's
--- window bindings replace TOGGLEUIFOCUS there. Bags (owner 2026-12-18 "exactly Forever"): View puts the cursor in the
--- bag search box and, while it is there, takes it out again (ContainerFrame.lua:3386-3427 enterSearchBox /
--- unfocusSearch); Forever's View glyph sits left of the box (ContainerFrame.xml:341-349 SearchBoxIcon, 18 x 18,
--- RIGHT to the box's LEFT -7).
-local function BagSearchWindow()
-    local box = _G.BagItemSearchBox
-    if not (box and box:IsVisible()) then return end
-    local p = box:GetParent()
+-- window bindings replace TOGGLEUIFOCUS there (owner 2026-12-18 "exactly Forever"), with Forever's View glyph left
+-- of the box while the job is available.
+--   * Bags: View puts the cursor in the bag search box and, while it is there, takes it out again
+--     (ContainerFrame.lua:3386-3427 enterSearchBox / unfocusSearch); glyph ContainerFrame.xml:341-349 SearchBoxIcon,
+--     18 x 18, RIGHT to the box's LEFT -7.
+--   * Professions: View selects the recipe search box and puts the cursor in it, unless it is already the selected
+--     button -- then View is the focus toggle again (Blizzard_ProfessionsFrame.lua:986-996, :1036-1039); glyph
+--     Blizzard_ProfessionsRecipeList.xml:63-71 GamepadFocusIcon, 28 x 28, RIGHT to the box's LEFT -8.
+local SEARCHES = {
+    { box = function() return _G.BagItemSearchBox end, size = 18, x = -7, bags = true },
+    { box = function()
+        local p = _G.ProfessionsFrame
+        return p and p.CraftingPage and p.CraftingPage.RecipeList and p.CraftingPage.RecipeList.SearchBox
+    end, size = 28, x = -8 },
+}
+
+local function Inside(f, w)
+    local p = f:GetParent()
     while p and p ~= UIParent do
-        if p == focus then return box end
+        if p == w then return true end
         p = p:GetParent()
     end
+    return false
+end
+
+-- The search job of the window the navigator holds: its spec and box, or nil.
+local function SearchJob()
+    if not focus then return end
+    for _, s in ipairs(SEARCHES) do
+        local box = s.box()
+        if box and box:IsVisible() and Inside(box, focus) then return s, box end
+    end
+end
+
+local function BagSearchWindow()
+    local s, box = SearchJob()
+    return s and s.bags and box or nil
 end
 
 local searchGlyph
 local function RefreshSearchGlyph(show)
-    local box = show and BagSearchWindow()
-    if not box then
+    local s, box = SearchJob()
+    if not (show and s) or (not s.bags and current == box) then
         if searchGlyph then searchGlyph:Hide() end
         return
     end
     if not searchGlyph then
         searchGlyph = CreateFrame("Frame", nil, UIParent, "VUIGP_InputIconTextureFrameTemplate")
-        searchGlyph:SetSize(18, 18)
         searchGlyph:EnableDropShadow()
         searchGlyph:SetInputKey(GAMEPAD_MENU_LEFT)
     end
     searchGlyph:SetParent(box)
+    searchGlyph:SetSize(s.size, s.size)
     searchGlyph:SetFrameLevel(box:GetFrameLevel() + 5)
     searchGlyph:ClearAllPoints()
-    searchGlyph:SetPoint("RIGHT", box, "LEFT", -7, 0)
+    searchGlyph:SetPoint("RIGHT", box, "LEFT", s.x, 0)
     searchGlyph:Show()
 end
 NS.RefreshSearchGlyph = RefreshSearchGlyph
@@ -859,6 +889,13 @@ focusToggle:SetScript("OnClick", function()
         Trace("search box focus on")
         return
     end
+    local s, sbox = SearchJob()
+    if not uiOff and not combat and s and current ~= sbox then
+        Select(sbox)
+        sbox:SetFocus()
+        Trace("recipe search selected + focus on")
+        return
+    end
     if not combat then uiOff = not uiOff end
     Trace("focus toggle, controller to " .. (uiOff and "game" or "window"))
 end)
@@ -922,7 +959,7 @@ end
 local function Move(dir, retried)
     if InCombatLockdown() then return end
     local list = Candidates(focus)
-    if not current or not Contains(list, current) then
+    if not current or not (Contains(list, current) or current == select(2, SearchJob())) then
         Select(StartButton(focus, list))
         return
     end
@@ -1157,7 +1194,9 @@ watch:SetScript("OnUpdate", function(_, dt)
         return
     end
     SetSearching(false)
-    if not current or not Contains(list, current) then
+    -- A window's search box stays selected once View put the pointer on it (professions), though it is not one of
+    -- the navigator's buttons (Forever marks it smartNavigationIgnored and selects it by hand).
+    if not current or not (Contains(list, current) or current == select(2, SearchJob())) then
         Select(NS.navNearestInStickList and NS.navNearestInStickList() or StartButton(focus, list))
     end
     SetActive(true)
