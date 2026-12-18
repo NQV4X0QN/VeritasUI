@@ -5,6 +5,8 @@
 local _, NS = ...
 local ATLAS = NS.ATLAS
 local PATH = "Interface\\AddOns\\VeritasUI_Gamepad\\Art\\"
+-- A file named with its full path (art shared from VeritasUI_Lib's Media) is used as it is.
+local function File(f) return f:find("^Interface\\") and f or PATH .. f end
 
 -- Retail atlases still drawn in Forever's brown (owner decision 2026-12-15: Retail's grey metal; owner 2026-12-17:
 -- the footer looked Forever-tinted). Retail ships the footer art under the same names and file as Forever (atlas
@@ -36,7 +38,7 @@ function NS.SetAtlas(tex, name, useAtlasSize, filterMode)
         return tex:SetAtlas(name, useAtlasSize, filterMode)
     end
     Tint(tex, name)
-    tex:SetTexture(PATH .. a[1], a[8] and "REPEAT" or nil, a[9] and "REPEAT" or nil, filterMode)
+    tex:SetTexture(File(a[1]), a[8] and "REPEAT" or nil, a[9] and "REPEAT" or nil, filterMode)
     tex:SetTexCoord(a[4], a[5], a[6], a[7])
     if useAtlasSize then tex:SetSize(a[2], a[3]) end
     tex.vuiAtlas = name
@@ -58,7 +60,7 @@ function NS.SetButtonAtlas(button, method, name, ...)
     local state = method:match("^Set(%a-)Atlas$") or method:match("^Set(%a-)Texture$")
     local tex = button["Get" .. state .. "Texture"](button)
     if not tex then
-        button["Set" .. state .. "Texture"](button, PATH .. a[1])
+        button["Set" .. state .. "Texture"](button, File(a[1]))
         tex = button["Get" .. state .. "Texture"](button)
     end
     return NS.SetAtlas(tex, name)

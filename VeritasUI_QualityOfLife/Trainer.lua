@@ -1278,10 +1278,13 @@ local function BuildRadialUI(radial)
             s.icon:SetSize(38, 38)
             s.label:SetText(_G.TRAINER or "Trainer")
         else
+            -- The painted AddOn drawer Retail's radial shows (owner 2026-12-17: the same icon in both games), Lib's
+            -- Media/radial-addons.tga: up / disabled cells, 139 px around ~124 px art, drawn as Blizzard draws an
+            -- atlas icon (scaled to fit 57, GamepadRadial.lua BasicSegmentHandler:SetIcon) -- about 51 px of art.
             kind = "string"
-            s.icon:SetAtlas("ui-hud-minimap-addon-indicator", true)
-            s.count = ui:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-            s.count:SetPoint("CENTER", s.icon, "CENTER", 0, 0)
+            s.icon:SetTexture("Interface\\AddOns\\VeritasUI_Lib\\Media\\radial-addons.tga")
+            s.icon:SetSize(57, 57)
+            s.addonsArt = true
             s.label:SetText(_G.ADDONS or "AddOns")
         end
         -- Blizzard's own placement for this slot (GamepadRadial.lua:1117-1153), relative to the wheel's background.
@@ -1319,13 +1322,17 @@ local function SyncRadialUI()
     for slot, s in pairs(radialUI.slots) do
         local free = SlotFree(radial, slot)
         local usable = free and SlotUsable(slot)
-        for _, r in ipairs({ s.icon, s.label, s.disabled, s.count }) do r:SetShown(free) end
+        for _, r in ipairs({ s.icon, s.label, s.disabled }) do r:SetShown(free) end
         if free then
             any = true
             s.disabled:SetShown(not usable)
-            s.icon:SetDesaturated(not usable)
+            if s.addonsArt then
+                local x = usable and 11 or 331      -- the painted art's own grey cell when it can't be used
+                s.icon:SetTexCoord(x / 512, (x + 139) / 512, 10 / 256, 149 / 256)
+            else
+                s.icon:SetDesaturated(not usable)
+            end
             s.label:SetTextColor(((usable and NORMAL_FONT_COLOR) or DISABLED_FONT_COLOR):GetRGB())
-            if s.count then s.count:SetText(#CompartmentEntries()) end
         end
     end
     -- Our full-colour highlight over Blizzard's greyed one, on a usable slot of ours only.

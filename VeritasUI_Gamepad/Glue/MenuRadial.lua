@@ -44,11 +44,14 @@ do
     A["vuigp-radial-pvp-disabled"] = cut(331, 331, 139, 139)
     -- AddOns: an AddOn drawer painted for the radial the same way (owner 2026-12-17: Forever's small AddOn-button
     -- frame looked out of place among the painted icons). Gemini 4 Neon art direction and review against Forever's
-    -- sheet, image model render keyed from magenta; Art/radial-addons.tga (512 x 256), 139 px cells with ~124 px
+    -- sheet, image model render keyed from magenta; radial-addons.tga (512 x 256), 139 px cells with ~124 px
     -- art like Achievements and PvP; down = 80 % brightness, disabled = grey at 75 % luminance (measured from
-    -- radial-retail.tga's own states).
-    local function cut2(x) return { "radial-addons.tga", 139, 139, x / 512, (x + 139) / 512, 10 / 256, 149 / 256,
-        false, false } end
+    -- radial-retail.tga's own states). The file is Lib's (Media/radial-addons.tga): Forever's
+    -- AddOns entry (QualityOfLife Trainer.lua) draws the same icon.
+    local ADDONS_ART = "Interface\\AddOns\\VeritasUI_Lib\\Media\\radial-addons.tga"
+    local function cut2(x)
+        return { ADDONS_ART, 139, 139, x / 512, (x + 139) / 512, 10 / 256, 149 / 256, false, false }
+    end
     A["vuigp-radial-addons"] = cut2(11)
     A["vuigp-radial-addons-down"] = cut2(171)
     A["vuigp-radial-addons-disabled"] = cut2(331)

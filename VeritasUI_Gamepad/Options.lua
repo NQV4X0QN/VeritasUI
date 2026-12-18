@@ -214,6 +214,7 @@ end)
 -- off and on instead; Enable Gamepad UI is the page's first setting. False when there is no page.
 function NS.OpenOptions()
     if not (category and category.GetID) then return false end
+    if InCombatLockdown() then return true end   -- Options refuses AddOn opens in combat (the caller says so)
     Settings.OpenToCategory(category:GetID())
     return true
 end
