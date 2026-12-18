@@ -14,7 +14,7 @@
 -- combat the D-pad goes back to the bars (Press.lua navcombat driver).
 local _, NS = ...
 -- luacheck: globals GetUIPanel GameMenuFrame UISpecialFrames ContainerFrameCombinedBags NUM_CONTAINER_FRAMES
--- luacheck: globals GameTooltip GetNumBuybackItems issecurevariable GetCVarNumberOrDefault
+-- luacheck: globals GameTooltip GetNumBuybackItems issecurevariable GetCVarNumberOrDefault C_GamePad SetCVar
 
 local PANEL_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
 
@@ -857,28 +857,75 @@ end
 -- stick Y x SmartNavigationScrollSpeed; ScrollFrames moved with SetVerticalScroll, :486-499), and the arrow moves to
 -- the nearest row still in view (UpdateScrollSelection :61-71). The list: the one a VeritasUI window names (Lib
 -- VUI.PadScrollFrame: Advanced Options, the trainer), else the one the selected button scrolls in (Options, the
--- quest log). The stick is taken on a frame only while there is such a list (OnGamePadStick, as Blizzard's axis
--- listener, InputAxisBinding.lua:31-58: "Camera" answered false = used, any other answered true). Owner 2026-12-17
--- on d001a5c: with the frame merely holding the script, both sticks were dead everywhere after a reload (as a frame
--- with an OnGamePadButtonDown script takes every button, d4f39db) -- so the script is set only while the stick is
--- taken, and the frame is let go at load. Radial.lua measured 2026-12-15 that a stick-enabled frame kills both
--- sticks' normal use, so while a list holds the right stick the left one may not move the character either
--- (unmeasured here). Out of combat only, as the rest of the navigator.
+-- quest log). Out of combat only, as the rest of the navigator.
+-- The stick is READ, never taken. Owner 2026-12-17: a frame holding the stick (OnGamePadStick + EnableGamePadStick)
+-- killed both sticks -- on d001a5c everywhere, on f3e142c the left stick while a list held the right one, although
+-- the handler answered true ("not used") for "Left" / "Movement" (Retail sends both names per stick: Left, Movement,
+-- Right, Camera, saved trace). So the right stick is read from the controller's state (C_GamePad
+-- GetDeviceMappedState, the stick whose config name is "Camera", as Radial.lua does), and the camera is held still
+-- only while it scrolls, by its own turn speeds (GamePadCameraYawSpeed / GamePadCameraPitchSpeed at 0, the values
+-- kept in VeritasUI_GamepadDB.camHeld and put back when the stick is let go, at combat, at logout and at the next
+-- login). Landmine 229(b) recorded those speeds at 0 not stopping the camera for the radial, unmeasured whether the
+-- write was refused; VeritasUI_GamepadDB.camTrace records each write and what the game then reports.
 local stick = CreateFrame("Frame", "VUIGP_NavStick", UIParent)
 local stickOn, stickY = false, 0
 local stickList, lastY      -- the list the stick scrolls, and where the selected row last was (screen y)
-local function OnStick(_, name, _, y)
-    -- TEMPORARY (test branch): which stick names Retail sends, VeritasUI_GamepadDB.stickNames.
-    local db = _G.VeritasUI_GamepadDB
-    if db and name then
-        db.stickNames = db.stickNames or {}
-        db.stickNames[tostring(name)] = true
-    end
-    if (name ~= "Camera" and name ~= "Right") or InCombatLockdown() then return true end
-    stickY = y or 0
-    return false
-end
 pcall(stick.EnableGamePadStick, stick, false)
+
+local DEADZONE = 0.2
+local camIndex
+local function RightStickY()
+    local ok, state = pcall(C_GamePad.GetDeviceMappedState, C_GamePad.GetActiveDeviceID())
+    if not (ok and state and state.sticks) then return 0 end
+    if not camIndex then
+        for i = 1, #state.sticks do
+            local okN, name = pcall(C_GamePad.StickIndexToConfigName, i - 1)
+            if okN and name == "Camera" then camIndex = i end
+        end
+        camIndex = camIndex or 2
+    end
+    local s = state.sticks[camIndex]
+    if not (s and s.len and s.len >= DEADZONE) then return 0 end
+    return s.y or 0
+end
+
+local CAM_CVARS = { "GamePadCameraYawSpeed", "GamePadCameraPitchSpeed" }
+local function CamTrace(what)
+    local db = _G.VeritasUI_GamepadDB
+    if not db then return end
+    db.camTrace = db.camTrace or {}
+    table.insert(db.camTrace, date("%H:%M:%S") .. " " .. what)
+    if #db.camTrace > 20 then table.remove(db.camTrace, 1) end
+end
+local function HoldCamera(on)
+    local db = _G.VeritasUI_GamepadDB
+    if not db or (on and db.camHeld) or (not on and not db.camHeld) then return end
+    if on then
+        local held = {}
+        for _, c in ipairs(CAM_CVARS) do held[c] = GetCVar(c) end
+        db.camHeld = held
+        for _, c in ipairs(CAM_CVARS) do
+            local ok = pcall(SetCVar, c, "0")
+            CamTrace(("hold %s %s->%s ok=%s now=%s combat=%s"):format(c, tostring(held[c]), "0", tostring(ok),
+                tostring(GetCVar(c)), tostring(InCombatLockdown())))
+        end
+    else
+        for _, c in ipairs(CAM_CVARS) do
+            local v = db.camHeld[c]
+            if v ~= nil then
+                local ok = pcall(SetCVar, c, v)
+                CamTrace(("free %s ->%s ok=%s now=%s"):format(c, tostring(v), tostring(ok), tostring(GetCVar(c))))
+            end
+        end
+        db.camHeld = nil
+    end
+end
+-- A reload, a crash or a logout while the camera was held: its speeds go back before anything else.
+local camGuard = CreateFrame("Frame")
+camGuard:RegisterEvent("PLAYER_LOGIN")
+camGuard:RegisterEvent("PLAYER_LOGOUT")
+camGuard:RegisterEvent("PLAYER_REGEN_DISABLED")
+camGuard:SetScript("OnEvent", function() HoldCamera(false) end)
 
 local function ScrollList()
     local s = focus and focus._vuiPadScroll
@@ -896,11 +943,12 @@ local function CanScroll(t)
 end
 
 local function SetStick(on)
-    if on == stickOn or InCombatLockdown() then return end
+    if on == stickOn then return end
     stickOn, stickY = on, 0
-    if not on then stickList = nil end
-    stick:SetScript("OnGamePadStick", on and OnStick or nil)
-    pcall(stick.EnableGamePadStick, stick, on)
+    if not on then
+        stickList = nil
+        HoldCamera(false)
+    end
 end
 
 local function MaxScrollSpeed()
@@ -937,6 +985,10 @@ end
 stick:SetScript("OnUpdate", function(_, dt)
     if not stickOn or InCombatLockdown() then return end
     if current and Seen(current) then lastY = select(2, current:GetCenter()) end
+    stickY = RightStickY()
+    -- The camera is held while the stick is pushed and let go once it is back in the centre, so it never turns
+    -- from a push that was meant for the list.
+    HoldCamera(stickY ~= 0)
     if stickY == 0 then return end
     local t = ScrollList() or (stickList and stickList:IsVisible() and stickList) or nil
     if not t then return end
