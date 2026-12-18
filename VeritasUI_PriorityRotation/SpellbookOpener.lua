@@ -198,7 +198,7 @@ end
 -- blocked-action message), and the window still closes at combat start.
 function PR.SpellbookOpener.PadButton(parent, template)
     if InCombatLockdown() then return nil, "in combat" end
-    if not (VUI.GamepadUIOn and VUI.GamepadUIOn()) then return nil, "Gamepad UI off" end
+    if not (VUI.ForeverPadOn and VUI.ForeverPadOn()) then return nil, "Gamepad UI off" end
     local micro = MicroButton()
     if not micro then return nil, "no menu-bar spellbook button" end
     local ok, b = pcall(CreateFrame, "Button", nil, parent,

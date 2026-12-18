@@ -257,7 +257,7 @@ local function BuildWindow()
     -- 2026-12-12 10:03): without this call no popup, no refusal, the controller's focus never AddOn-written; you open
     -- the bags with the controller yourself.
     win:HookScript("OnShow", function()
-        if VUI.GamepadUIOn and VUI.GamepadUIOn() then return end
+        if VUI.ForeverPadOn and VUI.ForeverPadOn() then return end
         local okA, any = pcall(IsAnyBagOpen)
         if okA and not any and OpenAllBags then
             win.openedBags = true
@@ -299,7 +299,7 @@ local function AddBagMenuEntry(owner, root)
     -- refuse at the menu's Show (SuspendCursor, SmartNavigation.lua:361, FrameControlsManager.lua:263) -- "Interface
     -- action failed" -- although ModifyMenu calls us in securecall: the entry's values are ours and the menu reads them
     -- after (landmine 217, the same family). With a controller, Junk Lists opens from its Options Open button.
-    if VUI.GamepadUIOn and VUI.GamepadUIOn() then return end
+    if VUI.ForeverPadOn and VUI.ForeverPadOn() then return end
     if not (VUI.QoL_Live and VUI.QoL_Live("autoSellJunk")) then return end
     local cf = owner and owner.GetParent and owner:GetParent()
     if cf and cf.IsCombinedBagContainer and not cf:IsCombinedBagContainer() and cf.GetBagID then

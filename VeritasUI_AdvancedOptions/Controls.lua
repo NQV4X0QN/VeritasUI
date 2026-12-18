@@ -285,7 +285,7 @@ local function AttachRowTooltip(row, showTip, controls, lineY)
     -- The controller never moves the mouse (SmartNavigation.lua:759-810 forever), so with the Gamepad UI on the band
     -- stays while the selected control is in this row and goes on its OnLeave instead (audit 2026-12-11 AO-L: it
     -- flashed for one frame).
-    local function PadUI() return VUI.GamepadUIOn and VUI.GamepadUIOn() or false end
+    local function PadUI() return VUI.ForeverPadOn and VUI.ForeverPadOn() or false end
     local function OnLine() return PadUI() or VUI.MouseIsWithin(row) end
 
     local watch = CreateFrame("Frame", nil, row)
@@ -565,7 +565,7 @@ end
 -- The pick list is controller-only and refuses in combat (SettingsCoverDropdown.lua), so in combat the press is taken
 -- (no Blizzard menu) and the game's own "not in combat" line says why.
 local function PadPick(anchor, items)
-    if not (VUI.GamepadUIOn and VUI.GamepadUIOn() and VUI.OpenPickList) then return false end
+    if not (VUI.ForeverPadOn and VUI.ForeverPadOn() and VUI.OpenPickList) then return false end
     if InCombatLockdown() then
         local err = _G.UIErrorsFrame
         if err then err:AddMessage(_G.ERR_NOT_IN_COMBAT or "Not in combat.", 1, 0.1, 0.1, 1) end

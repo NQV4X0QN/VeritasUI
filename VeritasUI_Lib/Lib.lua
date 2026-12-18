@@ -956,13 +956,27 @@ end
 -- SecureHelper.lua:25-27), so it would show with the controller unable to reach it. Closing one in combat waits
 -- for combat to end (VUI.CloseManagedPanel). Mouse and keyboard play keep the old behaviour.
 
-local function GamepadUIOn()
+-- Which controller UI drives the screen: "forever" (Blizzard's Gamepad UI, InputUtil.IsGamepadUIEnabled), "retail"
+-- (VeritasUI_Gamepad's own, Retail only: its saved switch, read straight from its SavedVariables so the answer is
+-- right from the first frame after its ADDON_LOADED; the switch reloads the interface, VeritasUI_Gamepad/Main.lua
+-- ToggleGamepadUI), or nil. VUI.GamepadUIOn: either one, for what any controller needs (no fades, A-only presses,
+-- select wording). VUI.ForeverPadOn: Blizzard's only, for what works around Forever's SmartNavigation / secure
+-- frames or relies on its OnSmartNavClick, jumps and right-stick scrolling.
+local function PadBackend()
     local iu = _G.InputUtil
-    if not (iu and iu.IsGamepadUIEnabled) then return false end
-    local ok, on = pcall(iu.IsGamepadUIEnabled)
-    return ok and on and true or false
+    if iu and iu.IsGamepadUIEnabled then
+        local ok, on = pcall(iu.IsGamepadUIEnabled)
+        if ok and on then return "forever" end
+    end
+    if VUI.IS_FOREVER then return nil end
+    local db = _G.VeritasUI_GamepadDB
+    return type(db) == "table" and db.enabled == true and "retail" or nil
 end
+local function GamepadUIOn() return PadBackend() ~= nil end
+local function ForeverPadOn() return PadBackend() == "forever" end
+VUI.PadBackend = PadBackend
 VUI.GamepadUIOn = GamepadUIOn
+VUI.ForeverPadOn = ForeverPadOn
 
 -- ── Controller: the right stick scrolls a list of ours, as it scrolls the chat window (owner's request, 2026-12-14) ──
 -- Blizzard turns the right stick into scrolling for the focused window's scroll frame: chat registers its own with
@@ -990,7 +1004,7 @@ local function PadScrollHint(bar)
     bar._vuiPadHint = hint
 end
 function VUI.PadScrollFrame(window, scroll, bar)
-    if not (window and GamepadUIOn()) or InCombatLockdown() then return end
+    if not (window and ForeverPadOn()) or InCombatLockdown() then return end
     PadScrollHint(bar)
     window._vuiPadScroll = scroll
     window.smartNavPanelInfoAddedCallback = function()
@@ -1457,7 +1471,7 @@ end
 function VUI.OpenManagedPanel(frame)
     if not frame then return end
     if InCombatLockdown() then
-        if GamepadUIOn() then
+        if ForeverPadOn() then
             VUI.Print("VeritasUI", "This window can't be opened during combat.")
             return
         end
@@ -1505,7 +1519,7 @@ function VUI.CloseManagedPanel(frame)
     end
 end
 
--- A window's X. With the Gamepad UI on it keeps Blizzard's own close (UIPanelCloseButton_OnClick -> HideUIPanel,
+-- A window's X. With Forever's Gamepad UI on it keeps Blizzard's own close (UIPanelCloseButton_OnClick -> HideUIPanel,
 -- SharedUIPanelTemplates.lua:152-165): the controller's B clicks the window's CloseButton (SmartNavigation.lua:
 -- 1661-1693), and our replacement made B run our code, which Blizzard refuses in combat ("This window closes when
 -- combat ends", owner 2026-12-15). Blizzard's own close is the only route that can pass its combat check
@@ -1513,7 +1527,7 @@ end
 -- Mouse play keeps ours (a plain Hide in combat, see CloseManagedPanel).
 function VUI.WireCloseButton(win)
     local b = win and win.CloseButton
-    if not b or GamepadUIOn() then return end
+    if not b or ForeverPadOn() then return end
     b:SetScript("OnClick", function(self) VUI.CloseManagedPanel(self:GetParent()) end)
 end
 
@@ -1813,7 +1827,7 @@ function VUI._OpenFromSettings(opts)
     -- 2026-12-11 L6. So nothing is tried then: with the Gamepad UI on our windows stay shut in combat (landmine 214);
     -- otherwise Open runs again the moment combat ends.
     if InCombatLockdown() then
-        if GamepadUIOn() then
+        if ForeverPadOn() then
             VUI.Print("VeritasUI", "This window can't be opened during combat.")
         else
             if combatOpenPending then return end   -- one open after combat, however often it is clicked

@@ -29,7 +29,7 @@ local function ToggleSpellBookPanel()
     -- With the controller the menu bar is hidden (MainActionBar_InitializeGamepad, Blizzard_ActionBar/Shared/
     -- MainActionBar.lua:31-39, forever) and the secure overlay never comes up (it follows the mouse pointer): the
     -- controller's Main Menu holds the Spellbook (audit 2026-12-11 P3, owner-measured).
-    if VUI.GamepadUIOn and VUI.GamepadUIOn() then
+    if VUI.ForeverPadOn and VUI.ForeverPadOn() then
         VUI.Print("Priority Rotation", "Open your spellbook from the controller's Main Menu (Spellbook).")
         return
     end
@@ -363,7 +363,7 @@ end
 -- OnSmartNavClick (SmartNavigation.lua:1646-1652): the controller asks the button first; true = handled, so the
 -- mouse-only click never runs. Not handled (falls through to the click) without the Gamepad UI or in combat.
 local function PadSlotClick(anchor, i)
-    if not (VUI.GamepadUIOn and VUI.GamepadUIOn() and VUI.OpenPickList) then return false end
+    if not (VUI.ForeverPadOn and VUI.ForeverPadOn() and VUI.OpenPickList) then return false end
     return VUI.OpenPickList(anchor, PR.SlotPickItems(i), nil, PICK_MAX_ROWS * (VUI.PICK_LIST_ROW_H or 20)) and true
         or false
 end
@@ -590,7 +590,7 @@ function PR:BuildEditor(parent, contentWidth)
         iconBtn:SetScript("OnEnter", function(self)
             local e = PR:CurrentProfile().spells[i]
             -- With the controller there is no drag or right-click: Select opens the slot's list (P1).
-            local pad = VUI.GamepadUIOn and VUI.GamepadUIOn()
+            local pad = VUI.ForeverPadOn and VUI.ForeverPadOn()
             local function FilledHints()
                 if pad then
                     GameTooltip:AddLine("Select to move or remove", HIGHLIGHT_FONT_COLOR:GetRGB())

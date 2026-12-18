@@ -376,7 +376,7 @@ function U.Buy(link)
     -- no refusal, every controller and list field secure.
     -- With the mouse, the matching row is then opened for you when the answer comes (buyFrame above,
     -- SelectBrowseResult with Blizzard's own browse result), one click as before.
-    local pad = VUI.GamepadUIOn and VUI.GamepadUIOn()
+    local pad = VUI.ForeverPadOn and VUI.ForeverPadOn()
     ClearPending()
     if not pad then
         pendingName, pendingID, pendingAt = name, id, GetTime()
@@ -843,7 +843,7 @@ local function Build()
         -- (OnSmartNavClick, SmartNavigation.lua:1646-1652), so Blizzard's menu never opens for it. Mouse unchanged.
         -- Owner-tested 2026-12-11 with a test switch (a80c740): Blizzard's menu here still raised the blocked popup.
         local function PadClick() VUI.OpenPickList(dd, FilterItems()); return true end
-        if VUI.GamepadUIOn and VUI.GamepadUIOn() and VUI.OpenPickList then dd.OnSmartNavClick = PadClick end
+        if VUI.ForeverPadOn and VUI.ForeverPadOn() and VUI.OpenPickList then dd.OnSmartNavClick = PadClick end
         clear:SetShown(not U.FilterIsDefault())
         dd:Hide()
         state.filterBtn = dd

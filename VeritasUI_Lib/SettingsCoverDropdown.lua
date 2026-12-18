@@ -275,12 +275,7 @@ end
 -- :37-39, :70-72; ReadyCheck.lua:75/:85). Both are SecureHelper-wrapped for addon callers and refused in combat
 -- (FrameControlsManager.lua:583, :589), so they are never called then; a list the controller opened is closed when
 -- combat starts, before the restriction applies (landmine 214's event), so the controller is never left on it.
-local function GamepadUIOn()
-    local iu = _G.InputUtil
-    if not (iu and iu.IsGamepadUIEnabled) then return false end
-    local ok, on = pcall(iu.IsGamepadUIEnabled)
-    return ok and on and true or false
-end
+local function GamepadUIOn() return VUI.GamepadUIOn and VUI.GamepadUIOn() or false end   -- Lib.lua PadBackend
 
 local function GamepadPopup(method, frame)
     local fcm = _G.GamepadMode and _G.GamepadMode.FrameControlsManager

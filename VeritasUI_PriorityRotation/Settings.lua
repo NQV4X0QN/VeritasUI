@@ -307,7 +307,7 @@ local function BuildMainWindow()
         -- key to bind; a press there plays the rotation (the press snippet's click form, Core.lua). The Gamepad UI
         -- switch reloads the game, so the text chosen here is the one for this session.
         local setupText
-        if VUI.GamepadUIOn and VUI.GamepadUIOn() then
+        if VUI.ForeverPadOn and VUI.ForeverPadOn() then
             setupText = "1.  Select " .. VUI.COL.YELLOW .. "Create / Update Macro|r below\n"
                 .."2.  Put " .. VUI.COL.YELLOW .. "Attack|r on your controller's action bar (Edit Action Bar)\n"
                 .."3.  Press that button to play"
@@ -519,7 +519,7 @@ local function BuildMainWindow()
         -- for the headless suite.
         local padSpell, padPlaced, padRetry
         local function PlacePadSpellbook()
-            if padPlaced or InCombatLockdown() or not (VUI.GamepadUIOn and VUI.GamepadUIOn()) then return end
+            if padPlaced or InCombatLockdown() or not (VUI.ForeverPadOn and VUI.ForeverPadOn()) then return end
             if not padSpell then
                 if not (PR.SpellbookOpener and PR.SpellbookOpener.PadButton) then
                     PR._padSpellWhy = "no opener"; return

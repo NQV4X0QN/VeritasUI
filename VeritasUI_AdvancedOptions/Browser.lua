@@ -537,7 +537,7 @@ function AO:ResetEverything()
         VUI.Print("Advanced Options", VUI.COL.RED .. "Can't reset everything during combat.|r Try again afterwards.")
         return false
     end
-    if VUI.GamepadUIOn and VUI.GamepadUIOn() then
+    if VUI.ForeverPadOn and VUI.ForeverPadOn() then
         ResetEveryListedCVar()
         return true
     end
@@ -872,7 +872,7 @@ function AO:BuildBrowserContent(parent, buttonBar)
         resetEverythingBtn:SetScript("OnClick", function()
             -- With the controller the reset happens here, not through the chat box (A5, ResetEverything).
             local d = StaticPopupDialogs["VERITASUI_AO_RESET_EVERYTHING"]
-            if d then d.text = (VUI.GamepadUIOn and VUI.GamepadUIOn()) and RESET_TEXT_PAD or RESET_TEXT end
+            if d then d.text = (VUI.ForeverPadOn and VUI.ForeverPadOn()) and RESET_TEXT_PAD or RESET_TEXT end
             StaticPopup_Show("VERITASUI_AO_RESET_EVERYTHING")
         end)
         resetEverythingBtn:Hide()
@@ -1140,7 +1140,7 @@ function AO:BuildBrowserContent(parent, buttonBar)
             -- keyboard only. SmartNavigation asks OnSmartNavClick first (:1646-1652); the mouse keeps its clicks.
             row.OnSmartNavClick = function(self)
                 local e = self._entry
-                if not (e and VUI.GamepadUIOn and VUI.GamepadUIOn() and VUI.OpenPickList) then return false end
+                if not (e and VUI.ForeverPadOn and VUI.ForeverPadOn() and VUI.OpenPickList) then return false end
                 if InCombatLockdown() then
                     local err = _G.UIErrorsFrame
                     if err then err:AddMessage(_G.ERR_NOT_IN_COMBAT or "Not in combat.", 1, 0.1, 0.1, 1) end
