@@ -1140,7 +1140,7 @@ function AO:BuildBrowserContent(parent, buttonBar)
             -- keyboard only. SmartNavigation asks OnSmartNavClick first (:1646-1652); the mouse keeps its clicks.
             row.OnSmartNavClick = function(self)
                 local e = self._entry
-                if not (e and VUI.ForeverPadOn and VUI.ForeverPadOn() and VUI.OpenPickList) then return false end
+                if not (e and VUI.GamepadUIOn and VUI.GamepadUIOn() and VUI.OpenPickList) then return false end
                 if InCombatLockdown() then
                     local err = _G.UIErrorsFrame
                     if err then err:AddMessage(_G.ERR_NOT_IN_COMBAT or "Not in combat.", 1, 0.1, 0.1, 1) end

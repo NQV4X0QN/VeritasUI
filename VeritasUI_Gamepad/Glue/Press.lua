@@ -265,9 +265,10 @@ header:SetAttribute("_onstate-lshoulder", [[
 -- them too (Retail tells only Forever's FrameControlsManager about the clock, TimeManager.lua:103-104, behind
 -- InputUtil.IsGamepadUIEnabled, which Retail never turns on). First match closes first: VeritasUI's own Options
 -- dropdown list (Lib SettingsCoverDropdown.lua; closed with its own Close, so the list's state resets) before the
--- window under it.
+-- window under it; VeritasUI's pick lists (Lib VUI.OpenPickList: Priority Rotation's slots, Advanced Options' rows)
+-- the same way.
 local CLOSE_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
-local MANUAL_CLOSE = { "VeritasUI_SettingsDropdownList", "TimeManagerFrame" }
+local MANUAL_CLOSE = { "VeritasUI_PickList", "VeritasUI_SettingsDropdownList", "TimeManagerFrame" }
 NS.manualWindows = MANUAL_CLOSE
 local function OpenManualWindow()
     for _, name in ipairs(MANUAL_CLOSE) do

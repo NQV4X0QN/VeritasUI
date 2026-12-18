@@ -995,6 +995,20 @@ function VUI.PadJumpOverride(button, dir, target)
     end
 end
 
+-- The button the controller is on (read only): Forever's SmartNavigation:GetCurrentButton, or Retail's navigator
+-- (VeritasUI_Gamepad Glue/Nav.lua sets VUI._padRetailCurrent). nil with no controller UI.
+function VUI.PadCurrentButton()
+    local backend = PadBackend()
+    if backend == "forever" then
+        local sn = _G.SmartNavigation
+        if not (sn and sn.GetCurrentButton) then return nil end
+        local ok, b = pcall(sn.GetCurrentButton, sn)
+        return ok and b or nil
+    elseif backend == "retail" and VUI._padRetailCurrent then
+        return VUI._padRetailCurrent()
+    end
+end
+
 -- ── Controller: the right stick scrolls a list of ours, as it scrolls the chat window (owner's request, 2026-12-14) ──
 -- Blizzard turns the right stick into scrolling for the focused window's scroll frame: chat registers its own with
 -- SmartNavigation:SetScrollFrameForFrame from its panel-added callback (forever Blizzard_ChatFrameBase/Mainline/

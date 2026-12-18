@@ -363,7 +363,7 @@ end
 -- OnSmartNavClick (SmartNavigation.lua:1646-1652): the controller asks the button first; true = handled, so the
 -- mouse-only click never runs. Not handled (falls through to the click) without the Gamepad UI or in combat.
 local function PadSlotClick(anchor, i)
-    if not (VUI.ForeverPadOn and VUI.ForeverPadOn() and VUI.OpenPickList) then return false end
+    if not (VUI.GamepadUIOn and VUI.GamepadUIOn() and VUI.OpenPickList) then return false end
     return VUI.OpenPickList(anchor, PR.SlotPickItems(i), nil, PICK_MAX_ROWS * (VUI.PICK_LIST_ROW_H or 20)) and true
         or false
 end
@@ -491,11 +491,10 @@ function PR:BuildEditor(parent, contentWidth)
         hover:Hide()
         -- With the controller the real mouse never moves, so the row also counts as "on" while the controller's
         -- selected button is the row or inside it (audit 2026-12-11 P6; SmartNavigation:GetCurrentButton, forever
-        -- Blizzard_GamepadSmartNavigation). Read only.
+        -- Blizzard_GamepadSmartNavigation; Retail's controller UI through the same Lib call). Read only.
         local function PadOnRow()
-            local sn = _G.SmartNavigation
-            if not (sn and sn.GetCurrentButton and VUI.GamepadUIOn and VUI.GamepadUIOn()) then return false end
-            local ok, b = pcall(sn.GetCurrentButton, sn)
+            if not VUI.PadCurrentButton then return false end
+            local ok, b = pcall(VUI.PadCurrentButton)
             local depth = 0
             while ok and b and depth < 6 do
                 if b == row then return true end
@@ -590,7 +589,7 @@ function PR:BuildEditor(parent, contentWidth)
         iconBtn:SetScript("OnEnter", function(self)
             local e = PR:CurrentProfile().spells[i]
             -- With the controller there is no drag or right-click: Select opens the slot's list (P1).
-            local pad = VUI.ForeverPadOn and VUI.ForeverPadOn()
+            local pad = VUI.GamepadUIOn and VUI.GamepadUIOn()
             local function FilledHints()
                 if pad then
                     GameTooltip:AddLine("Select to move or remove", HIGHLIGHT_FONT_COLOR:GetRGB())

@@ -841,8 +841,9 @@ local function PickListClick(b)
 end
 
 local function BuildPickList()
-    local okF, f = pcall(CreateFrame, "Frame", nil, UIParent, "FocusFramesInterfaceTemplate")
-    if not (okF and f) then f = CreateFrame("Frame", nil, UIParent) end
+    -- Named so VeritasUI_Gamepad's controller navigation finds it in Retail, as the cover's popout above.
+    local okF, f = pcall(CreateFrame, "Frame", "VeritasUI_PickList", UIParent, "FocusFramesInterfaceTemplate")
+    if not (okF and f) then f = CreateFrame("Frame", "VeritasUI_PickList", UIParent) end
     f.layoutType = "MenuProxyTemplate"
     -- The glow read its layout when the template made it, before the line above; read it again (FocusEffects.lua:38).
     if f.FrameGlow and f.FrameGlow.OnLoad then pcall(f.FrameGlow.OnLoad, f.FrameGlow) end

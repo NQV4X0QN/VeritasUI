@@ -30,7 +30,19 @@ local function RunMouse(f, button)
     if down then pcall(down, f, button) end
     if up then pcall(up, f, button, true) end
 end
-proxy:SetScript("PostClick", function(self, button) RunMouse(self.mouseTarget, button) end)
+proxy:SetScript("PostClick", function(self, button)
+    local b = self.smartTarget
+    if b then
+        if not b:IsVisible() then return end
+        if button ~= "RightButton" then
+            local ok, handled = pcall(b.OnSmartNavClick, b)
+            if ok and handled then return end
+        end
+        pcall(b.Click, b, button)   -- X, or A the AddOn passed on: a plain click, as Forever's PerformClick
+        return
+    end
+    RunMouse(self.mouseTarget, button)
+end)
 
 -- L1 / R1: the focused window's previous / next tab, clicked the same secure way.
 local tabPrev = CreateFrame("Button", "VUIGP_NavTabPrev", header or UIParent, "SecureActionButtonTemplate")
@@ -140,9 +152,12 @@ local function OpenWindows()
     -- 2026-12-16: no pointer in the tracking menu). Each one announces itself (Menu.lua:1848 / 1852
     -- EventRegistry "MenuProxy.OnShow" / "MenuProxy.OnHide").
     -- VeritasUI's own Options dropdown list (Lib SettingsCoverDropdown.lua; owner 2026-12-17: its choices could not
-    -- be reached) counts as one of those menus while shown: focus, menu glow, the window switch.
-    local list2 = _G.VeritasUI_SettingsDropdownList
-    if list2 then NS.navMenus[list2] = list2:IsVisible() or nil end
+    -- be reached) counts as one of those menus while shown: focus, menu glow, the window switch. So do its pick
+    -- lists (VUI.OpenPickList), which A opens on Priority Rotation's slots and Advanced Options' rows.
+    for _, name in ipairs({ "VeritasUI_SettingsDropdownList", "VeritasUI_PickList" }) do
+        local list2 = _G[name]
+        if list2 then NS.navMenus[list2] = list2:IsVisible() or nil end
+    end
     for m in pairs(NS.navMenus) do add(m) end
     return list
 end
@@ -251,6 +266,34 @@ local function Deselect()
     if GameTooltip:GetOwner() == b then GameTooltip:Hide() end
 end
 
+-- Where a button is measured from and the arrow points. A frame can name its own spot (Blizzard's cursor anchor,
+-- Blizzard_GamepadSmartNavigation Utility.lua SmartNavigation_SetCustomCursorAnchorPointForFrame, which Retail loads):
+-- every Options control is measured from its row's left (SettingsListElementMixin:SetSmartNavCursorAnchor,
+-- Blizzard_SettingControls.lua:472-475), and VeritasUI's Options dropdowns and Advanced Options rows set the same
+-- (Lib SettingsCoverDropdown.lua / AdvancedOptions Controls.lua NavAnchor). Measured from their centres, a dropdown
+-- sat far right of the checkboxes above and below (owner 2026-12-17: the D-pad hung on the Gamepad page's
+-- dropdown rows). Read as Forever does: the anchor's relativeTo at its relativePoint (SmartNavigation.lua:1220-1222,
+-- :1261-1263), the arrow placed by the anchor itself (:787-791).
+local function CursorAnchor(b)
+    local get = _G.SmartNavigation_GetCustomCursorAnchorPointForFrame
+    if not get then return end
+    local ok, a = pcall(get, b)
+    if ok and type(a) == "table" and a.relativeTo and a.relativeTo.GetRect then return a end
+end
+local function NavPoint(b)
+    local a = CursorAnchor(b)
+    if a then
+        local l, btm, w, h = a.relativeTo:GetRect()
+        if l then
+            local p = a.relativePoint or "CENTER"
+            local x = p:find("LEFT") and l or (p:find("RIGHT") and l + w) or l + w / 2
+            local y = p:find("TOP") and btm + h or (p:find("BOTTOM") and btm) or btm + h / 2
+            return x, y
+        end
+    end
+    return b:GetCenter()
+end
+
 local function Select(b)
     if b == current then return end
     Deselect()
@@ -279,7 +322,16 @@ local function Select(b)
             up = up:GetParent()
         end
     end
-    if target:IsObjectType("Button") then
+    proxy.smartTarget = nil
+    if type(b.OnSmartNavClick) == "function" then
+        -- The button's AddOn answers A itself (Forever: SmartNavigation:Click calls OnSmartNavClick first and clicks
+        -- only when it returns false, SmartNavigation.lua:1646-1652): Priority Rotation's slots, Advanced Options'
+        -- rows and dropdowns open their pick lists. AddOn code on an AddOn's own button, so run from PostClick.
+        proxy:SetAttribute("type", nil)
+        proxy:SetAttribute("clickbutton", nil)
+        proxy.mouseTarget = nil
+        proxy.smartTarget = b
+    elseif target:IsObjectType("Button") then
         proxy:SetAttribute("type", "click")
         proxy:SetAttribute("clickbutton", target)
         proxy.mouseTarget = nil
@@ -290,9 +342,13 @@ local function Select(b)
     end
     pcall(b.LockHighlight, b)
     -- Blizzard's own pointer position: its RIGHT on the button's LEFT, 10 in (SmartNavigation.xml cursorOffsetX,
-    -- SmartNavigation.lua UpdateCursorPosition).
+    -- SmartNavigation.lua UpdateCursorPosition), unless the button names its own spot (CursorAnchor above).
     pointer:ClearAllPoints()
-    pointer:SetPoint("RIGHT", b, "LEFT", 10, 0)
+    local anchor = CursorAnchor(b)
+    if not (anchor and anchor.SetPoint and pcall(anchor.SetPoint, anchor, pointer, true)) then
+        pointer:ClearAllPoints()
+        pointer:SetPoint("RIGHT", b, "LEFT", 10, 0)
+    end
     pointer:Show()
     if art.IntroAnim then art.IntroAnim:Play() end
     if IsAddonButton(b) then
@@ -303,6 +359,9 @@ local function Select(b)
     end
     if current == b and type(b.OnSmartNavSelect) == "function" then pcall(b.OnSmartNavSelect, b) end
 end
+
+-- What the controller is on, for VeritasUI's modules (Lib VUI.PadCurrentButton: Priority Rotation lights the row).
+if _G.VeritasUI then _G.VeritasUI._padRetailCurrent = function() return current end end
 
 -- The arrow on something that is not a navigator button (Glue/Prompts.lua: the chat edit box), while the navigator
 -- has nothing selected.
@@ -389,13 +448,13 @@ end
 -- sideways distance; if the cone is empty, anything on that side.
 local DIRS = { Left = { -1, 0 }, Right = { 1, 0 }, Up = { 0, 1 }, Down = { 0, -1 } }
 local function Neighbour(list, from, dir)
-    local fx, fy = from:GetCenter()
+    local fx, fy = NavPoint(from)
     if not fx then return end
     local d = DIRS[dir]
     local best, bestScore, wide, wideScore
     for _, b in ipairs(list) do
         if b ~= from then
-            local x, y = b:GetCenter()
+            local x, y = NavPoint(b)
             if x then
                 local dx, dy = x - fx, y - fy
                 local along = dx * d[1] + dy * d[2]
