@@ -7,10 +7,11 @@
 -- EditModeSystemTemplates.lua:3338-3461): Blizzard's EditModeSystemSelectionLayout with the blue
 -- "editmode-actionbar-highlight" kit, the yellow "editmode-actionbar-selected" kit once clicked, the mouse-over copy
 -- at 0.4 alpha, "Click to edit" / the system's name as its label. It never touches Edit Mode: it follows Edit Mode's
--- own notices (EventRegistry "EditMode.Enter" / "EditMode.Exit" / "EditMode.SavedLayouts", EditModeManager.lua:105,
--- 124, 1659) and only reads Edit Mode's state (grid, snap). A move is kept when Edit Mode's Save is pressed and
--- dropped when Edit Mode is left without saving, as Blizzard's own systems behave. Positions are kept per Edit Mode
--- layout (by name). Blizzard's elements cannot snap to this box (their snapping only knows registered systems).
+-- own notices (EventRegistry "EditMode.Enter" / "EditMode.Exit", EditModeManager.lua:105, 124) and only reads Edit
+-- Mode's state (grid, snap). A move is kept when the bar is dropped: Edit Mode's Save button only lights for changes
+-- in Edit Mode's own data, which this move is not (owner 2026-12-17: no Save, the bar went back on leaving).
+-- Positions are kept per Edit Mode layout (by name). Blizzard's elements cannot snap to this box (their snapping
+-- only knows registered systems).
 local _, NS = ...
 -- luacheck: globals EditModeManagerFrame HUD_EDIT_MODE_GAMEPAD_MAIN_ACTION_BAR_LABEL
 -- luacheck: globals HUD_EDIT_MODE_INSTRUCTIONS_CLICK_TO_EDIT GameFontHighlightLarge NineSliceUtil
@@ -36,7 +37,7 @@ local SNAP = 10          -- units: how near a grid line an edge or centre must b
 -- The bar's default spot (MainActionBarFrame.xml: BOTTOM of UIParent, +110; Forever's preset).
 local DEFAULT_X, DEFAULT_Y = 0, 110
 
-local box, selected, pending
+local box, selected
 local function Bar() return _G.VUIGP_GamepadMainActionBarFrame end
 local function DB() return _G.VeritasUI_GamepadDB end
 
@@ -164,7 +165,11 @@ local function Build()
         if not bar then return end
         bar:StopMovingOrSizing()
         local x, y = SnapToGrid(Offsets())
-        pending = { x = x, y = y }
+        local db = DB()
+        if db then
+            db.barPositions = db.barPositions or {}
+            db.barPositions[LayoutName()] = { x = x, y = y }
+        end
         Place(x, y)
     end)
     -- A click anywhere else deselects it, as clicking off a Blizzard system does.
@@ -179,7 +184,6 @@ local function Enter()
     if not box then Build() end
     box:ClearAllPoints()
     box:SetAllPoints(bar)
-    pending = nil
     SetSelected(false)
     box:RegisterEvent("GLOBAL_MOUSE_DOWN")
     box:Show()
@@ -191,24 +195,12 @@ local function Exit()
         box:Hide()
         GameTooltip:Hide()
     end
-    -- Left without saving: the move is dropped (Blizzard's systems revert the same way).
-    pending = nil
     Place(Saved())
-end
-
-local function Save()
-    if not pending then return end
-    local db = DB()
-    if not db then return end
-    db.barPositions = db.barPositions or {}
-    db.barPositions[LayoutName()] = pending
-    pending = nil
 end
 
 if EventRegistry then
     EventRegistry:RegisterCallback("EditMode.Enter", Enter, NS)
     EventRegistry:RegisterCallback("EditMode.Exit", Exit, NS)
-    EventRegistry:RegisterCallback("EditMode.SavedLayouts", Save, NS)
 end
 
 -- The saved spot on login and whenever the layout changes (Edit Mode's layout dropdown, our own layout switch).
