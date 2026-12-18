@@ -15,7 +15,7 @@
 local _, NS = ...
 -- luacheck: globals GetUIPanel GameMenuFrame UISpecialFrames ContainerFrameCombinedBags NUM_CONTAINER_FRAMES
 -- luacheck: globals GameTooltip GetNumBuybackItems issecurevariable GetCVarNumberOrDefault C_GamePad SetCVar
--- luacheck: globals ERROR_NO_FRAME_TO_FOCUS
+-- luacheck: globals ERROR_NO_FRAME_TO_FOCUS GAMEPAD_MENU_LEFT
 
 local PANEL_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
 
@@ -746,23 +746,72 @@ end
 -- The focus toggle, View / the PlayStation touchpad (Press.lua apply binds PADBACK to it whenever the Gamepad UI is
 -- on). Applied on the next look (0.1 s). With no window to focus it says so, as Forever's SetUIFocusState does
 -- (FrameControlsManager.lua:632-634).
+-- In a window that gives View its own job, View does that job while the window holds the controller, as Forever's
+-- window bindings replace TOGGLEUIFOCUS there. Bags (owner 2026-12-18 "exactly Forever"): View puts the cursor in the
+-- bag search box and, while it is there, takes it out again (ContainerFrame.lua:3386-3427 enterSearchBox /
+-- unfocusSearch); Forever's View glyph sits left of the box (ContainerFrame.xml:341-349 SearchBoxIcon, 18 x 18,
+-- RIGHT to the box's LEFT -7).
+local function BagSearchWindow()
+    local box = _G.BagItemSearchBox
+    if not (box and box:IsVisible()) then return end
+    local p = box:GetParent()
+    while p and p ~= UIParent do
+        if p == focus then return box end
+        p = p:GetParent()
+    end
+end
+
+local searchGlyph
+local function RefreshSearchGlyph(show)
+    local box = show and BagSearchWindow()
+    if not box then
+        if searchGlyph then searchGlyph:Hide() end
+        return
+    end
+    if not searchGlyph then
+        searchGlyph = CreateFrame("Frame", nil, UIParent, "VUIGP_InputIconTextureFrameTemplate")
+        searchGlyph:SetSize(18, 18)
+        searchGlyph:EnableDropShadow()
+        searchGlyph:SetInputKey(GAMEPAD_MENU_LEFT)
+    end
+    searchGlyph:SetParent(box)
+    searchGlyph:SetFrameLevel(box:GetFrameLevel() + 5)
+    searchGlyph:ClearAllPoints()
+    searchGlyph:SetPoint("RIGHT", box, "LEFT", -7, 0)
+    searchGlyph:Show()
+end
+NS.RefreshSearchGlyph = RefreshSearchGlyph
+
 local focusToggle = CreateFrame("Button", "VUIGP_NavFocus", header or UIParent)
 focusToggle:RegisterForClicks("AnyUp")
-focusToggle:SetScript("OnClick", function(_, key)
-    -- TEMPORARY (test branch): each press that reached the toggle, VeritasUI_GamepadDB.touchTrace.
-    local db = _G.VeritasUI_GamepadDB
-    if db then
-        db.touchTrace = db.touchTrace or {}
-        table.insert(db.touchTrace, date("%H:%M:%S") .. " " .. tostring(key) .. " cvar="
-            .. tostring(GetCVar("GamePadTouchCursorEnable")) .. " focus=" .. tostring(focus ~= nil))
-        if #db.touchTrace > 20 then table.remove(db.touchTrace, 1) end
-    end
+focusToggle:SetScript("OnClick", function()
     local combat = InCombatLockdown()
+    local box = _G.BagItemSearchBox
+    -- TEMPORARY (test branch): what View did, VeritasUI_GamepadDB.viewTrace.
+    local db = _G.VeritasUI_GamepadDB
+    local function Trace(what)
+        if not db then return end
+        db.viewTrace = db.viewTrace or {}
+        table.insert(db.viewTrace, date("%H:%M:%S ") .. what)
+        if #db.viewTrace > 20 then table.remove(db.viewTrace, 1) end
+    end
+    if box and box:HasFocus() then
+        box:ClearFocus()
+        Trace("search box focus off")
+        return
+    end
     if not focus or (not combat and #Candidates(focus) == 0) then
         UIErrorsFrame:AddExternalErrorMessage(ERROR_NO_FRAME_TO_FOCUS)
+        Trace("no window")
+        return
+    end
+    if not uiOff and BagSearchWindow() then
+        box:SetFocus()
+        Trace("search box focus on")
         return
     end
     if not combat then uiOff = not uiOff end
+    Trace("focus toggle, controller to " .. (uiOff and "game" or "window"))
 end)
 
 -- Scrolling: Up / Down with nothing further that way, inside a scrolling list, turn the list by one mouse-wheel
@@ -1031,6 +1080,7 @@ watch:SetScript("OnUpdate", function(_, dt)
         uiOff = false
         if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
         if NS.RefreshFocusArt then NS.RefreshFocusArt(nil) end
+        RefreshSearchGlyph(false)
         return
     end
     if uiOff then
@@ -1041,6 +1091,7 @@ watch:SetScript("OnUpdate", function(_, dt)
         NS.navWindow = nil
         if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
         if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, false) end
+        RefreshSearchGlyph(false)
         return
     end
     NS.navWindow = focus        -- the window the navigator holds (Glue/Prompts.lua: chat gives way to it)
@@ -1055,6 +1106,7 @@ watch:SetScript("OnUpdate", function(_, dt)
     -- Forever's prompt footer under the window, its glow, and L2 / R2 on the windows either side (Glue/Prompts.lua).
     if NS.RefreshNavFooter then NS.RefreshNavFooter(focus, current, pagedTabs) end
     if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, true) end
+    RefreshSearchGlyph(true)
 end)
 watch:RegisterEvent("PLAYER_REGEN_DISABLED")
 watch:SetScript("OnEvent", function()
@@ -1066,6 +1118,7 @@ watch:SetScript("OnEvent", function()
     NS.navWindow = nil
     if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
     if NS.RefreshFocusArt then NS.RefreshFocusArt(nil) end
+    RefreshSearchGlyph(false)
     -- PLAYER_REGEN_DISABLED comes before the lockdown: the bars get their highlight back for the fight, and the
     -- navigator takes the window again (SetActive) when it ends.
     if active or holdUntil then
@@ -1087,6 +1140,7 @@ function NS.SetNavPath(on)
         end
         if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
         if NS.RefreshFocusArt then NS.RefreshFocusArt(nil) end
+        RefreshSearchGlyph(false)
         focus, known = nil, {}
     end
 end
