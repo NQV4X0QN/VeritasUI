@@ -336,7 +336,11 @@ events:SetScript("OnEvent", function(_, event, name)
                     pcall(SetGamePadFreeLook, true)
                     -- Tooltips for what the reticle is on (owner 2026-12-18; Forever turns this on whenever no window
                     -- has the controller: FrameControlsManager.lua:897-901). Glue/Nav.lua SetActive keeps it in step.
-                    pcall(C_GamePad.SetAllowHoverEventsWithFreeLook, not NS.navWindow)
+                    local okH, errH = pcall(C_GamePad.SetAllowHoverEventsWithFreeLook, not NS.navWindow)
+                    -- TEMPORARY (test branch): the call's result, db.padTrace.
+                    db.padTrace = db.padTrace or {}
+                    table.insert(db.padTrace, date("%H:%M:%S ") .. ("login hover set: ok=%s err=%s now=%s"):format(
+                        tostring(okH), tostring(errH), tostring(C_GamePad.GetAllowHoverEventsWithFreeLook())))
                 end)
             end
             if not VUI.IS_FOREVER then
@@ -1003,11 +1007,15 @@ do
                 end
                 mappedDown[i] = down
             end
-            -- What the cursor / reticle state is: free look, cursor shown, stick cursor control.
-            local state = ("freelook=%s cursorVisible=%s stickCursor=%s"):format(
+            -- What the cursor / reticle state is: free look, cursor shown, stick cursor control; and (tooltip under the
+            -- reticle, owner 2026-12-18) hover events allowed in free look, a mouseover unit, GameTooltip shown.
+            local tipOwner = GameTooltip:IsShown() and GameTooltip:GetOwner()
+            local state = ("freelook=%s cursorVisible=%s stickCursor=%s hover=%s mouseover=%s tip=%s"):format(
                 tostring(IsGamePadFreelookEnabled and IsGamePadFreelookEnabled()),
                 tostring(IsCursorVisible and IsCursorVisible()),
-                tostring(IsGamePadCursorControlEnabled and IsGamePadCursorControlEnabled()))
+                tostring(IsGamePadCursorControlEnabled and IsGamePadCursorControlEnabled()),
+                tostring(C_GamePad.GetAllowHoverEventsWithFreeLook()), tostring(UnitExists("mouseover")),
+                tostring(tipOwner and (tipOwner.GetName and tipOwner:GetName() or "anon") or false))
             if state ~= lastState then
                 Log("state " .. state)
                 lastState = state
