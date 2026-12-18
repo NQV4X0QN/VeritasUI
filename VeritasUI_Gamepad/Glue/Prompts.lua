@@ -257,9 +257,11 @@ end
 --   * the "Dialog" border (UI-Frame-DiamondMetal-*, NineSliceLayouts.lua Dialog) and its title header
 --     (DialogTemplates.xml DialogHeaderTemplate: LeftBG / CenterBG / RightBG), traced as one outline. The Game Menu
 --     keeps that border on .Border, not .NineSlice (MainMenuFrameTemplates.xml), and its header on .Header.
---   * Blizzard's menus: their only border art is one stretched texture, common-dropdown-c-bg (MenuTemplates.lua
---     MenuStyle2Mixin:Generate; its nine-slice margins 23 / 18 / 23 / 28, UiTextureAtlasElementSliceData), so the
---     glow is nine pieces placed on that texture's corners and edges.
+--   * Blizzard's menus: their only border art is one stretched texture, common-dropdown-bg (Retail's default menu
+--     style, Mainline/MenuVariants.lua:1-7 -> Mainline/MenuTemplates.lua:53 MenuStyle1Mixin:Generate, TOPLEFT -10, 3 /
+--     BOTTOMRIGHT 10, -3; slice margins 16 / 13 / 16 / 19, UiTextureAtlasElementSliceData). Its visible edge sits
+--     9 / 6 / 9 / 12 units inside the texture (left / top / right / bottom; the rest is drop shadow), so the glow is
+--     nine pieces on that texture's corners and edges, 14 units out from the visible edge.
 local TRACE_FILES = { { "vuigp-focus-glow", 1024, 512 }, { "vuigp-focus-glow2", 512, 512 } }
 local TRACE_PIECES = {      -- atlas px left, top, right, bottom; outward margins (units) left, top, right, bottom;
                             -- file (TRACE_FILES, default 1)
@@ -310,17 +312,19 @@ local TRACE_BY_ATLAS = {
     ["_ui-frame-diamondmetal-header-tile"] = "dialog_header_center",
     ["ui-frame-diamondmetal-header-cornerright"] = "dialog_header_right",
 }
--- The menu glow on common-dropdown-c-bg: atlas px left, top, right, bottom (file 2), then two points on that
+-- The menu glow on common-dropdown-bg: atlas px left, top, right, bottom (file 2), then two points on that
 -- texture: point, its point, x, y (units).
+local MENU_ATLAS = "common-dropdown-bg"
+local MENU_EDGE_LEFT, MENU_EDGE_BOTTOM = 9, 12      -- the visible edge, units inside the texture
 local MENU_TRACE = {
-    { 4, 224, 54, 274, "TOPLEFT", "TOPLEFT", 0, 5, "BOTTOMRIGHT", "TOPLEFT", 25, -20 },
-    { 58, 224, 108, 274, "TOPLEFT", "TOPRIGHT", -25, 5, "BOTTOMRIGHT", "TOPRIGHT", 0, -20 },
-    { 112, 224, 162, 284, "TOPLEFT", "BOTTOMLEFT", 0, 30, "BOTTOMRIGHT", "BOTTOMLEFT", 25, 0 },
-    { 166, 224, 216, 284, "TOPLEFT", "BOTTOMRIGHT", -25, 30, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0 },
-    { 220, 224, 252, 274, "TOPLEFT", "TOPLEFT", 25, 5, "BOTTOMRIGHT", "TOPRIGHT", -25, -20 },
-    { 256, 224, 288, 284, "TOPLEFT", "BOTTOMLEFT", 25, 30, "BOTTOMRIGHT", "BOTTOMRIGHT", -25, 0 },
-    { 292, 224, 342, 256, "TOPLEFT", "TOPLEFT", 0, -20, "BOTTOMRIGHT", "BOTTOMLEFT", 25, 30 },
-    { 346, 224, 396, 256, "TOPLEFT", "TOPRIGHT", -25, -20, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 30 },
+    { 4, 224, 50, 270, "TOPLEFT", "TOPLEFT", -5, 8, "BOTTOMRIGHT", "TOPLEFT", 18, -15 },
+    { 54, 224, 100, 270, "TOPLEFT", "TOPRIGHT", -18, 8, "BOTTOMRIGHT", "TOPRIGHT", 5, -15 },
+    { 104, 224, 150, 270, "TOPLEFT", "BOTTOMLEFT", -5, 21, "BOTTOMRIGHT", "BOTTOMLEFT", 18, -2 },
+    { 154, 224, 200, 270, "TOPLEFT", "BOTTOMRIGHT", -18, 21, "BOTTOMRIGHT", "BOTTOMRIGHT", 5, -2 },
+    { 204, 224, 236, 270, "TOPLEFT", "TOPLEFT", 18, 8, "BOTTOMRIGHT", "TOPRIGHT", -18, -15 },
+    { 240, 224, 272, 270, "TOPLEFT", "BOTTOMLEFT", 18, 21, "BOTTOMRIGHT", "BOTTOMRIGHT", -18, -2 },
+    { 276, 224, 322, 256, "TOPLEFT", "TOPLEFT", -5, -15, "BOTTOMRIGHT", "BOTTOMLEFT", 18, 21 },
+    { 326, 224, 372, 256, "TOPLEFT", "TOPRIGHT", -18, -15, "BOTTOMRIGHT", "BOTTOMRIGHT", 5, 21 },
 }
 local TRACE_SLOTS = { "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner", "TopEdge",
     "BottomEdge", "LeftEdge", "RightEdge" }
@@ -402,7 +406,7 @@ end
 local function TracedPieces(root, menu)
     local out = {}
     if menu then
-        local bg = FindAtlas(root, "common-dropdown-c-bg", 1)
+        local bg = FindAtlas(root, MENU_ATLAS, 1)
         if not bg then return end
         for _, m in ipairs(MENU_TRACE) do
             out[#out + 1] = { f = 2, l = m[1], t = m[2], r = m[3], b = m[4],
@@ -628,7 +632,12 @@ function NS.RefreshNavFooter(window, button, tabs)
     AboveGlow(legend, window)
     legend:RefreshWithPromptedBindings(prompts)
     legend:ClearAllPoints()
-    if low then
+    -- A menu's visible edge is inside its frame (MenuStyle1's art: drop shadow below; owner 2026-12-17: the footer
+    -- hung well below the tracking menu), so its footer goes on that edge, as a window's goes on its frame.
+    local menuBg = NS.navMenus and NS.navMenus[window] and FindAtlas(window, MENU_ATLAS, 1)
+    if menuBg then
+        legend:SetPoint("TOPLEFT", menuBg, "BOTTOMLEFT", MENU_EDGE_LEFT, MENU_EDGE_BOTTOM)
+    elseif low then
         local lowest = window:GetBottom() or 0      -- the selected tab hangs lowest
         for _, t in ipairs(low) do lowest = math.min(lowest, t.button:GetBottom() or lowest) end
         legend:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 0, -((window:GetBottom() or 0) - lowest) - 2)
