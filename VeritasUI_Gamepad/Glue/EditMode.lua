@@ -70,6 +70,52 @@ local function Place(x, y)
 end
 NS.PlaceGamepadBar = function() Place(Saved()) end
 
+-- The bar's own Edit Mode settings, Forever's (owner 2026-12-17: Forever's dialog has them, ours did not):
+-- EditModeSettingDisplayInfo.lua:1520-1553 (order, labels), EditModeSystemTemplates.lua:1278-1316
+-- (EditModeGamepadMainActionBarSystemMixin: each setter, then its refresh when the value changed), defaults from the
+-- bar's own OnLoad (MainActionBarFrame.lua, Forever's preset). Kept per Edit Mode layout as the position is, only
+-- where they differ from the default.
+local SETTINGS = {
+    { key = "compact", label = _G.GAMEPAD_TOGGLE_COMPACT_ACTION_BAR or "Use Compact Action Bar",
+      set = "SetUseCompactLayout", refresh = "RefreshCompactLayout", default = false },
+    { key = "showEmpty", label = _G.GAMEPAD_SHOW_EMPTY_ACTIONBARS or "Show Empty Action Bars",
+      set = "SetShowEmptyBars", refresh = "RefreshSecondaryActionbarVisibility", default = true },
+    { key = "prompts", label = _G.GAMEPAD_ACTION_BAR_INPUT_PROMPT_TOGGLE or "Show Input Prompts",
+      set = "SetShowButtonPrompts", refresh = "RefreshActiveActionBar", default = false },
+    { key = "highlight", label = _G.GAMEPAD_ACTION_BAR_HIGHLIGHT_TOGGLE or "Show Action Bar Highlight",
+      set = "SetShowHighlight", refresh = "RefreshActiveActionBar", default = true },
+    { key = "expand", label = _G.GAMEPAD_ACTION_BAR_SCALING_TOGGLE or "Enable Action Bar Scaling",
+      set = "SetShouldExpand", refresh = "RefreshActiveActionBar", default = true },
+}
+
+local function SavedSettings()
+    local db = DB()
+    local s = db and db.barSettings and db.barSettings[LayoutName()] or {}
+    local out = {}
+    for _, d in ipairs(SETTINGS) do
+        if s[d.key] == nil then out[d.key] = d.default else out[d.key] = s[d.key] end
+    end
+    return out
+end
+
+local function SameSettings(a, b)
+    for _, d in ipairs(SETTINGS) do if a[d.key] ~= b[d.key] then return false end end
+    return true
+end
+
+local function ApplySettings(values)
+    local bar = Bar()
+    if not bar then return end
+    if InCombatLockdown() then NS.AfterCombat(box or bar, "settings", function() ApplySettings(values) end); return end
+    for _, d in ipairs(SETTINGS) do
+        if type(bar[d.set]) == "function" then
+            local old = bar[d.set](bar, values[d.key])
+            if old ~= values[d.key] and type(bar[d.refresh]) == "function" then pcall(bar[d.refresh], bar) end
+        end
+    end
+end
+NS.ApplyGamepadBarSettings = function() ApplySettings(SavedSettings()) end
+
 -- The bar's BOTTOM against UIParent's, in UIParent units.
 local function Offsets()
     local bar = Bar()
@@ -160,6 +206,7 @@ end
 -- (BOTTOMRIGHT of UIParent -250, 200: EditModeSystemTemplates.lua:434). Revert Changes puts the bar back where it
 -- was when Edit Mode opened.
 local dialog, entry, pending
+local entrySettings, pendingSettings   -- the settings when Edit Mode opened / changed this session
 local function IsAt(x, y, px, py) return math.abs(x - px) < 0.5 and math.abs(y - py) < 0.5 end
 
 -- Where the bar is in this Edit Mode session: the pending move, else the saved spot.
@@ -167,7 +214,9 @@ local function Current()
     if pending then return pending[1], pending[2] end
     return Saved()
 end
+local function CurrentSettings() return pendingSettings or SavedSettings() end
 local function HasPendingMove()
+    if pendingSettings and not SameSettings(pendingSettings, SavedSettings()) then return true end
     if not pending then return false end
     local x, y = Saved()
     return not IsAt(pending[1], pending[2], x, y)
@@ -193,7 +242,10 @@ end
 local function RefreshDialog()
     if not (dialog and dialog:IsShown()) then return end
     local x, y = Current()
-    dialog.Revert:SetEnabled(entry and not IsAt(x, y, entry[1], entry[2]))
+    local values = CurrentSettings()
+    for _, row in ipairs(dialog.rows) do row.Button:SetChecked(values[row.key] and true or false) end
+    dialog.Revert:SetEnabled((entry and not IsAt(x, y, entry[1], entry[2]))
+        or (entrySettings and not SameSettings(values, entrySettings)) or false)
     dialog.Reset:SetEnabled(not IsAt(x, y, DEFAULT_X, DEFAULT_Y))
 end
 
@@ -206,21 +258,41 @@ local function Keep(x, y)
 end
 
 local function Commit()
-    if not HasPendingMove() then pending = nil; return end
+    if not HasPendingMove() then pending, pendingSettings = nil, nil; return end
     local db = DB()
-    if db then
+    if db and pending then
         db.barPositions = db.barPositions or {}
         local x, y = pending[1], pending[2]
         db.barPositions[LayoutName()] = not IsAt(x, y, DEFAULT_X, DEFAULT_Y) and { x = x, y = y } or nil
     end
-    pending = nil
-    entry = { Saved() }
+    if db and pendingSettings then
+        local keep
+        for _, d in ipairs(SETTINGS) do
+            if pendingSettings[d.key] ~= d.default then
+                keep = keep or {}
+                keep[d.key] = pendingSettings[d.key]
+            end
+        end
+        db.barSettings = db.barSettings or {}
+        db.barSettings[LayoutName()] = keep
+    end
+    pending, pendingSettings = nil, nil
+    entry, entrySettings = { Saved() }, SavedSettings()
     RefreshDialog()
 end
 
 local function Drop()
-    pending = nil
+    pending, pendingSettings = nil, nil
     Place(Saved())
+    ApplySettings(SavedSettings())
+    RefreshDialog()
+end
+
+-- A setting changed for this session (saved by Edit Mode's Save, as a move is).
+local function KeepSettings(values)
+    pendingSettings = values
+    ApplySettings(values)
+    if HasPendingMove() then LightSave() else UnlightSave() end
     RefreshDialog()
 end
 
@@ -234,7 +306,7 @@ end
 
 local function BuildDialog()
     dialog = CreateFrame("Frame", "VUIGP_GamepadBarEditDialog", UIParent)
-    dialog:SetSize(370, 151)
+    dialog:SetSize(370, 151 + #SETTINGS * 34 + 5)   -- Revert Changes 175 lower than with no settings
     dialog:SetFrameStrata("DIALOG")
     dialog:SetFrameLevel(200)
     dialog:EnableMouse(true)
@@ -251,9 +323,33 @@ local function BuildDialog()
     dialog.CloseButton = CreateFrame("Button", nil, dialog, "UIPanelCloseButton")
     dialog.CloseButton:SetPoint("TOPRIGHT")
     dialog.CloseButton:SetScript("OnClick", function() SetSelected(false) end)
+    -- The settings, as Blizzard's dialog lists them (EditModeDialogs.xml:286-301: a VerticalLayoutFrame 12 under
+    -- the title, spacing 2; EditModeSettingCheckboxTemplate rows, 32 high), then Revert Changes 12 below.
+    dialog.rows = {}
+    local y = -47
+    for i, d in ipairs(SETTINGS) do
+        local row = CreateFrame("Frame", nil, dialog, "EditModeSettingCheckboxTemplate")
+        row.key = d.key
+        row:SetSize(330, 32)
+        row:SetPoint("TOPLEFT", 20, y)
+        row.Label:SetText(d.label)
+        row.OnCheckButtonClick = function(self)
+            PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+            local values = {}
+            for k, v in pairs(CurrentSettings()) do values[k] = v end
+            values[self.key] = not values[self.key]
+            KeepSettings(values)
+        end
+        row:Show()
+        dialog.rows[i] = row
+        y = y - 32 - 2
+    end
     dialog.Revert = Button(dialog, "UIPanelButtonTemplate", 180, HUD_EDIT_MODE_REVERT_CHANGES or "Revert Changes",
-        function() Keep(entry[1], entry[2]) end)
-    dialog.Revert:SetPoint("TOPLEFT", 20, -52)
+        function()
+            Keep(entry[1], entry[2])
+            if entrySettings then KeepSettings(entrySettings) end
+        end)
+    dialog.Revert:SetPoint("TOPLEFT", 20, y + 2 - 12)
     dialog.Divider = dialog:CreateTexture(nil, "ARTWORK")
     dialog.Divider:SetTexture("Interface\\FriendsFrame\\UI-FriendsFrame-OnlineDivider")
     dialog.Divider:SetSize(330, 16)
@@ -374,8 +470,8 @@ local function Enter()
     local bar = Bar()
     if not (bar and bar:IsShown()) then return end
     if not box then Build() end
-    pending = nil
-    entry = { Saved() }
+    pending, pendingSettings = nil, nil
+    entry, entrySettings = { Saved() }, SavedSettings()
     box:ClearAllPoints()
     box:SetAllPoints(bar)
     SetSelected(false)
@@ -415,10 +511,12 @@ events:SetScript("OnEvent", function()
         local active = EditModeManagerFrame and EditModeManagerFrame:IsEditModeActive()
         if not active then
             Place(Saved())
+            ApplySettings(SavedSettings())
         elseif name ~= lastLayout then
-            pending = nil
-            entry = { Saved() }
+            pending, pendingSettings = nil, nil
+            entry, entrySettings = { Saved() }, SavedSettings()
             Place(Saved())
+            ApplySettings(SavedSettings())
             UnlightSave()
             RefreshDialog()
         end

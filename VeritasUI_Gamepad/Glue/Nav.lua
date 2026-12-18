@@ -870,6 +870,7 @@ end
 local stick = CreateFrame("Frame", "VUIGP_NavStick", UIParent)
 local stickOn, stickY = false, 0
 local stickList, lastY      -- the list the stick scrolls, and where the selected row last was (screen y)
+local chatAcc = 0           -- chat's part-line of scrolling carried between frames
 pcall(stick.EnableGamePadStick, stick, false)
 
 local DEADZONE = 0.2
@@ -897,6 +898,10 @@ camGuard:SetScript("OnEvent", function()
 end)
 
 local function ScrollList()
+    -- Chat open (Glue/Prompts.lua): its window, as Forever's chat names itself its scroll frame
+    -- (FloatingChatFrame.lua SetupGamepad: SetScrollFrameForFrame(self, self)).
+    local chat = NS.navChatScroll
+    if chat and chat:IsVisible() then return chat end
     local s = focus and focus._vuiPadScroll
     if s and s.IsVisible and s:IsVisible() then return s end
     local t = current and WheelTarget(current)
@@ -904,6 +909,10 @@ local function ScrollList()
 end
 
 local function CanScroll(t)
+    if t.GetMaxScrollRange then                          -- a ScrollingMessageFrame (chat): range in lines
+        local ok, r = pcall(t.GetMaxScrollRange, t)
+        return ok and type(r) == "number" and r > 0
+    end
     if t.GetDerivedScrollRange then
         local ok, r = pcall(t.GetDerivedScrollRange, t)
         return ok and type(r) == "number" and r > 0.01
@@ -956,7 +965,20 @@ stick:SetScript("OnUpdate", function(_, dt)
     local t = ScrollList() or (stickList and stickList:IsVisible() and stickList) or nil
     if not t then return end
     stickList = t
-    local step = stickY * MaxScrollSpeed() * dt
+    if t.GetMaxScrollRange and t.ScrollByAmount then
+        -- A ScrollingMessageFrame scrolls in whole lines, at up to its own speed (ScrollingMessageFrame.xml
+        -- smartNavRightStickMaxScrollSpeed 25 lines/s), the fraction kept between frames, as Forever's
+        -- SmartNavigation.lua:501-545 does. Its offset counts up from the newest line, so stick up = older lines.
+        chatAcc = chatAcc + stickY * (t.smartNavRightStickMaxScrollSpeed or 25) * dt
+        local whole = chatAcc > 0 and math.floor(chatAcc) or math.ceil(chatAcc)
+        if whole ~= 0 then
+            local before = t:GetScrollOffset()
+            pcall(t.ScrollByAmount, t, whole)
+            chatAcc = t:GetScrollOffset() == before and 0 or chatAcc - whole
+        end
+        return
+    end
+    local step = stickY * (t.smartNavRightStickMaxScrollSpeed or MaxScrollSpeed()) * dt
     if t.ScrollToOffset then
         local off, range = t:GetDerivedScrollOffset(), t:GetDerivedScrollRange()
         pcall(t.ScrollToOffset, t, math.max(0, math.min(range, off - step)), true)
@@ -987,7 +1009,8 @@ watch:SetScript("OnUpdate", function(_, dt)
             HoldBars(false)
         end
         Select(nil)
-        SetStick(false)
+        local chat = ScrollList()
+        SetStick(chat ~= nil and CanScroll(chat) or (stickOn and stickY ~= 0))
         SetActive(false)
         NS.navWindow = nil
         uiOff = false

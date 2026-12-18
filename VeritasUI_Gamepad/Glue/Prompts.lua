@@ -902,6 +902,7 @@ local function ChatTabs()
 end
 
 local chatIndicatorParent
+local chatHint      -- the right stick's prompt on the chat scroll bar's thumb
 RefreshChatIndicators = function()
     if chatIndicatorParent and not InCombatLockdown() then
         ShowIndicators(chatIndicatorParent, ChatTabs(), chatIndicators)
@@ -910,6 +911,8 @@ end
 
 local function ChatEnd()
     if chatLegend then chatLegend:Hide() end
+    if chatHint then chatHint:Hide() end
+    NS.navChatScroll = nil
     for _, f in pairs(chatIndicators) do f:Hide() end
     chatIndicatorParent = nil
     if chatFrameShown then
@@ -959,7 +962,9 @@ chatWatch:SetScript("OnUpdate", function(_, dt)
         if chatBox then ChatEnd() end
         return
     end
-    if box == chatBox then return end
+    -- The tabs fade in after chat opens (FCF_FadeInChatFrame below), so the L1 / R1 glyphs, placed only on tabs
+    -- on show, are placed again while chat is open (owner 2026-12-17: none in Retail; Forever shows them).
+    if box == chatBox then RefreshChatIndicators(); return end
     if chatBox then ChatEnd() end
     chatBox = box
     windowAtStart = NS.navWindow
@@ -973,6 +978,28 @@ chatWatch:SetScript("OnUpdate", function(_, dt)
     if frame then
         frame:SetFading(false)
         chatFrameShown = frame
+        -- Forever's FloatingChatFrameMixin:FocusGamepad: the window fades in (its tabs with it), the right stick's
+        -- prompt sits on the scroll bar's thumb (GamepadScrollBarHint:SetOwner(ScrollBar.Track.Thumb, "CENTER");
+        -- ScrollBarHint.xml: 32 x 32, atlas gamepad-xbox1-stick-updown-flat-normal 8 past each edge, Forever's art),
+        -- and the right stick scrolls the window (Glue/Nav.lua, NS.navChatScroll).
+        if FCF_FadeInChatFrame then pcall(FCF_FadeInChatFrame, frame) end
+        local thumb = frame.ScrollBar and frame.ScrollBar.Track and frame.ScrollBar.Track.Thumb
+        if thumb then
+            if not chatHint then
+                chatHint = CreateFrame("Frame", nil, UIParent)
+                chatHint:SetSize(32, 32)
+                local tex = chatHint:CreateTexture(nil, "ARTWORK", nil, 1)
+                NS.SetAtlas(tex, "gamepad-xbox1-stick-updown-flat-normal")
+                tex:SetPoint("TOPLEFT", -8, 8)
+                tex:SetPoint("BOTTOMRIGHT", 8, -8)
+            end
+            chatHint:SetParent(thumb)
+            chatHint:ClearAllPoints()
+            chatHint:SetPoint("CENTER", thumb, "CENTER", 0, 0)
+            chatHint:SetFrameLevel(thumb:GetFrameLevel() + 5)
+            chatHint:Show()
+        end
+        NS.navChatScroll = frame
     end
     if not chatLegend then
         chatLegend = VUIGP_InputPromptLegends.CreateInputLegend(UIParent, "VUIGP_ChatFooterLegend", false)
