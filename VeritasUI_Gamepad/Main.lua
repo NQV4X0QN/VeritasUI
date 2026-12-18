@@ -328,22 +328,13 @@ events:SetScript("OnEvent", function(_, event, name)
         if not VUI.IS_FOREVER then GuardRetailStickListener() end
         if db and db.enabled then
             Apply()
-            -- Start with the controller's reticle, not the mouse cursor (owner 2026-12-18). Measured 69aae99 (Mac):
-            -- the reticle is the game's gamepad free look -- SetGamePadFreeLook(true) took freelook false -> true and
-            -- hid the cursor, so the ported GamepadReticle can show (GamepadReticle.lua OnUpdate: not IsCursorVisible).
-            if not VUI.IS_FOREVER and SetGamePadFreeLook then
+            -- After a login or /reload the mouse cursor shows until the controller moves, as in Forever (owner
+            -- 2026-12-18; the SetGamePadFreeLook-at-login start of 69aae99 is gone). Tooltips for what the reticle is
+            -- on: Forever turns hover events on whenever no window has the controller (FrameControlsManager.lua
+            -- 897-901). Glue/Nav.lua SetActive keeps it in step.
+            if not VUI.IS_FOREVER then
                 C_Timer.After(0.5, function()
-                    pcall(SetGamePadFreeLook, true)
-                    -- Tooltips for what the reticle is on (owner 2026-12-18; Forever turns this on whenever no window
-                    -- has the controller: FrameControlsManager.lua:897-901). Glue/Nav.lua SetActive keeps it in step.
                     pcall(C_GamePad.SetAllowHoverEventsWithFreeLook, not NS.navWindow)
-                    -- EXPERIMENT (object tooltips, 2026-12-18): the game's own soft-target tooltip for interactables,
-                    -- CVar SoftTargetTooltipInteract (both clients; Forever's Options > Accessibility "Show Target
-                    -- Tooltip" sets it with SoftTargetTooltipEnemy, Accessibility.lua:158-170; Forever's gamepad Core
-                    -- leaves it alone). Whether it shows the mailbox in Retail: unmeasured. Temporary value.
-                    if GetCVar("SoftTargetTooltipInteract") == "0" then
-                        pcall(C_CVar.SetTempCVar, "SoftTargetTooltipInteract", "1")
-                    end
                 end)
             end
             if not VUI.IS_FOREVER then
