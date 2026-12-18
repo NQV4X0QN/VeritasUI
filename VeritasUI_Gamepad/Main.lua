@@ -688,6 +688,46 @@ local function NavProbe()
     end
 end
 
+-- TEMPORARY (test branch): bar probe (owner 2026-12-18: Show Input Prompts shows nothing; highlight and scaling do).
+-- ShowHighlight shows each button's ButtonIcon when the setting is on (ActionBar.lua), so this reads, per bar, its
+-- highlight and the first button's ButtonIcon: shown / visible / alpha / size / level, its state and each state
+-- texture's shown and atlas. /gamepad barprobe; saved to db.barProbe.
+local function BarProbe()
+    local bar = _G.VUIGP_GamepadMainActionBarFrame
+    local bars = bar and bar.PageUnit and bar.PageUnit.actionBars
+    if not bars then VUI.Print(TAG, "barprobe: no bar."); return end
+    local out = { time = date("%H:%M:%S"), showButtonIcons = tostring(bar.showButtonIcons),
+        showHighlight = tostring(bar.showHighlight), editModeActive = tostring(bar.editModeActive) }
+    for key, b in pairs(bars) do
+        local ok, line = pcall(function()
+            local btn = b.Left and b.Left.ActionButton1
+            local icon = btn and btn.ButtonIcon
+            local s = ("shown=%s vis=%s focus=%s size=%dx%d btn=%dx%d scaledUp=%s"):format(tostring(b:IsShown()),
+                tostring(b:IsVisible()), tostring(b.BackgroundFocus and b.BackgroundFocus:IsShown()), b:GetWidth(),
+                b:GetHeight(), btn and btn:GetWidth() or -1, btn and btn:GetHeight() or -1,
+                tostring(b.actionBarScaledUp))
+            if icon then
+                s = s .. (" | icon shown=%s vis=%s a=%.2f %dx%d lvl=%d/%d strata=%s key=%s state=%s"):format(
+                    tostring(icon:IsShown()), tostring(icon:IsVisible()), icon:GetEffectiveAlpha(), icon:GetWidth(),
+                    icon:GetHeight(), icon:GetFrameLevel(), btn:GetFrameLevel(), icon:GetFrameStrata(),
+                    tostring(icon.mappedButtonKey), tostring(icon.textureState))
+                for state, tex in pairs(icon.textureStateTextures or {}) do
+                    s = s .. (" [%s %s %s %s]"):format(tostring(state), tostring(tex:IsShown()),
+                        tostring(NS.GetAtlas and NS.GetAtlas(tex)), tostring(tex:GetTexture()))
+                end
+            end
+            return s
+        end)
+        out[key] = ok and line or ("error " .. tostring(line))
+    end
+    db.barProbe = db.barProbe or {}
+    local inEdit = EditModeManagerFrame and EditModeManagerFrame:IsEditModeActive()
+    db.barProbe[inEdit and "editMode" or "game"] = out
+    VUI.Print(TAG, ("barprobe (%s): prompts=%s highlight=%s editModeActive=%s; saved."):format(
+        inEdit and "Edit Mode" or "game", out.showButtonIcons, out.showHighlight, out.editModeActive))
+    VUI.Print(TAG, "barprobe top: " .. tostring(out.topBar):sub(1, 200))
+end
+
 -- Probe 3f (owner 2026-12-16): calibrate our name's size against Blizzard's by measurement, not by reading the
 -- nameplate (restricted). /gamepad measure prints what an AddOn CAN read that might drive Blizzard's size (camera
 -- zoom, camera to player; coarse distance checks to the interact target) without touching anything on screen.
@@ -896,6 +936,7 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     if sub == "stance" then Stance(); return end
     if sub == "measure" then Measure(); return end
     if sub == "navprobe" then NavProbe(); return end
+    if sub == "barprobe" then BarProbe(); return end
     if sub == "navwhat" then if NS.NavWhat then NS.NavWhat() end; return end
     if sub == "plate" then PlateProbe((msg or ""):lower():match("^%s*plate%s+(.+)")); return end
     if VUI.IS_FOREVER then

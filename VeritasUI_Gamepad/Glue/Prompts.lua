@@ -173,7 +173,15 @@ local function ShowIndicators(window, tabs, store)
         f:SetFrameLevel(math.max(window:GetFrameLevel() + 50, 505) + 1)     -- over the focus glow (GlowLevel)
         f:ClearAllPoints()
         local tab = side == "L" and tabs[1].button or tabs[#tabs].button
-        if tabs.vertical then
+        if tabs.chat then
+            -- Forever's chat dock hints: 19 x 19, bottoms on the tabs' bottoms, 1 unit from them
+            -- (FloatingChatFrame.xml LeftTabHint / RightTabHint; FCFDock_UpdateTabs :2352, :2419). Owner 2026-12-18:
+            -- centred on the tabs they sat higher than Forever's.
+            f:SetSize(19, 19)
+            if f.InputIcons and f.InputIcons[1] then f.InputIcons[1]:SetSize(19, 19) end
+            if side == "L" then f:SetPoint("BOTTOMRIGHT", tab, "BOTTOMLEFT", -1, 0)
+            else f:SetPoint("BOTTOMLEFT", tab, "BOTTOMRIGHT", 1, 0) end
+        elseif tabs.vertical then
             if side == "L" then f:SetPoint("BOTTOM", tab, "TOP", 0, 4) else f:SetPoint("TOP", tab, "BOTTOM", 0, -4) end
         else
             if side == "L" then f:SetPoint("RIGHT", tab, "LEFT", -2, 0) else f:SetPoint("LEFT", tab, "RIGHT", 2, 0) end
@@ -895,6 +903,7 @@ local function ChatTabs()
         -- L1 / R1 step through the dock in order and stop at its ends (StepTab), so a shoulder greys there.
         local selected = FCFDock_GetSelectedWindow(GENERAL_CHAT_DOCK)
         tabs.vertical = false
+        tabs.chat = true
         tabs.prevOff = frames[1] == selected
         tabs.nextOff = frames[#frames] == selected
         return tabs
