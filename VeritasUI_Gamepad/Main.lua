@@ -989,7 +989,7 @@ end
 -- SetUnit("mouseover") -- and faded when the reticle leaves it. Players and NPCs only; objects are not units.
 -- TEMPORARY trace: db.tipTrace.
 if not VUI.IS_FOREVER then
-    local ours, lastTick, lastProbe, oursObject = false, 0, nil, false
+    local ours, lastTick, lastProbe, oursObject, lastReticle = false, 0, nil, false, nil
     local function TipLog(line)
         if not db then return end
         db.tipTrace = db.tipTrace or {}
@@ -1020,10 +1020,17 @@ if not VUI.IS_FOREVER then
         -- object under the reticle -- mouseover, the soft-interact unit (game objects are units: UnitIsGameObject,
         -- Main.lua plate code), world-cursor data. EXPERIMENT: with no mouseover unit, a soft-interact game object gets
         -- its tooltip from SetUnit("softinteract") (Forever's reticle aims interactions: GamepadReticle.lua:1-3).
-        if Reticle() then
+        local inReticle = Reticle() and true or false
+        if inReticle ~= lastReticle then
+            lastReticle = inReticle
+            TipLog(("reticle mode %s (freelook=%s cursorVisible=%s window=%s)"):format(tostring(inReticle),
+                tostring(IsGamePadFreelookEnabled()), tostring(IsCursorVisible()), tostring(NS.navWindow ~= nil)))
+        end
+        if inReticle then
             local soft = UnitExists("softinteract") and UnitIsGameObject("softinteract")
-            local probe = ("mouseover=%s softObject=%s worldCursorData=%s"):format(tostring(UnitExists("mouseover")),
-                tostring(soft), tostring(C_TooltipInfo.GetWorldCursor() ~= nil))
+            local probe = ("mouseover=%s soft=%s softObject=%s worldCursorData=%s cvar=%s"):format(
+                tostring(UnitExists("mouseover")), tostring(UnitExists("softinteract")), tostring(soft),
+                tostring(C_TooltipInfo.GetWorldCursor() ~= nil), tostring(GetCVar("SoftTargetInteract")))
             if probe ~= lastProbe then
                 lastProbe = probe
                 TipLog(probe)
