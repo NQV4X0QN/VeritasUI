@@ -745,7 +745,15 @@ end
 -- (FrameControlsManager.lua:632-634).
 local focusToggle = CreateFrame("Button", "VUIGP_NavFocus", header or UIParent)
 focusToggle:RegisterForClicks("AnyUp")
-focusToggle:SetScript("OnClick", function()
+focusToggle:SetScript("OnClick", function(_, key)
+    -- TEMPORARY (test branch): each press that reached the toggle, VeritasUI_GamepadDB.touchTrace.
+    local db = _G.VeritasUI_GamepadDB
+    if db then
+        db.touchTrace = db.touchTrace or {}
+        table.insert(db.touchTrace, date("%H:%M:%S") .. " " .. tostring(key) .. " cvar="
+            .. tostring(GetCVar("GamePadTouchCursorEnable")) .. " focus=" .. tostring(focus ~= nil))
+        if #db.touchTrace > 20 then table.remove(db.touchTrace, 1) end
+    end
     local combat = InCombatLockdown()
     if not focus or (not combat and #Candidates(focus) == 0) then
         UIErrorsFrame:AddExternalErrorMessage(ERROR_NO_FRAME_TO_FOCUS)

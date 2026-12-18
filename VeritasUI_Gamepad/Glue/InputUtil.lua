@@ -117,18 +117,21 @@ end
 -- The touchpad moves the cursor only in the keyboard-and-mouse UI: CVar GamePadTouchCursorEnable, default 2 =
 -- "enable in mkb ui / disable in gamepad ui" (Retail and Forever clients, KethoDoc CVars.lua). Retail's client always
 -- sees the keyboard-and-mouse UI, so 2 is turned into 0 for as long as ours is on; 0 or 1 is the player's own choice.
-local touchCursorOff = false
+-- The temporary value is dropped first every time (and at load), so one left over from before a /reload never
+-- reads as the player's own.
+-- TEST (e596bf4, owner 2026-12-18): with it at 0 the touchpad press did nothing either. Probe: NS.touchProbe off
+-- (/gamepad touch) leaves the player's value, to see whether 0 also stops the press.
+NS.touchProbe = true
 local function SetTouchCursor(gamepadUI)
     pcall(function()
-        if gamepadUI and GetCVar("GamePadTouchCursorEnable") == "2" then
+        C_CVar.RemoveTempCVar("GamePadTouchCursorEnable")
+        if gamepadUI and NS.touchProbe and GetCVar("GamePadTouchCursorEnable") == "2" then
             C_CVar.SetTempCVar("GamePadTouchCursorEnable", "0")
-            touchCursorOff = true
-        elseif not gamepadUI and touchCursorOff then
-            C_CVar.RemoveTempCVar("GamePadTouchCursorEnable")
-            touchCursorOff = false
         end
     end)
 end
+SetTouchCursor(false)
+function NS.RefreshTouchCursor() SetTouchCursor(currentStyle == GAMEPAD) end
 
 function U.SetGamepadUI(on)
     local newStyle = on and GAMEPAD or MKB
