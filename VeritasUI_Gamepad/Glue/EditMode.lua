@@ -111,11 +111,19 @@ local function Trace(what, err)
     local top = pu and pu.actionBars and pu.actionBars.topBar
     if not top then return end
     local icon = top.Left and top.Left.ActionButton1 and top.Left.ActionButton1.ButtonIcon
-    print(("|cff33ff99[Gamepad TEST]|r bar %s: editModeActive=%s usable=%s activeTop=%s scaledUp=%s focus=%s"
-        .. " icon=%s prompts=%s expand=%s%s"):format(what, tostring(bar.editModeActive),
+    local line = ("%s bar %s: editModeActive=%s usable=%s activeTop=%s scaledUp=%s focus=%s"
+        .. " icon=%s prompts=%s expand=%s%s"):format(date("%H:%M:%S"), what, tostring(bar.editModeActive),
         tostring(top.IsActionBarUsable and top:IsActionBarUsable()), tostring(pu.activeBar == top),
         tostring(top.actionBarScaledUp), tostring(top.BackgroundFocus:IsShown()), tostring(icon and icon:IsShown()),
-        tostring(bar.showButtonIcons), tostring(bar.shouldExpand), err and (" ERR " .. tostring(err)) or ""))
+        tostring(bar.showButtonIcons), tostring(bar.shouldExpand), err and (" ERR " .. tostring(err)) or "")
+    print("|cff33ff99[Gamepad TEST]|r " .. line)
+    -- Kept across a /reload (owner 2026-12-18: the reload cleared chat before it could be read).
+    local db = DB()
+    if db then
+        db.editModeTrace = db.editModeTrace or {}
+        table.insert(db.editModeTrace, line)
+        while #db.editModeTrace > 40 do table.remove(db.editModeTrace, 1) end
+    end
 end
 
 local function ApplySettings(values)
