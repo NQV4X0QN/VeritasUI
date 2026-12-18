@@ -697,7 +697,10 @@ local function BarProbe()
     local bars = bar and bar.PageUnit and bar.PageUnit.actionBars
     if not bars then VUI.Print(TAG, "barprobe: no bar."); return end
     local out = { time = date("%H:%M:%S"), showButtonIcons = tostring(bar.showButtonIcons),
-        showHighlight = tostring(bar.showHighlight), editModeActive = tostring(bar.editModeActive) }
+        showHighlight = tostring(bar.showHighlight), editModeActive = tostring(bar.editModeActive),
+        showEmptyBars = tostring(bar.showEmptyBars), bonusBar = tostring(C_ActionBar.HasBonusActionBar()),
+        bonusOffset = tostring(GetBonusBarOffset()), stanceOverride = tostring(GetCVar("GamepadStanceBarOverride")),
+        page = tostring(bar.PageUnit.GetCurrentPage and bar.PageUnit:GetCurrentPage()) }
     for key, b in pairs(bars) do
         local ok, line = pcall(function()
             local btn = b.Left and b.Left.ActionButton1
@@ -706,6 +709,13 @@ local function BarProbe()
                 tostring(b:IsVisible()), tostring(b.BackgroundFocus and b.BackgroundFocus:IsShown()), b:GetWidth(),
                 b:GetHeight(), btn and btn:GetWidth() or -1, btn and btn:GetHeight() or -1,
                 tostring(b.actionBarScaledUp))
+            -- Owner 2026-12-18: the brush art behind R2 (BackgroundWatermark, shown only by the stance bar's OnLoad)
+            -- has been there on this Demon Hunter from the start and is gone now.
+            local wm = b.BackgroundWatermark
+            s = s .. (" | watermark shown=%s vis=%s overrideActive=%s parent=%s empty=%s"):format(
+                tostring(wm and wm:IsShown()), tostring(wm and wm:IsVisible()), tostring(b.isOverrideBarActive),
+                tostring(b:GetParent() and b:GetParent():GetDebugName()),
+                tostring(b.IsBarEmpty and b:IsBarEmpty()))
             if icon then
                 s = s .. (" | icon shown=%s vis=%s a=%.2f %dx%d lvl=%d/%d strata=%s key=%s state=%s"):format(
                     tostring(icon:IsShown()), tostring(icon:IsVisible()), icon:GetEffectiveAlpha(), icon:GetWidth(),
