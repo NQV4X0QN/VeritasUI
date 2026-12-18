@@ -674,6 +674,29 @@ local function AboveGlow(f, window)
     f:SetFrameLevel(GlowLevel(window) + 1)
 end
 
+-- Where a traced border's visible edge is, from its left / bottom edge textures: units inside the texture, measured
+-- on the glow art (2026-12-17; the glow starts at the border's silhouette): metal LeftEdge 13 in from its left,
+-- BottomEdge 4 up from its bottom; Dialog 6 and 6. Returned as offsets from the window's BOTTOMLEFT, in its units.
+local EDGE_LEFT = { edge_left = 13, dialog_edge_left = 6 }
+local EDGE_BOTTOM = { edge_bottom = 4, dialog_edge_bottom = 6 }
+local function VisibleEdge(window, border)
+    if type(border) ~= "table" then return end
+    local le, be = border.LeftEdge, border.BottomEdge
+    local lk, bk = AtlasKey(le), AtlasKey(be)
+    local wl, wb, ws = window:GetLeft(), window:GetBottom(), window:GetEffectiveScale()
+    if not (wl and wb and ws and ws > 0) then return end
+    local x, y
+    if lk and EDGE_LEFT[lk] and le:GetLeft() then
+        local s = le:GetEffectiveScale() / ws
+        x = (le:GetLeft() + EDGE_LEFT[lk]) * s - wl
+    end
+    if bk and EDGE_BOTTOM[bk] and be:GetBottom() then
+        local s = be:GetEffectiveScale() / ws
+        y = (be:GetBottom() + EDGE_BOTTOM[bk]) * s - wb
+    end
+    return x, y
+end
+
 -- Called by Nav.lua each look (0.1 s, out of combat) with the window it drives, the highlighted button and the tabs
 -- L1 / R1 page (nil when they page none).
 function NS.RefreshNavFooter(window, button, tabs)
@@ -717,6 +740,9 @@ function NS.RefreshNavFooter(window, button, tabs)
     local border = root.NineSlice or root.Border
     local dialogBL = type(border) == "table" and AtlasKey(border.BottomLeftCorner) == "dialog_bl"
         and border.BottomLeftCorner
+    -- Every other traced border: the footer's left on the border's visible left edge (owner 2026-12-17: the Options
+    -- window's footer jutted out past it; Forever's footer sits on its frame's edge, where Forever's outline is).
+    local vx, vy = VisibleEdge(window, border)
     if menuBg then
         legend:SetPoint("TOPLEFT", menuBg, "BOTTOMLEFT", MENU_EDGE_LEFT, MENU_EDGE_BOTTOM)
     elseif dialogBL and not low then
@@ -724,9 +750,9 @@ function NS.RefreshNavFooter(window, button, tabs)
     elseif low then
         local lowest = window:GetBottom() or 0      -- the selected tab hangs lowest
         for _, t in ipairs(low) do lowest = math.min(lowest, t.button:GetBottom() or lowest) end
-        legend:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 0, -((window:GetBottom() or 0) - lowest) - 2)
+        legend:SetPoint("TOPLEFT", window, "BOTTOMLEFT", vx or 0, -((window:GetBottom() or 0) - lowest) - 2)
     else
-        legend:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 0, 0)
+        legend:SetPoint("TOPLEFT", window, "BOTTOMLEFT", vx or 0, vy or 0)
     end
     legend:Show()
     ShowIndicators(window, tabs)
