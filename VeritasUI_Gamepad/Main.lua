@@ -8,7 +8,7 @@ local _, NS = ...
 -- luacheck: globals GAMEPAD_FACE_LEFT UnitIsGameObject C_NamePlate UnitIsInInteractRange UnitIsDead
 -- luacheck: globals SetUnitCursorTexture GetPhysicalScreenSize UnitCanAttack GetCVarBool TOOLTIP_UNIT_LEVEL
 -- luacheck: globals C_TooltipInfo UnitSelectionColor STANDARD_TEXT_FONT GetCameraZoom CheckInteractDistance
--- luacheck: globals SetGamePadFreeLook IsGamePadFreelookEnabled IsCursorVisible
+-- luacheck: globals SetGamePadFreeLook IsGamePadFreelookEnabled IsCursorVisible GameTooltip_SetDefaultAnchor
 -- luacheck: globals GetUIPanel
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
@@ -983,49 +983,42 @@ end
 
 -- Tooltip for what the reticle is on (owner 2026-12-18). Retail shows world tooltips from the game's
 -- WORLD_CURSOR_TOOLTIP_UPDATE event (Blizzard_Game EventRouting.lua:117 -> GameTooltip:SetWorldCursor,
--- GameTooltip.lua). Measured 953c32f: in free look the game finds the unit (mouseover exists, hover allowed) but no
--- tooltip shows. HYPOTHESIS: the event does not fire while the cursor is hidden. EXPERIMENT: when the world-cursor
--- data appears, changes or goes and no event came in the last 0.3 s, call the same SetWorldCursor Blizzard calls.
--- TEMPORARY trace: db.tipTrace (events, our calls, tooltip shown after).
+-- GameTooltip.lua). Measured 953c32f / 0deda97 (Mac): in free look the game finds the unit (UnitExists("mouseover"))
+-- and does send the event, but C_TooltipInfo.GetWorldCursor() never had data, so SetWorldCursor shows nothing.
+-- EXPERIMENT: the unit tooltip from the unit itself, as hovering a unit frame does -- GameTooltip_SetDefaultAnchor +
+-- SetUnit("mouseover") -- and faded when the reticle leaves it. Players and NPCs only; objects are not units.
+-- TEMPORARY trace: db.tipTrace.
 if not VUI.IS_FOREVER then
-    local lastEvent, had, lastTick = 0, false, 0
+    local ours, lastTick = false, 0
     local function TipLog(line)
         if not db then return end
         db.tipTrace = db.tipTrace or {}
         table.insert(db.tipTrace, date("%H:%M:%S ") .. line)
         if #db.tipTrace > 40 then table.remove(db.tipTrace, 1) end
     end
-    local function Show(why)
-        local ok, err = pcall(GameTooltip.SetWorldCursor, GameTooltip, Enum.WorldCursorAnchorType.Default)
-        TipLog(("ours (%s): ok=%s err=%s shown=%s"):format(why, tostring(ok), tostring(err),
-            tostring(GameTooltip:IsShown())))
+    local function Reticle()
+        return db and db.enabled and IsGamePadFreelookEnabled() and not IsCursorVisible() and not NS.navWindow
     end
     local tip = CreateFrame("Frame")
-    tip:RegisterEvent("WORLD_CURSOR_TOOLTIP_UPDATE")
     tip:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
-    tip:SetScript("OnEvent", function(_, event, anchorType)
-        if event == "WORLD_CURSOR_TOOLTIP_UPDATE" then
-            lastEvent = GetTime()
-            TipLog(("event anchor=%s freelook=%s shown=%s"):format(tostring(anchorType),
-                tostring(IsGamePadFreelookEnabled()), tostring(GameTooltip:IsShown())))
-        elseif db and db.enabled and IsGamePadFreelookEnabled() and not IsCursorVisible() and not NS.navWindow then
-            C_Timer.After(0.3, function()
-                if GetTime() - lastEvent > 0.3 then Show("new unit") end
-            end)
-        end
+    tip:SetScript("OnEvent", function()
+        if not Reticle() or not UnitExists("mouseover") then return end
+        local ok, err = pcall(function()
+            GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
+            GameTooltip:SetUnit("mouseover")
+        end)
+        ours = ok
+        TipLog(("unit: ok=%s err=%s shown=%s worldCursorData=%s lines=%s"):format(tostring(ok), tostring(err),
+            tostring(GameTooltip:IsShown()), tostring(C_TooltipInfo.GetWorldCursor() ~= nil),
+            tostring(GameTooltip:NumLines())))
     end)
     tip:SetScript("OnUpdate", function()
         local now = GetTime()
-        if now - lastTick < 0.1 then return end
+        if not ours or now - lastTick < 0.1 then return end
         lastTick = now
-        if not (db and db.enabled and IsGamePadFreelookEnabled() and not IsCursorVisible()) or NS.navWindow then
-            had = false
-            return
-        end
-        local has = C_TooltipInfo.GetWorldCursor() ~= nil
-        if has ~= had then
-            had = has
-            if now - lastEvent > 0.3 then Show(has and "on" or "off") end
+        if not UnitExists("mouseover") or not Reticle() then
+            ours = false
+            if GameTooltip:IsShown() and GameTooltip:GetOwner() == UIParent then GameTooltip:FadeOut() end
         end
     end)
 end
