@@ -208,3 +208,12 @@ f:SetScript("OnEvent", function(self)
     self:UnregisterAllEvents()
     Build()
 end)
+
+-- This page, as the other modules' AddOn-compartment entries open theirs (QualityOfLife.lua
+-- VeritasUI_QualityOfLife_OnAddonCompartmentClick). Owner 2026-12-17: the Gamepad entry switched the controller UI
+-- off and on instead; Enable Gamepad UI is the page's first setting. False when there is no page.
+function NS.OpenOptions()
+    if not (category and category.GetID) then return false end
+    Settings.OpenToCategory(category:GetID())
+    return true
+end

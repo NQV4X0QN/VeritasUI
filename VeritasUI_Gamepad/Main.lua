@@ -923,6 +923,14 @@ function NS.ToggleGamepadUI()
     return true
 end
 
+-- The AddOn compartment opens this module's Options page (Options.lua NS.OpenOptions), as every other module's
+-- does; /gamepad keeps the switch. Refused in combat, as QualityOfLife's.
 function VeritasUI_Gamepad_OnAddonCompartmentClick()
-    SlashCmdList["VERITASUIGAMEPAD"]()
+    C_Timer.After(0, function()
+        if InCombatLockdown() then
+            VUI.Print(TAG, VUI.COL.RED .. "Can't open Options in combat.|r")
+            return
+        end
+        if not (NS.OpenOptions and NS.OpenOptions()) then SlashCmdList["VERITASUIGAMEPAD"]() end
+    end)
 end
