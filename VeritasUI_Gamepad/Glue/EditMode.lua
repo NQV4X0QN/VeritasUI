@@ -466,9 +466,24 @@ local function Build()
     end)
 end
 
+-- In Edit Mode the bars count as usable, so the top bar draws as the active one (prompts, highlight, scaling) and
+-- the settings show as they change (Forever EditModeGamepadMainActionBarSystemMixin:OnEditModeEnter / Exit,
+-- EditModeSystemTemplates.lua:1263-1276; AreActionBarsUsable reads editModeActive). Owner 2026-12-18: only Compact
+-- did anything. On leaving, the focused state is re-read so the active look goes when the bars are not usable.
+local function EditModeActive(on)
+    local bar = Bar()
+    if not bar or InCombatLockdown() then return end
+    bar.editModeActive = on or nil
+    if type(bar.RefreshActiveActionBar) == "function" then pcall(bar.RefreshActiveActionBar, bar) end
+    if not on and type(bar.UpdateActionBarFocusedState) == "function" then
+        pcall(bar.UpdateActionBarFocusedState, bar)
+    end
+end
+
 local function Enter()
     local bar = Bar()
     if not (bar and bar:IsShown()) then return end
+    EditModeActive(true)
     if not box then Build() end
     pending, pendingSettings = nil, nil
     entry, entrySettings = { Saved() }, SavedSettings()
@@ -491,6 +506,7 @@ local function Exit()
         GameTooltip:Hide()
     end
     Drop()          -- left without saving (a Save already committed it)
+    EditModeActive(false)
 end
 
 if EventRegistry then

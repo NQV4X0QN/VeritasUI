@@ -964,7 +964,18 @@ chatWatch:SetScript("OnUpdate", function(_, dt)
     end
     -- The tabs fade in after chat opens (FCF_FadeInChatFrame below), so the L1 / R1 glyphs, placed only on tabs
     -- on show, are placed again while chat is open (owner 2026-12-17: none in Retail; Forever shows them).
-    if box == chatBox then RefreshChatIndicators(); return end
+    -- The window is kept faded in while chat is open: FCF_OnUpdate does that only while HasGamepadFocus() (Blizzard's
+    -- gamepad UI), so in Retail its mouse-out timer faded the tabs, and the glyphs with them, after
+    -- CHAT_TAB_HIDE_DELAY (FloatingChatFrame.lua FCF_OnUpdate; owner 2026-12-18: shown for a second, then gone).
+    if box == chatBox then
+        local f = chatFrameShown
+        if f then
+            f.mouseOutTime = 0
+            if not f.hasBeenFaded and FCF_FadeInChatFrame then pcall(FCF_FadeInChatFrame, f) end
+        end
+        RefreshChatIndicators()
+        return
+    end
     if chatBox then ChatEnd() end
     chatBox = box
     windowAtStart = NS.navWindow
