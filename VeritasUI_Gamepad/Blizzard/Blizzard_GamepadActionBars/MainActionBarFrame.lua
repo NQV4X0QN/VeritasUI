@@ -159,7 +159,8 @@ function VUIGP_GamepadMainActionBarFrameMixin:OnLoad()
 	self.shouldExpand = true;
 	self.buttonOwners = {};
 
-	-- VeritasUI: no Edit Mode registration (see PATCHES).
+	-- VeritasUI PROBE (test/gamepad-editmode-probe): Forever's Edit Mode registration put back, to measure.
+	EditModeSystemMixin.OnSystemLoad(self);
 
 	self:AssignActionBarUsableConditionalFunc();
 	self.PageUnit:ActionBarModKeyDownStateCheck();
@@ -193,7 +194,7 @@ function VUIGP_GamepadMainActionBarFrameMixin:OnShow()
 end
 
 function VUIGP_GamepadMainActionBarFrameMixin:OnHide()
-	-- VeritasUI: no Edit Mode registration (see PATCHES).
+	EditModeSystemMixin.OnSystemHide(self);	-- VeritasUI PROBE
 end
 
 local function MakeInteractAction(unit)
