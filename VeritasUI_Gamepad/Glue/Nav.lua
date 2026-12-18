@@ -620,6 +620,9 @@ end
 -- top-centre bar stays large with a window open in Retail, and goes back to normal size in Forever. Our windows never
 -- push a binding set, so the bars are told directly: collapsed while the navigator holds a window, the active bar
 -- re-picked (RefreshActiveActionBar) when it lets go. Out of combat only (button sizes).
+-- Edit Mode is the exception, as in Forever (AreActionBarsUsable: editModeActive first): the bars stay usable there
+-- so the bar's settings show as they are toggled. Owner 2026-12-18, measured (db.editModeTrace): in Edit Mode
+-- editModeActive=true but usable=false, because the navigator held Edit Mode as a window.
 local barsHeld = false
 local function HoldBars(on)
     local frame = _G.VUIGP_GamepadMainActionBarFrame
@@ -629,9 +632,11 @@ local function HoldBars(on)
         if not bar.vuiNavUsable and bar.IsActionBarUsable then
             local usable = bar.IsActionBarUsable
             bar.vuiNavUsable = true
-            bar:SetIsActionBarUsableFunc(function(...) return not barsHeld and usable(...) end)
+            bar:SetIsActionBarUsableFunc(function(...)
+                return (frame.editModeActive or not barsHeld) and usable(...)
+            end)
         end
-        if on and bar.HideHighlight then bar:HideHighlight() end
+        if on and bar.HideHighlight and not frame.editModeActive then bar:HideHighlight() end
     end
     if not on and frame.RefreshActiveActionBar then frame:RefreshActiveActionBar() end
 end
