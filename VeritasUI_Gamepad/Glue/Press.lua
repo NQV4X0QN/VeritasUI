@@ -263,9 +263,11 @@ header:SetAttribute("_onstate-lshoulder", [[
 -- Windows Escape does not close (owner 2026-12-15: the clock, opened from the main radial, stayed open; Retail's
 -- TimeManagerFrame is neither a UI panel nor in UISpecialFrames). While one is open, B hides it. Nav.lua navigates
 -- them too (Retail tells only Forever's FrameControlsManager about the clock, TimeManager.lua:103-104, behind
--- InputUtil.IsGamepadUIEnabled, which Retail never turns on).
+-- InputUtil.IsGamepadUIEnabled, which Retail never turns on). First match closes first: VeritasUI's own Options
+-- dropdown list (Lib SettingsCoverDropdown.lua; closed with its own Close, so the list's state resets) before the
+-- window under it.
 local CLOSE_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
-local MANUAL_CLOSE = { "TimeManagerFrame" }
+local MANUAL_CLOSE = { "VeritasUI_SettingsDropdownList", "TimeManagerFrame" }
 NS.manualWindows = MANUAL_CLOSE
 local function OpenManualWindow()
     for _, name in ipairs(MANUAL_CLOSE) do
@@ -300,7 +302,7 @@ end
 local closeButton = CreateFrame("Button", "VUIGP_PressClose", header)
 closeButton:SetScript("OnClick", function()
     local f = OpenManualWindow()
-    if f then f:Hide() end
+    if f and f.Close then f:Close() elseif f then f:Hide() end
 end)
 local winWatch = CreateFrame("Frame")
 local winElapsed, winOpen = 0, nil

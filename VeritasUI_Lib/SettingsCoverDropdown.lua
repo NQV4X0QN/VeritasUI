@@ -289,7 +289,9 @@ local function GamepadPopup(method, frame)
 end
 
 local function BuildPopout()
-    local f = CreateFrame("Frame", nil, UIParent)
+    -- Named so VeritasUI_Gamepad's controller navigation can find it in Retail, where Forever's FrameControlsManager
+    -- (GamepadPopup below) does not run (owner 2026-12-17: no way into a list with the controller).
+    local f = CreateFrame("Frame", "VeritasUI_SettingsDropdownList", UIParent)
     f:SetFrameStrata("FULLSCREEN_DIALOG")
     f:SetToplevel(true)
     f:EnableMouse(true)

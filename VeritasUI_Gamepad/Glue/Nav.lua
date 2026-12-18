@@ -139,6 +139,10 @@ local function OpenWindows()
     -- SetParent(nil); AcquireMenu only copies UIParent's scale, :2278), so they are not UIParent children (owner
     -- 2026-12-16: no pointer in the tracking menu). Each one announces itself (Menu.lua:1848 / 1852
     -- EventRegistry "MenuProxy.OnShow" / "MenuProxy.OnHide").
+    -- VeritasUI's own Options dropdown list (Lib SettingsCoverDropdown.lua; owner 2026-12-17: its choices could not
+    -- be reached) counts as one of those menus while shown: focus, menu glow, the window switch.
+    local list2 = _G.VeritasUI_SettingsDropdownList
+    if list2 then NS.navMenus[list2] = list2:IsVisible() or nil end
     for m in pairs(NS.navMenus) do add(m) end
     return list
 end

@@ -329,6 +329,21 @@ local MENU_TRACE = {
     { 276, 224, 322, 256, "TOPLEFT", "TOPLEFT", -5, -15, "BOTTOMRIGHT", "BOTTOMLEFT", 18, 21 },
     { 326, 224, 372, 256, "TOPLEFT", "TOPRIGHT", -18, -15, "BOTTOMRIGHT", "BOTTOMRIGHT", 5, 21 },
 }
+-- MenuStyle2's background, common-dropdown-c-bg (MenuTemplates.lua:1188-1193; VeritasUI's Options dropdown lists,
+-- Lib SettingsCoverDropdown.lua, copy it): visible grey edge 16.5 / 11.5 / 16.5 / 21.5 units inside the texture,
+-- slice margins 23 / 18 / 23 / 28 (UiTextureAtlasElementSliceData). Pieces made with Gemini 4 Neon 2026-12-17
+-- (glow2 batch, preview checked), moved into vuigp-focus-glow2's free space unchanged.
+local MENU2_ATLAS = "common-dropdown-c-bg"
+local MENU2_TRACE = {
+    { 214, 282, 264, 332, "TOPLEFT", "TOPLEFT", 0, 5, "BOTTOMRIGHT", "TOPLEFT", 25, -20 },
+    { 268, 282, 318, 332, "TOPLEFT", "TOPRIGHT", -25, 5, "BOTTOMRIGHT", "TOPRIGHT", 0, -20 },
+    { 322, 282, 372, 342, "TOPLEFT", "BOTTOMLEFT", 0, 30, "BOTTOMRIGHT", "BOTTOMLEFT", 25, 0 },
+    { 376, 282, 426, 342, "TOPLEFT", "BOTTOMRIGHT", -25, 30, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0 },
+    { 430, 282, 462, 332, "TOPLEFT", "TOPLEFT", 25, 5, "BOTTOMRIGHT", "TOPRIGHT", -25, -20 },
+    { 466, 282, 498, 342, "TOPLEFT", "BOTTOMLEFT", 25, 30, "BOTTOMRIGHT", "BOTTOMRIGHT", -25, 0 },
+    { 214, 346, 264, 378, "TOPLEFT", "TOPLEFT", 0, -20, "BOTTOMRIGHT", "BOTTOMLEFT", 25, 30 },
+    { 268, 346, 318, 378, "TOPLEFT", "TOPRIGHT", -25, -20, "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 30 },
+}
 local TRACE_SLOTS = { "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner", "TopEdge",
     "BottomEdge", "LeftEdge", "RightEdge" }
 local tracePool = {}
@@ -436,9 +451,10 @@ end
 local function TracedPieces(root, menu)
     local out = {}
     if menu then
-        local bg = FindAtlas(root, MENU_ATLAS, 1)
+        local bg, trace = FindAtlas(root, MENU_ATLAS, 1), MENU_TRACE
+        if not bg then bg, trace = FindAtlas(root, MENU2_ATLAS, 1), MENU2_TRACE end
         if not bg then return end
-        for _, m in ipairs(MENU_TRACE) do
+        for _, m in ipairs(trace) do
             out[#out + 1] = { f = 2, l = m[1], t = m[2], r = m[3], b = m[4],
                 a1 = { bg, m[5], m[6], m[7], m[8] }, a2 = { bg, m[9], m[10], m[11], m[12] } }
         end
@@ -721,10 +737,20 @@ function NS.RefreshNavFooter(window, button, tabs)
     local prompts = { Prompt(GAMEPAD_FACE_BOTTOM, ACTION_LABEL_SELECT) }
     if x then prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_LEFT, x) end
     prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_RIGHT, back)
-    legend:SetParent(window)
-    legend:SetFrameStrata(window:GetFrameStrata())
-    legend:SetFrameLevel(window:GetFrameLevel() + 20)
+    -- Parented to UIParent like the glow, not to the window (owner 2026-12-17: on the world map the footer drew
+    -- behind the glow): a child of a window that draws into its own frame buffer (the map, Blizzard_WorldMap.xml:67
+    -- frameBuffer="true") is composited with that window, under anything above the window, whatever its level. Same
+    -- parent, strata and scale as the glow, one level above it, on every window.
+    legend:SetParent(UIParent)
+    legend:SetScale(window:GetEffectiveScale() / UIParent:GetEffectiveScale())
     AboveGlow(legend, window)
+    if not legend.vuiWatch then
+        legend.vuiWatch = true
+        legend:HookScript("OnUpdate", function(self)
+            if not (self.vuiWindow and self.vuiWindow:IsVisible()) then self:Hide() end
+        end)
+    end
+    legend.vuiWindow = window
     legend:RefreshWithPromptedBindings(prompts)
     legend:ClearAllPoints()
     -- A menu's visible edge is inside its frame (MenuStyle1's art: drop shadow below; owner 2026-12-17: the footer
