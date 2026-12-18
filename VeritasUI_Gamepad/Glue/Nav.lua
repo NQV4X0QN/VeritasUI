@@ -755,12 +755,42 @@ end)
 -- ScrollDecrease; old ScrollFrames: their template's OnMouseWheel), then the move is tried again on what scrolled in.
 -- Forever's SmartNavigation scrolls from secure code (HandleScroll); this runs as AddOn code (unmeasured for lists
 -- where a later click is protected).
+-- A button laid OVER a list rather than inside it scrolls with the list under it: VeritasUI's Options dropdowns sit
+-- in a clipping frame above Blizzard's settings list (Lib SettingsCoverDropdown.lua Clipper), so walking up found no
+-- list and Down stopped whenever a dropdown was the bottom row in view (owner 2026-12-17, Quality of Life and Gamepad
+-- pages). Then the smallest scrolling frame of the window under the button's centre is the list -- only for a button
+-- inside a clipping frame (an overlay cut to a list's edges), so a plain button over the map does not zoom it.
+local function WheelUnder(b)
+    local x, y = b:GetCenter()
+    if not (x and focus) then return end
+    local clipped, p = false, b:GetParent()
+    while p and p ~= focus and not clipped do
+        clipped = p.DoesClipChildren and p:DoesClipChildren() or false
+        p = p:GetParent()
+    end
+    if not clipped then return end
+    local best, bestArea
+    local function walk(f, depth)
+        if depth > 12 or f == b or (f.IsForbidden and f:IsForbidden()) or not f:IsVisible() then return end
+        if f:GetScript("OnMouseWheel") and f:IsMouseWheelEnabled() then
+            local l, btm, w, h = f:GetRect()
+            if l and x >= l and x <= l + w and y >= btm and y <= btm + h and (not bestArea or w * h < bestArea) then
+                best, bestArea = f, w * h
+            end
+        end
+        for _, child in ipairs({ f:GetChildren() }) do walk(child, depth + 1) end
+    end
+    walk(focus, 0)
+    return best
+end
+
 local function WheelTarget(b)
     local f = b:GetParent()
     while f and f ~= UIParent do
         if f:GetScript("OnMouseWheel") and f:IsMouseWheelEnabled() then return f end
         f = f:GetParent()
     end
+    return WheelUnder(b)
 end
 
 local function Move(dir, retried)
