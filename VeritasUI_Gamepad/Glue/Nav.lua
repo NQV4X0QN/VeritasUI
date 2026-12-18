@@ -858,74 +858,43 @@ end
 -- the nearest row still in view (UpdateScrollSelection :61-71). The list: the one a VeritasUI window names (Lib
 -- VUI.PadScrollFrame: Advanced Options, the trainer), else the one the selected button scrolls in (Options, the
 -- quest log). Out of combat only, as the rest of the navigator.
--- The stick is READ, never taken. Owner 2026-12-17: a frame holding the stick (OnGamePadStick + EnableGamePadStick)
--- killed both sticks -- on d001a5c everywhere, on f3e142c the left stick while a list held the right one, although
--- the handler answered true ("not used") for "Left" / "Movement" (Retail sends both names per stick: Left, Movement,
--- Right, Camera, saved trace). So the right stick is read from the controller's state (C_GamePad
--- GetDeviceMappedState, the stick whose config name is "Camera", as Radial.lua does), and the camera is held still
--- only while it scrolls, by its own turn speeds (GamePadCameraYawSpeed / GamePadCameraPitchSpeed at 0, the values
--- kept in VeritasUI_GamepadDB.camHeld and put back when the stick is let go, at combat, at logout and at the next
--- login). Landmine 229(b) recorded those speeds at 0 not stopping the camera for the radial, unmeasured whether the
--- write was refused; VeritasUI_GamepadDB.camTrace records each write and what the game then reports.
+-- The right stick goes through BLIZZARD'S stick listener, never a frame of ours. Owner 2026-12-17: a frame of ours
+-- holding the stick (OnGamePadStick + EnableGamePadStick) killed both sticks -- the left one too, although our
+-- handler answered true ("not used") for "Left" / "Movement" (Retail sends both names per stick, saved trace); and
+-- reading the stick while holding the camera by its turn speeds (5d2a2cb) left the camera turning. Retail loads
+-- Forever's listener (Blizzard_GamepadSharedUtility InputAxisBinding.lua, AllowLoad Both): frame
+-- inputBindingAxisListener, whose own handler answers for the Movement stick without any AddOn code and calls
+-- .right.func for the Camera stick -- Forever's right-stick scrolling with the left stick free. Its .right slot is
+-- filled and emptied here as its InputAxisBinding:Bind / Unbind do (ReplaceAxisFunction): waitForCentering keeps
+-- the camera off the stick until it is back in the centre, so a push for the list never turns the camera.
 local stick = CreateFrame("Frame", "VUIGP_NavStick", UIParent)
 local stickOn, stickY = false, 0
 local stickList, lastY      -- the list the stick scrolls, and where the selected row last was (screen y)
 pcall(stick.EnableGamePadStick, stick, false)
 
 local DEADZONE = 0.2
-local camIndex
-local function RightStickY()
-    local ok, state = pcall(C_GamePad.GetDeviceMappedState, C_GamePad.GetActiveDeviceID())
-    if not (ok and state and state.sticks) then return 0 end
-    if not camIndex then
-        for i = 1, #state.sticks do
-            local okN, name = pcall(C_GamePad.StickIndexToConfigName, i - 1)
-            if okN and name == "Camera" then camIndex = i end
-        end
-        camIndex = camIndex or 2
-    end
-    local s = state.sticks[camIndex]
-    if not (s and s.len and s.len >= DEADZONE) then return 0 end
-    return s.y or 0
+local function OnRight(_, y)
+    stickY = (y and math.abs(y) >= DEADZONE) and y or 0
+    return false
+end
+local function TakeRight(on)
+    local l = _G.inputBindingAxisListener
+    if not (l and type(l.right) == "table" and type(l.left) == "table") then return end
+    l.right.func = on and OnRight or nil
+    l.right.waitForCentering = not l.right.isCentered
+    local need = l.left.func or l.right.func or l.left.waitForCentering or l.right.waitForCentering
+    pcall(l.EnableGamePadStick, l, need and true or false)
 end
 
-local CAM_CVARS = { "GamePadCameraYawSpeed", "GamePadCameraPitchSpeed" }
-local function CamTrace(what)
-    local db = _G.VeritasUI_GamepadDB
-    if not db then return end
-    db.camTrace = db.camTrace or {}
-    table.insert(db.camTrace, date("%H:%M:%S") .. " " .. what)
-    if #db.camTrace > 20 then table.remove(db.camTrace, 1) end
-end
-local function HoldCamera(on)
-    local db = _G.VeritasUI_GamepadDB
-    if not db or (on and db.camHeld) or (not on and not db.camHeld) then return end
-    if on then
-        local held = {}
-        for _, c in ipairs(CAM_CVARS) do held[c] = GetCVar(c) end
-        db.camHeld = held
-        for _, c in ipairs(CAM_CVARS) do
-            local ok = pcall(SetCVar, c, "0")
-            CamTrace(("hold %s %s->%s ok=%s now=%s combat=%s"):format(c, tostring(held[c]), "0", tostring(ok),
-                tostring(GetCVar(c)), tostring(InCombatLockdown())))
-        end
-    else
-        for _, c in ipairs(CAM_CVARS) do
-            local v = db.camHeld[c]
-            if v ~= nil then
-                local ok = pcall(SetCVar, c, v)
-                CamTrace(("free %s ->%s ok=%s now=%s"):format(c, tostring(v), tostring(ok), tostring(GetCVar(c))))
-            end
-        end
-        db.camHeld = nil
-    end
-end
--- A reload, a crash or a logout while the camera was held: its speeds go back before anything else.
+-- 5d2a2cb held the camera by its turn speeds; put back any it left held (a reload or crash mid-scroll).
 local camGuard = CreateFrame("Frame")
 camGuard:RegisterEvent("PLAYER_LOGIN")
-camGuard:RegisterEvent("PLAYER_LOGOUT")
-camGuard:RegisterEvent("PLAYER_REGEN_DISABLED")
-camGuard:SetScript("OnEvent", function() HoldCamera(false) end)
+camGuard:SetScript("OnEvent", function()
+    local db = _G.VeritasUI_GamepadDB
+    if not (db and db.camHeld) then return end
+    for c, v in pairs(db.camHeld) do pcall(SetCVar, c, v) end
+    db.camHeld, db.camTrace = nil, nil
+end)
 
 local function ScrollList()
     local s = focus and focus._vuiPadScroll
@@ -945,10 +914,8 @@ end
 local function SetStick(on)
     if on == stickOn then return end
     stickOn, stickY = on, 0
-    if not on then
-        stickList = nil
-        HoldCamera(false)
-    end
+    if not on then stickList = nil end
+    TakeRight(on)
 end
 
 local function MaxScrollSpeed()
@@ -985,10 +952,6 @@ end
 stick:SetScript("OnUpdate", function(_, dt)
     if not stickOn or InCombatLockdown() then return end
     if current and Seen(current) then lastY = select(2, current:GetCenter()) end
-    stickY = RightStickY()
-    -- The camera is held while the stick is pushed and let go once it is back in the centre, so it never turns
-    -- from a push that was meant for the list.
-    HoldCamera(stickY ~= 0)
     if stickY == 0 then return end
     local t = ScrollList() or (stickList and stickList:IsVisible() and stickList) or nil
     if not t then return end
