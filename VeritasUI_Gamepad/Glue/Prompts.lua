@@ -316,6 +316,7 @@ local TRACE_BY_ATLAS = {
 -- texture: point, its point, x, y (units).
 local MENU_ATLAS = "common-dropdown-bg"
 local MENU_EDGE_LEFT, MENU_EDGE_BOTTOM = 9, 12      -- the visible edge, units inside the texture
+local DIALOG_EDGE = 6                               -- the Dialog border's visible edge, units inside its corners
 local MENU_TRACE = {
     { 4, 224, 50, 270, "TOPLEFT", "TOPLEFT", -5, 8, "BOTTOMRIGHT", "TOPLEFT", 18, -15 },
     { 54, 224, 100, 270, "TOPLEFT", "TOPRIGHT", -18, 8, "BOTTOMRIGHT", "TOPRIGHT", 5, -15 },
@@ -633,10 +634,19 @@ function NS.RefreshNavFooter(window, button, tabs)
     legend:RefreshWithPromptedBindings(prompts)
     legend:ClearAllPoints()
     -- A menu's visible edge is inside its frame (MenuStyle1's art: drop shadow below; owner 2026-12-17: the footer
-    -- hung well below the tracking menu), so its footer goes on that edge, as a window's goes on its frame.
+    -- hung well below the tracking menu), so its footer goes on that edge, as a window's goes on its frame. The
+    -- Dialog border's visible edge is 6 units inside its corner texture on the left and bottom (measured from its
+    -- art, vuigp-focus-glow2 dialog_edge_left / dialog_edge_bottom; owner 2026-12-17: the Game Menu's and Edit Mode's
+    -- footers stuck out past the window's left edge).
     local menuBg = NS.navMenus and NS.navMenus[window] and FindAtlas(window, MENU_ATLAS, 1)
+    local root = GlowRoot(window)
+    local border = root.NineSlice or root.Border
+    local dialogBL = type(border) == "table" and AtlasKey(border.BottomLeftCorner) == "dialog_bl"
+        and border.BottomLeftCorner
     if menuBg then
         legend:SetPoint("TOPLEFT", menuBg, "BOTTOMLEFT", MENU_EDGE_LEFT, MENU_EDGE_BOTTOM)
+    elseif dialogBL and not low then
+        legend:SetPoint("TOPLEFT", dialogBL, "BOTTOMLEFT", DIALOG_EDGE, DIALOG_EDGE)
     elseif low then
         local lowest = window:GetBottom() or 0      -- the selected tab hangs lowest
         for _, t in ipairs(low) do lowest = math.min(lowest, t.button:GetBottom() or lowest) end
