@@ -9,7 +9,6 @@ local _, NS = ...
 -- luacheck: globals SetUnitCursorTexture GetPhysicalScreenSize UnitCanAttack GetCVarBool TOOLTIP_UNIT_LEVEL
 -- luacheck: globals C_TooltipInfo UnitSelectionColor STANDARD_TEXT_FONT GetCameraZoom CheckInteractDistance
 -- luacheck: globals SetGamePadFreeLook IsGamePadFreelookEnabled IsCursorVisible GameTooltip_SetDefaultAnchor
--- luacheck: globals SetCursorPosition
 -- luacheck: globals GetUIPanel
 local VUI = _G.VeritasUI
 if not VUI then print("VeritasUI_Gamepad: VeritasUI_Lib is missing -- disabled."); return end
@@ -983,49 +982,6 @@ if not VUI.IS_FOREVER then
     end)
 end
 
--- EXPERIMENT (object tooltips, owner 2026-12-18 "what is the harm in trying"): objects only get a tooltip from the
--- world-cursor data, which Retail filled only for the physical mouse. Retail lets insecure code move the real
--- cursor "once in response to gamepad input hardware events" (SetCursorPosition, InputDocumentation.lua:272-283).
--- So a stick event (a hardware event) puts the hidden cursor on the reticle. The stick must still move the
--- character: Blizzard's SoftCursor returns true from OnGamePadStick for the stick it does not use (SoftCursor.lua
--- 101-110), read here as "pass it on" -- UNMEASURED; a stick-enabled frame that returns nothing killed both sticks
--- (Glue/Radial.lua, measured 2026-12-15). TEMPORARY trace: db.tipTrace.
-if not VUI.IS_FOREVER then
-    local aim = CreateFrame("Frame", "VUIGP_ReticleAim", UIParent)
-    aim:SetSize(1, 1)
-    aim:SetPoint("CENTER")
-    local lastSet, logged = 0, 0
-    local function TipLog(line)
-        if not db or logged >= 30 then return end
-        logged = logged + 1
-        db.tipTrace = db.tipTrace or {}
-        table.insert(db.tipTrace, date("%H:%M:%S ") .. line)
-        if #db.tipTrace > 40 then table.remove(db.tipTrace, 1) end
-    end
-    aim:SetScript("OnGamePadStick", function()
-        local now = GetTime()
-        local r = _G.VUIGP_GamepadReticle
-        if now - lastSet >= 0.25 and r and db and db.enabled and IsGamePadFreelookEnabled() and not IsCursorVisible()
-            and not NS.navWindow then
-            lastSet = now
-            local x, y = r:GetCenter()
-            local s = r:GetEffectiveScale()
-            local ok, err = pcall(SetCursorPosition, x * s, y * s)
-            local cx, cy = GetCursorPosition()
-            C_Timer.After(0.1, function()
-                TipLog(("aim: ok=%s err=%s want=%.0f,%.0f now=%.0f,%.0f worldCursorData=%s"):format(tostring(ok),
-                    tostring(err), x * s, y * s, cx or -1, cy or -1, tostring(C_TooltipInfo.GetWorldCursor() ~= nil)))
-            end)
-        end
-        return true
-    end)
-    local function Enable(on)
-        if InCombatLockdown() then return end
-        pcall(aim.EnableGamePadStick, aim, on)
-    end
-    aim:RegisterEvent("PLAYER_LOGIN")
-    aim:SetScript("OnEvent", function() Enable(db and db.enabled or false) end)
-end
 SLASH_VERITASUIGAMEPAD1 = "/gamepad"
 SLASH_VERITASUIGAMEPAD2 = "/gp"
 
