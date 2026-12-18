@@ -24,6 +24,7 @@ local _, NS = ...
 -- luacheck: globals CONTEXT_ACTION_LABEL_BUY GameMenuFrame MerchantFrame FRAME_ACTION_CLOSE
 -- luacheck: globals GAMEPAD_PROMPT_DIVIDER_SLASH VUIGP_InputDeviceIconVariant
 -- luacheck: globals GAMEPAD_MENU_LEFT GAMEPAD_TRIGGER_LEFT GAMEPAD_TRIGGER_RIGHT
+-- luacheck: globals SEARCH NARRATION_OBJECT_CLEAR_BUTTON BACK
 
 -- Glyphs ------------------------------------------------------------------------------------------------------------
 
@@ -675,11 +676,17 @@ local function Hint(name, key, w)
 end
 
 -- Called by Nav.lua each look: the windows L2 / R2 step through in order, the held one, whether the controller
--- is in it (false: given back to the game). nil windows clears everything.
-function NS.RefreshFocusArt(windows, held, inWindow)
-    ShowGlow(inWindow and held or nil)
+-- is in it (false: given back to the game). nil windows clears everything. searching: the held window's search box
+-- has the typing cursor -- Forever's box is then the focused frame and the window the previous one (owner's Forever
+-- screenshot 2026-12-18: no glow, an L2 glyph centred on the window's bottom edge).
+function NS.RefreshFocusArt(windows, held, inWindow, searching)
+    ShowGlow(inWindow and not searching and held or nil)
     for _, f in pairs(hints) do f:Hide() end
     if not (windows and held) then return end
+    if searching then
+        Hint("prev", GAMEPAD_TRIGGER_LEFT, held)
+        return
+    end
     if not inWindow then
         Hint("focus", GAMEPAD_MENU_LEFT, held)
         return
@@ -723,7 +730,7 @@ end
 
 -- Called by Nav.lua each look (0.1 s, out of combat) with the window it drives, the highlighted button and the tabs
 -- L1 / R1 page (nil when they page none).
-function NS.RefreshNavFooter(window, button, tabs)
+function NS.RefreshNavFooter(window, button, tabs, search)
     if not window or InCombatLockdown() or (window:GetName() or ""):match("^StaticPopup%d$") then
         Hide()
         return
@@ -733,7 +740,11 @@ function NS.RefreshNavFooter(window, button, tabs)
     local low = BottomTabs(window, tabs)
     local tabKey = tabs and (#tabs .. tostring(tabs[1].button) .. tostring(tabs.vertical)
         .. tostring(tabs.prevOff) .. tostring(tabs.nextOff)) or ""
-    local key = tostring(window) .. "|" .. (x or "") .. "|" .. back .. "|" .. tabKey
+    -- A search box with the typing cursor: Forever's search footer (ContainerFrame.lua:3400-3410: Select labelled
+    -- Search, Clear on Square only with text, Back on Circle).
+    local searchText = search and search:GetText() ~= ""
+    local key = tostring(window) .. "|" .. (x or "") .. "|" .. back .. "|" .. tabKey .. "|"
+        .. (search and (searchText and "search+" or "search") or "")
     if key == shownKey and legend and legend:IsShown() then return end
     if not legend then
         legend = VUIGP_InputPromptLegends.CreateInputLegend(UIParent, "VUIGP_NavFooterLegend", false)
@@ -742,9 +753,16 @@ function NS.RefreshNavFooter(window, button, tabs)
                 GAMEPAD_PROMPT_DIVIDER_SLASH)
         end
     end
-    local prompts = { Prompt(GAMEPAD_FACE_BOTTOM, ACTION_LABEL_SELECT) }
-    if x then prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_LEFT, x) end
-    prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_RIGHT, back)
+    local prompts
+    if search then
+        prompts = { Prompt(GAMEPAD_FACE_BOTTOM, SEARCH) }
+        if searchText then prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_LEFT, NARRATION_OBJECT_CLEAR_BUTTON) end
+        prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_RIGHT, BACK)
+    else
+        prompts = { Prompt(GAMEPAD_FACE_BOTTOM, ACTION_LABEL_SELECT) }
+        if x then prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_LEFT, x) end
+        prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_RIGHT, back)
+    end
     -- Parented to UIParent like the glow, not to the window (owner 2026-12-17: on the world map the footer drew
     -- behind the glow): a child of a window that draws into its own frame buffer (the map, Blizzard_WorldMap.xml:67
     -- frameBuffer="true") is composited with that window, under anything above the window, whatever its level. Same

@@ -782,6 +782,40 @@ local function RefreshSearchGlyph(show)
 end
 NS.RefreshSearchGlyph = RefreshSearchGlyph
 
+-- While the bag search box has the typing cursor, Forever suspends the bags (ContainerFrame.lua:3412-3424: the box
+-- becomes the focused frame): no pointer, no glow on the bags, an L2 glyph on them (back to the bags), and the
+-- search footer A Search / Square Clear (with text) / Circle Back. Press.lua apply binds those while "searching".
+local function Searching()
+    local box = _G.BagItemSearchBox
+    return box and box:HasFocus() and BagSearchWindow() and true or false
+end
+NS.navSearching = Searching
+local function SetSearching(on)
+    if not header or InCombatLockdown() then return end
+    if (header:GetAttribute("searching") == 1) == on then return end
+    header:SetAttribute("searching", on and 1 or 0)
+    if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
+end
+local searchNoop = CreateFrame("Button", "VUIGP_SearchNoop", header or UIParent)
+searchNoop:SetScript("OnClick", function() end)
+local searchClear = CreateFrame("Button", "VUIGP_SearchClear", header or UIParent)
+searchClear:SetScript("OnClick", function()
+    local box = _G.BagItemSearchBox
+    if box and box:GetText() ~= "" then
+        box:SetText("")
+        box:SetFocus()
+    end
+end)
+local searchBack = CreateFrame("Button", "VUIGP_SearchBack", header or UIParent)
+searchBack:SetScript("OnClick", function()
+    local box = _G.BagItemSearchBox
+    if box then box:ClearFocus() end
+end)
+if _G.BagItemSearchBox then
+    _G.BagItemSearchBox:HookScript("OnEditFocusGained", function() SetSearching(Searching()) end)
+    _G.BagItemSearchBox:HookScript("OnEditFocusLost", function() SetSearching(false) end)
+end
+
 local focusToggle = CreateFrame("Button", "VUIGP_NavFocus", header or UIParent)
 focusToggle:RegisterForClicks("AnyUp")
 focusToggle:SetScript("OnClick", function()
@@ -1081,6 +1115,7 @@ watch:SetScript("OnUpdate", function(_, dt)
         if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
         if NS.RefreshFocusArt then NS.RefreshFocusArt(nil) end
         RefreshSearchGlyph(false)
+        SetSearching(false)
         return
     end
     if uiOff then
@@ -1092,9 +1127,21 @@ watch:SetScript("OnUpdate", function(_, dt)
         if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
         if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, false) end
         RefreshSearchGlyph(false)
+        SetSearching(false)
         return
     end
     NS.navWindow = focus        -- the window the navigator holds (Glue/Prompts.lua: chat gives way to it)
+    if Searching() then
+        SetSearching(true)
+        Select(nil)
+        SetStick(false)
+        SetActive(true)
+        if NS.RefreshNavFooter then NS.RefreshNavFooter(focus, nil, nil, _G.BagItemSearchBox) end
+        if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, true, true) end
+        RefreshSearchGlyph(false)
+        return
+    end
+    SetSearching(false)
     if not current or not Contains(list, current) then
         Select(NS.navNearestInStickList and NS.navNearestInStickList() or StartButton(focus, list))
     end

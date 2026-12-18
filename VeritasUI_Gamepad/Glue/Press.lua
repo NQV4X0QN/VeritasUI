@@ -418,6 +418,20 @@ header:SetAttribute("apply", [[
                 self:SetBindingClick(true, m .. "PADDDOWN", "VUIGP_NavDown", "LeftButton")
                 self:SetBindingClick(true, m .. "PAD1", "VUIGP_NavClick", "LeftButton")
                 self:SetBindingClick(true, m .. "PAD3", "VUIGP_NavClick", "RightButton")
+                -- Typing in a window's search box (Glue/Nav.lua, Forever's search footer: ContainerFrame.lua
+                -- 3386-3427): Square clears it, Circle and L2 leave it (Back); A and the D-pad do nothing -- Forever
+                -- suspends the window while the box has focus, and a press must not jump or cast while typing.
+                if self:GetAttribute("searching") == 1 then
+                    local quiet = newtable("PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD1", "PAD4")
+                    for q = 1, 6 do
+                        self:SetBindingClick(true, m .. quiet[q], "VUIGP_SearchNoop", "LeftButton")
+                    end
+                    self:SetBindingClick(true, m .. "PAD3", "VUIGP_SearchClear", "LeftButton")
+                    self:SetBindingClick(true, m .. "PAD2", "VUIGP_SearchBack", "LeftButton")
+                    if self:GetAttribute("lkey") == 1 then
+                        self:SetBindingClick(true, m .. "PADLTRIGGER", "VUIGP_SearchBack", "LeftButton")
+                    end
+                end
             end
         end
     end
