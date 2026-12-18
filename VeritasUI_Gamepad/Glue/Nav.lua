@@ -314,11 +314,29 @@ end
 -- Controls). Forever forgets a window's last button when the window closes (RemovePanelInfo); so does this.
 local lastButton = setmetatable({}, { __mode = "k" })
 NS.navLastButton = function(w, b) lastButton[w] = b end
-local function TargetButton(w)
+-- The map opens on the quest log's first row (a quest or a header: the pooled rows parented to
+-- QuestScrollFrame.Contents, QuestMapFrame.lua:1237-1245), not the window's corner buttons; a bag opens on its
+-- first item slot (ContainerFrameItemButtonMixin:GetSlotAndBagID, ContainerFrame.lua:1882), not its portrait
+-- (owner 2026-12-17 on 24714d1: Maps landed on Expand, bags on the portrait).
+local function FirstOf(list, keep)
+    local picked = {}
+    for _, b in ipairs(list) do if keep(b) then picked[#picked + 1] = b end end
+    return FirstButton(picked)
+end
+local function TargetButton(w, list)
+    if w == _G.WorldMapFrame then
+        local contents = _G.QuestScrollFrame and _G.QuestScrollFrame.Contents
+        if contents then
+            return FirstOf(list, function(b) return b:GetParent() == contents end)
+        end
+    end
+    if w == ContainerFrameCombinedBags or (w.GetBagID and w:GetName() and w:GetName():match("^ContainerFrame%d+$")) then
+        return FirstOf(list, function(b) return b.GetSlotAndBagID ~= nil end)
+    end
     if w == _G.SettingsPanel and w.GetCategoryList then
-        local ok, list = pcall(w.GetCategoryList, w)
-        if ok and list and list.GetSelectedCategoryButton then
-            local ok2, b = pcall(list.GetSelectedCategoryButton, list)
+        local ok, cats = pcall(w.GetCategoryList, w)
+        if ok and cats and cats.GetSelectedCategoryButton then
+            local ok2, b = pcall(cats.GetSelectedCategoryButton, cats)
             if ok2 then return b end
         end
     end
@@ -326,7 +344,7 @@ end
 local function StartButton(w, list)
     local last = w and lastButton[w]
     if last and Contains(list, last) then return last end
-    local target = w and TargetButton(w)
+    local target = w and TargetButton(w, list)
     if target and Contains(list, target) then return target end
     return FirstButton(list)
 end
