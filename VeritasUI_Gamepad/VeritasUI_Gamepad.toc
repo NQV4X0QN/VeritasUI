@@ -119,3 +119,4 @@ Glue\MenuRadial.lua
 Glue\Prompts.lua
 Glue\EditMode.lua
 Main.lua
+Options.lua

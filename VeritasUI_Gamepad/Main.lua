@@ -902,17 +902,25 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
         VUI.Print(TAG, "WoW Forever has Blizzard's own: Options > Gameplay > Gamepad.")
         return
     end
+    NS.ToggleGamepadUI()
+end
+
+-- The controller UI on / off: /gamepad and the Options page's Enable Gamepad UI (Options.lua).
+function NS.IsGamepadUIOn() return db and db.enabled or false end
+function NS.ToggleGamepadUI()
+    if not db then return false end
     db.enabled = not db.enabled
     if InCombatLockdown() then
         db.enabled = not db.enabled
         VUI.Print(TAG, "Not in combat: the switch reloads the interface.")
-        return
+        return false
     end
     -- Switch the layout, then reload, so every Blizzard bar starts from the new layout. Measured 2026-12-15: going
     -- back from Gamepad to the player's layout without a reload left action bars 1-8 hidden in every layout (Edit
     -- Mode hides a system its layout lacks, and nothing shows it again until the interface loads).
     Apply()
     ReloadUI()
+    return true
 end
 
 function VeritasUI_Gamepad_OnAddonCompartmentClick()

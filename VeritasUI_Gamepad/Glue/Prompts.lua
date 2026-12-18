@@ -484,6 +484,45 @@ local function HideTraced()
     for _, t in ipairs(tracePool) do t:Hide() end
 end
 
+-- Options > Gamepad > Frame Focus Style (CVars GamepadFocusStateColor / GamepadFocusStateOpacity; Forever
+-- FocusEffects.lua:68-92: vertex colour Gold 1, 0.9, 0.4 / Black 0, 0, 0 / Blue 0.3, 0.5, 1 on its glow, frame
+-- alpha = the opacity, default 0.5). Our glow art already carries Forever's gold as drawn at that default (the look
+-- the owner matched side by side), so Gold draws it as it is and the opacity scales from there: 0.5 = as now,
+-- lower fades it, above 0.5 cannot be brighter (a texture's alpha stops at 1). Black multiplies it to black, as
+-- Forever's does; Blue desaturates it and colours it Forever's blue, scaled so the brightest part keeps Forever's
+-- (an approximation: Forever tints its own paler art, ours is already gold).
+local BLUE = { 0.39, 0.65, 1 }
+local function FocusStyle()
+    local color = tonumber(GetCVar("GamepadFocusStateColor")) or 1
+    local opacity = tonumber(GetCVar("GamepadFocusStateOpacity")) or 0.5
+    return color, math.max(0, math.min(1, opacity / 0.5))
+end
+local function StyleTexture(t, color, base)
+    if color == 2 then
+        t:SetDesaturation(0); t:SetVertexColor(0, 0, 0)
+    elseif color == 3 then
+        t:SetDesaturation(1); t:SetVertexColor(unpack(BLUE))
+    else
+        t:SetDesaturation(0); t:SetVertexColor(unpack(base))
+    end
+end
+local WHITE = { 1, 1, 1 }
+local function ApplyFocusStyle()
+    if not glowFrame then return end
+    local color, alpha = FocusStyle()
+    glowFrame:SetAlpha(alpha)
+    for _, p in ipairs(glowPieces) do StyleTexture(p, color, GLOW_TINT) end
+    StyleTexture(ring, color, GLOW_TINT)
+    for _, t in ipairs(tracePool) do StyleTexture(t, color, WHITE) end
+end
+NS.ApplyFocusStyle = function() ApplyFocusStyle() end
+local styleWatch = CreateFrame("Frame")
+styleWatch:RegisterEvent("CVAR_UPDATE")
+styleWatch:SetScript("OnEvent", function(_, _, name)
+    name = type(name) == "string" and name:lower() or ""
+    if name == "gamepadfocusstatecolor" or name == "gamepadfocusstateopacity" then ApplyFocusStyle() end
+end)
+
 local function ShowGlow(w)
     local spec = w and GlowSpec(w)
     local info = spec and NS.ATLAS[spec[1]]
@@ -530,6 +569,7 @@ local function ShowGlow(w)
         for _, p in ipairs(glowPieces) do p:Hide() end
         ring:Hide()
         ShowTraced(traced)
+        ApplyFocusStyle()
         glowFrame:ClearAllPoints()
         glowFrame:SetAllPoints(container)
         glowFrame:Show()
@@ -588,6 +628,7 @@ local function ShowGlow(w)
             masked = false
         end
     end
+    ApplyFocusStyle()
     glowFrame:Show()
 end
 

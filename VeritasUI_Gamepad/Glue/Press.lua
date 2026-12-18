@@ -611,10 +611,15 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 events:RegisterEvent("SPELLS_CHANGED")
 events:RegisterEvent("PLAYER_TARGET_CHANGED")
+-- Stance Bar Override changed (Options > Gamepad): the client's own event, the one the ported bar listens for
+-- (ActionBarTemplates.xml overrideCVarChangedEvent; in Retail's event list, KethoDoc Events.lua 2026-12-17).
+events:RegisterEvent("GAMEPAD_STANCE_BAR_OVERRIDE_CHANGED")
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_ENABLED" then
         if syncPending then SyncSlots() end
         if active then SyncShoot() end
+    elseif event == "GAMEPAD_STANCE_BAR_OVERRIDE_CHANGED" then
+        C_Timer.After(0, SyncSlots)     -- after the bar has moved the stance buttons
     elseif event == "PLAYER_TARGET_CHANGED" then
         ResetMarkers()
     elseif active then
