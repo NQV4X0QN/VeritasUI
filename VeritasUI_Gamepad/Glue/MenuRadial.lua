@@ -42,11 +42,16 @@ do
     A["vuigp-radial-pvp"] = cut(11, 331, 139, 139)
     A["vuigp-radial-pvp-down"] = cut(171, 331, 139, 139)
     A["vuigp-radial-pvp-disabled"] = cut(331, 331, 139, 139)
-    -- Forever's AddOn button art (ui-hud-minimap-addon-indicator, Camelot AddonCompartment.lua:6; Retail has no such
-    -- atlas -- owner 2026-12-17: Lua error on 4bfb721): its 2x member ui-hud-minimap-addon-indicator-c60-2x, 46 x 44
-    -- px at 911, 509 of file 8026708 (wowf UiTextureAtlasMember 43743 / UiTextureAtlas 3945), copied unchanged into
-    -- Art/radial-addons.tga; drawn 23 x 22, the atlas size.
-    A["vuigp-radial-addons"] = { "radial-addons.tga", 23, 22, 0, 46 / 64, 0, 44 / 64, false, false }
+    -- AddOns: an AddOn drawer painted for the radial the same way (owner 2026-12-17: Forever's small AddOn-button
+    -- frame looked out of place among the painted icons). Gemini 4 Neon art direction and review against Forever's
+    -- sheet, image model render keyed from magenta; Art/radial-addons.tga (512 x 256), 139 px cells with ~124 px
+    -- art like Achievements and PvP; down = 80 % brightness, disabled = grey at 75 % luminance (measured from
+    -- radial-retail.tga's own states).
+    local function cut2(x) return { "radial-addons.tga", 139, 139, x / 512, (x + 139) / 512, 10 / 256, 149 / 256,
+        false, false } end
+    A["vuigp-radial-addons"] = cut2(11)
+    A["vuigp-radial-addons-down"] = cut2(171)
+    A["vuigp-radial-addons-disabled"] = cut2(331)
 end
 
 local header = NS.pressHeader
@@ -248,11 +253,10 @@ local function AddEntries()
         if options.achievements and right[3] == nil then right[3] = "achievements" end
         if options.adventure and right[4] == nil then right[4] = "adventure" end
     end
-    -- AddOns, where Forever's VeritasUI puts it (QualityOfLife Trainer.lua: right page, slot 7; Forever's AddOn
-    -- button art (vuigp-radial-addons, top of file) at its own size with the AddOn count on it, label ADDONS). It
-    -- opens VeritasUI's list of that button's entries (Lib VUI.OpenAddOnsList), as Forever's does: Blizzard's menu
-    -- opens only on a mouse press (AddonCompartment.xml OnMouseDown). Our own Lua here: Retail's radial is
-    -- VeritasUI_Gamepad's port.
+    -- AddOns, where Forever's VeritasUI puts it (QualityOfLife Trainer.lua: right page, slot 7, label ADDONS), with
+    -- the painted drawer icon (vuigp-radial-addons, top of file). It opens VeritasUI's list of that button's entries
+    -- (Lib VUI.OpenAddOnsList), as Forever's does: Blizzard's menu opens only on a mouse press
+    -- (AddonCompartment.xml OnMouseDown). Our own Lua here: Retail's radial is VeritasUI_Gamepad's port.
     local basic = options.bags and getmetatable(options.bags) and getmetatable(options.bags).__index
     if right and right[7] == nil and basic and basic.Create and VUI.OpenAddOnsList and _G.AddonCompartmentFrame then
         local function count() return VUI.AddOnsCompartmentEntries and #VUI.AddOnsCompartmentEntries() or 0 end
@@ -263,28 +267,8 @@ local function AddEntries()
             end,
             isEnabled = function() return not InCombatLockdown() and count() > 0 end,
             disabledMsg = function() return InCombatLockdown() and (_G.ERR_NOT_IN_COMBAT or nil) or nil end,
-            icons = { up = "vuigp-radial-addons" } })
-        -- Forever's look (Trainer.lua BuildRadialUI): the atlas at its own size, not scaled up to the radial's 57,
-        -- and the count on it in GameFontHighlight.
-        local update = basic.UpdateIcon
-        function addons:UpdateIcon()
-            update(self)
-            local seg = self.segment
-            if not seg then return end
-            seg.SegmentIcon:SetScale(1)
-            seg.SegmentIcon:SetSize(23, 22)
-            if not seg.vuiAddonCount then
-                seg.vuiAddonCount = seg:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-                seg.vuiAddonCount:SetPoint("CENTER", seg.SegmentIcon, "CENTER", 0, 0)
-            end
-            seg.vuiAddonCount:SetText(count())
-            seg.vuiAddonCount:Show()
-        end
-        local detach = basic.Detach
-        function addons:Detach()
-            if self.segment and self.segment.vuiAddonCount then self.segment.vuiAddonCount:Hide() end
-            detach(self)
-        end
+            icons = { up = "vuigp-radial-addons", down = "vuigp-radial-addons-down",
+                disabled = "vuigp-radial-addons-disabled" } })
         options.addons = addons
         right[7] = "addons"
     end
