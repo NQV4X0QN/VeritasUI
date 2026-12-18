@@ -336,19 +336,7 @@ events:SetScript("OnEvent", function(_, event, name)
                     pcall(SetGamePadFreeLook, true)
                     -- Tooltips for what the reticle is on (owner 2026-12-18; Forever turns this on whenever no window
                     -- has the controller: FrameControlsManager.lua:897-901). Glue/Nav.lua SetActive keeps it in step.
-                    local okH, errH = pcall(C_GamePad.SetAllowHoverEventsWithFreeLook, not NS.navWindow)
-                    -- TEMPORARY (test branch): the call's result, db.padTrace.
-                    db.padTrace = db.padTrace or {}
-                    table.insert(db.padTrace, date("%H:%M:%S ") .. ("login hover set: ok=%s err=%s now=%s"):format(
-                        tostring(okH), tostring(errH), tostring(C_GamePad.GetAllowHoverEventsWithFreeLook())))
-                    -- EXPERIMENT (object tooltips, 2026-12-18): objects get a tooltip only from the world-cursor data,
-                    -- which stayed empty in free look (8bab424, 43d72ee). HYPOTHESIS: it reads the hidden cursor's
-                    -- own position, which sits wherever the mouse left it; CVar GamePadCursorCentering ("When using
-                    -- GamePad, center the cursor", default 0, Retail client) would put it under the reticle. A
-                    -- temporary value; the trace's worldCursorData shows whether the data appears.
-                    if GetCVar("GamePadCursorCentering") == "0" then
-                        pcall(C_CVar.SetTempCVar, "GamePadCursorCentering", "1")
-                    end
+                    pcall(C_GamePad.SetAllowHoverEventsWithFreeLook, not NS.navWindow)
                 end)
             end
             if not VUI.IS_FOREVER then
@@ -993,17 +981,13 @@ end
 -- WORLD_CURSOR_TOOLTIP_UPDATE event (Blizzard_Game EventRouting.lua:117 -> GameTooltip:SetWorldCursor,
 -- GameTooltip.lua). Measured 953c32f / 0deda97 (Mac): in free look the game finds the unit (UnitExists("mouseover"))
 -- and does send the event, but C_TooltipInfo.GetWorldCursor() never had data, so SetWorldCursor shows nothing.
--- EXPERIMENT: the unit tooltip from the unit itself, as hovering a unit frame does -- GameTooltip_SetDefaultAnchor +
--- SetUnit("mouseover") -- and faded when the reticle leaves it. Players and NPCs only; objects are not units.
--- TEMPORARY trace: db.tipTrace.
+-- So the unit tooltip comes from the unit itself, as hovering a unit frame does -- GameTooltip_SetDefaultAnchor +
+-- SetUnit("mouseover") -- faded when the reticle leaves it (owner-confirmed 6aa7bb5: same as the mouse's).
+-- Objects get none: the world-cursor data stayed empty in free look, the mailbox was not reachable as the
+-- "softinteract" unit, and GamePadCursorCentering 1 brought no data and a stuck mouse cursor (8bab424, 43d72ee,
+-- 32ad22c, 2026-12-18).
 if not VUI.IS_FOREVER then
-    local ours, lastTick, lastProbe, oursObject, lastReticle = false, 0, nil, false, nil
-    local function TipLog(line)
-        if not db then return end
-        db.tipTrace = db.tipTrace or {}
-        table.insert(db.tipTrace, date("%H:%M:%S ") .. line)
-        if #db.tipTrace > 40 then table.remove(db.tipTrace, 1) end
-    end
+    local ours, lastTick = false, 0
     local function Reticle()
         return db and db.enabled and IsGamePadFreelookEnabled() and not IsCursorVisible() and not NS.navWindow
     end
@@ -1011,56 +995,15 @@ if not VUI.IS_FOREVER then
     tip:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
     tip:SetScript("OnEvent", function()
         if not Reticle() or not UnitExists("mouseover") then return end
-        local ok, err = pcall(function()
+        ours = pcall(function()
             GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
             GameTooltip:SetUnit("mouseover")
         end)
-        ours = ok
-        TipLog(("unit: ok=%s err=%s shown=%s worldCursorData=%s lines=%s"):format(tostring(ok), tostring(err),
-            tostring(GameTooltip:IsShown()), tostring(C_TooltipInfo.GetWorldCursor() ~= nil),
-            tostring(GameTooltip:NumLines())))
     end)
     tip:SetScript("OnUpdate", function()
         local now = GetTime()
-        if now - lastTick < 0.1 then return end
+        if not ours or now - lastTick < 0.1 then return end
         lastTick = now
-        -- Objects (owner 2026-12-18: units work on 6aa7bb5, objects show nothing). PROBE: what Retail offers for an
-        -- object under the reticle -- mouseover, the soft-interact unit (game objects are units: UnitIsGameObject,
-        -- Main.lua plate code), world-cursor data. EXPERIMENT: with no mouseover unit, a soft-interact game object gets
-        -- its tooltip from SetUnit("softinteract") (Forever's reticle aims interactions: GamepadReticle.lua:1-3).
-        -- 8bab424 (Mac, mailbox 14:53:53): softinteract existed with the interact icon up, but UnitIsGameObject said
-        -- false, so the experiment never ran; it now takes any soft-interact unit while no unit is under the reticle.
-        local inReticle = Reticle() and true or false
-        if inReticle ~= lastReticle then
-            lastReticle = inReticle
-            TipLog(("reticle mode %s (freelook=%s cursorVisible=%s window=%s)"):format(tostring(inReticle),
-                tostring(IsGamePadFreelookEnabled()), tostring(IsCursorVisible()), tostring(NS.navWindow ~= nil)))
-        end
-        if inReticle then
-            local soft = UnitExists("softinteract")
-            local probe = ("mouseover=%s soft=%s softObject=%s worldCursorData=%s cvar=%s"):format(
-                tostring(UnitExists("mouseover")), tostring(soft), tostring(soft and UnitIsGameObject("softinteract")),
-                tostring(C_TooltipInfo.GetWorldCursor() ~= nil), tostring(GetCVar("SoftTargetInteract")))
-            if probe ~= lastProbe then
-                lastProbe = probe
-                TipLog(probe)
-            end
-            if soft and not UnitExists("mouseover") and not oursObject then
-                local ok, err = pcall(function()
-                    GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
-                    GameTooltip:SetUnit("softinteract")
-                end)
-                oursObject = ok
-                TipLog(("object: ok=%s err=%s shown=%s lines=%s"):format(tostring(ok), tostring(err),
-                    tostring(GameTooltip:IsShown()), tostring(GameTooltip:NumLines())))
-            elseif oursObject and (not soft or UnitExists("mouseover")) then
-                oursObject = false
-                if not UnitExists("mouseover") and GameTooltip:IsShown() and GameTooltip:GetOwner() == UIParent then
-                    GameTooltip:FadeOut()
-                end
-            end
-        end
-        if not ours then return end
         if not UnitExists("mouseover") or not Reticle() then
             ours = false
             if GameTooltip:IsShown() and GameTooltip:GetOwner() == UIParent then GameTooltip:FadeOut() end
