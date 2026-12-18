@@ -793,6 +793,19 @@ local function WheelTarget(b)
     return WheelUnder(b)
 end
 
+-- How far a list has turned: a ScrollBox's offset (ScrollBox.lua GetDerivedScrollOffset), an old ScrollFrame's
+-- GetVerticalScroll, else where the button now sits.
+local function ScrollPos(wheel, b)
+    for _, m in ipairs({ "GetDerivedScrollOffset", "GetScrollPercentage", "GetVerticalScroll" }) do
+        if type(wheel[m]) == "function" then
+            local ok, v = pcall(wheel[m], wheel)
+            if ok and type(v) == "number" then return v end
+        end
+    end
+    local _, y = NavPoint(b)
+    return y
+end
+
 local function Move(dir, retried)
     if InCombatLockdown() then return end
     local list = Candidates(focus)
@@ -814,19 +827,24 @@ local function Move(dir, retried)
         return
     end
     local n = Neighbour(list, current, dir)
-    -- A neighbour outside the list the current button scrolls in is "further that way" only after the list ends.
+    -- A neighbour outside the list the current button scrolls in is "further that way" only after the list ends:
+    -- one notch can bring in only a section header and part of the next row (owner 2026-12-17 on f2ca298: Options
+    -- jumped to Close below "Tooltips" / "Raid Targeting Options"), so the list turns notch by notch until a button
+    -- of its own is reached, and the window's other buttons count only once a notch no longer moves it (its end).
     local wheel = (dir == "Up" or dir == "Down") and WheelTarget(current)
-    if n and wheel and WheelTarget(n) ~= wheel and not retried then n = nil end
+    if n and wheel and WheelTarget(n) ~= wheel then n = nil end
     if n then Select(n); return end
-    if not wheel or retried then
-        if retried then
-            local fallback = Neighbour(Candidates(focus), current, dir)
-            if fallback then Select(fallback) end
-        end
+    if not wheel then return end
+    local pos = ScrollPos(wheel, current)
+    local moved = retried and pos and retried.pos and math.abs(pos - retried.pos) > 0.001
+    if retried and (not moved or retried.notches >= 12) then
+        local fallback = Neighbour(list, current, dir)
+        if fallback then Select(fallback) end
         return
     end
     pcall(wheel:GetScript("OnMouseWheel"), wheel, dir == "Down" and -1 or 1)
-    C_Timer.After(0.05, function() Move(dir, true) end)
+    local state = { pos = pos, notches = (retried and retried.notches or 0) + 1 }
+    C_Timer.After(0.05, function() Move(dir, state) end)
 end
 
 for dir in pairs(DIRS) do
