@@ -1291,7 +1291,11 @@ local function BuildRadialUI(radial)
         local deg = (slot - 1) * 45
         local dist = kind == "string" and 50 or 20
         local cx, cy = 150 * math.cos(math.rad(deg)), 150 * math.sin(math.rad(deg))   -- Segment6/7 centres (xml)
-        local ix, iy = -dist * math.cos(math.rad(deg)), -dist * math.sin(math.rad(deg))
+        -- Blizzard anchors an atlas icon's offset in the icon's own scale (SetIcon: SetScale(fit-to-57), then
+        -- SetPoint("CENTER", x, y) on the scaled texture), so it moves dist x scale. The drawer's 139 cell fits 57 at
+        -- 57/139: about 20 units, where Retail's radial draws it (owner 2026-12-17: 50 sat it on the centre ring).
+        local k = s.addonsArt and 57 / 139 or 1
+        local ix, iy = -dist * k * math.cos(math.rad(deg)), -dist * k * math.sin(math.rad(deg))
         s.icon:SetPoint("CENTER", radial.Background, "CENTER", cx + ix, cy + iy)
         local lx, ly = (slot == SLOT_TRAINER) and -30 or 0, (slot == SLOT_TRAINER) and -45 or -60
         s.label:SetPoint("CENTER", s.icon, "CENTER", lx, ly)
