@@ -987,10 +987,9 @@ SlashCmdList["VERITASUIGAMEPAD"] = function(msg)
     if sub == "navwhat" then if NS.NavWhat then NS.NavWhat() end; return end
     if sub == "plate" then PlateProbe((msg or ""):lower():match("^%s*plate%s+(.+)")); return end
     if sub == "touch" then         -- TEMPORARY (test branch): Glue/InputUtil.lua touch-cursor probe
-        NS.touchProbe = not NS.touchProbe
-        if NS.RefreshTouchCursor then NS.RefreshTouchCursor() end
-        VUI.Print(TAG, ("touch cursor override %s, GamePadTouchCursorEnable = %s"):format(
-            NS.touchProbe and "ON" or "OFF", tostring(GetCVar("GamePadTouchCursorEnable"))))
+        db.touchProbe = not db.touchProbe or nil
+        VUI.Print(TAG, ("touch cursor override %s from the next game start (now %s)"):format(
+            db.touchProbe and "ON" or "OFF", tostring(GetCVar("GamePadTouchCursorEnable"))))
         return
     end
     -- Only a bare /gamepad switches the UI (and reloads): a word this build does not know must never do that.

@@ -119,14 +119,14 @@ end
 -- sees the keyboard-and-mouse UI, so 2 is turned into 0 for as long as ours is on; 0 or 1 is the player's own choice.
 -- The temporary value is dropped first every time (and at load), so one left over from before a /reload never
 -- reads as the player's own.
--- TEST (e596bf4, owner 2026-12-18): with it at 0 the touchpad press did nothing either, and still nothing after the
--- value went back to 2 in the same session (a1d78ce, 37dd082). Probe: off by default, so a client restart starts
--- with the touchpad untouched; /gamepad touch turns the override on.
-NS.touchProbe = false
+-- TEST (e596bf4, owner 2026-12-18): set to 0 mid-session, the touchpad press stopped and stayed dead after the value
+-- went back to 2 (a1d78ce, 37dd082); after a client restart with no override it worked (b8970fb). Probe: is it the
+-- value 0 or the change mid-session? /gamepad touch saves the choice (db.touchProbe), applied from the next load.
 local function SetTouchCursor(gamepadUI)
     pcall(function()
         C_CVar.RemoveTempCVar("GamePadTouchCursorEnable")
-        if gamepadUI and NS.touchProbe and GetCVar("GamePadTouchCursorEnable") == "2" then
+        local db = _G.VeritasUI_GamepadDB
+        if gamepadUI and db and db.touchProbe and GetCVar("GamePadTouchCursorEnable") == "2" then
             C_CVar.SetTempCVar("GamePadTouchCursorEnable", "0")
         end
     end)
