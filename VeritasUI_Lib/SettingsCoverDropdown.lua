@@ -998,3 +998,54 @@ function VUI.OpenPickList(anchor, items, onClose, maxHeight)
     return true
 end
 function VUI.ClosePickList() if pickList and pickList:IsShown() then pickList:Close() end end
+
+-- The minimap AddOns button's entries as a pick list by that button (moved from QualityOfLife Trainer.lua, 2026-12-17:
+-- Forever's controller radial and Retail's, VeritasUI_Gamepad Glue/MenuRadial.lua, both open it). Blizzard's own menu
+-- opens only on a mouse press (AddonCompartment.xml OnMouseDown) and, under Forever's controller, not from our code
+-- (landmine 217).
+local addonsAnchor   -- where the AddOns list opens while the minimap is hidden (VUI.OpenAddOnsList)
+function VUI.AddOnsCompartmentEntries()
+    local acf = _G.AddonCompartmentFrame
+    local list = {}
+    for _, e in ipairs(type(acf) == "table" and type(acf.registeredAddons) == "table" and acf.registeredAddons or {}) do
+        list[#list + 1] = e   -- a copy of the list: Blizzard's own table is never written or sorted here
+    end
+    local strip = _G.C_StringUtil and _G.C_StringUtil.StripHyperlinks or function(s) return s end
+    local cmp = _G.strcmputf8i or function(a, b) return a < b and -1 or (a > b and 1 or 0) end
+    table.sort(list, function(a, b)   -- Blizzard's own order (AddonCompartment.lua:5-7)
+        return cmp(strip(tostring(a.text or "")), strip(tostring(b.text or ""))) < 0
+    end)
+    return list
+end
+
+function VUI.OpenAddOnsList()
+    local acf = _G.AddonCompartmentFrame
+    local compartment = VUI.AddOnsCompartmentEntries()
+    if not (acf and #compartment > 0 and VUI.OpenPickList) then return end
+    local items = {}
+    for _, e in ipairs(compartment) do
+        items[#items + 1] = { label = e.text, button = true, pick = function()
+            if type(e.func) == "function" then pcall(e.func, e, { buttonName = "LeftButton" }) end
+        end }
+    end
+    -- The AFK screen hides the minimap (QualityOfLife.lua AFK_Enter: MinimapCluster:Hide()), and the list closes when
+    -- its anchor isn't visible (SettingsCoverDropdown.lua pick list OnUpdate), so it shut at once (owner-measured
+    -- 2026-12-14, audit Q14). Then it opens at the same place on screen, from a plain frame of ours over that spot.
+    local anchor = acf
+    if not acf:IsVisible() then
+        addonsAnchor = addonsAnchor or CreateFrame("Frame", nil, UIParent)
+        addonsAnchor:ClearAllPoints()
+        local l, b, w, h = acf:GetRect()
+        local k = (acf:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+        if l and b then
+            addonsAnchor:SetSize((w or 1) * k, (h or 1) * k)
+            addonsAnchor:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * k, b * k)
+        else
+            addonsAnchor:SetSize(1, 1)
+            addonsAnchor:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -220, -220)
+        end
+        addonsAnchor:Show()
+        anchor = addonsAnchor
+    end
+    VUI.OpenPickList(anchor, items, nil, 18 * (VUI.PICK_LIST_ROW_H or 20))
+end

@@ -15,6 +15,7 @@
 -- handler, as a mouse click on the micro menu would. The radial's own trigger for those entries does nothing but close
 -- the radial. Same gesture as Forever; only the code path differs.
 local _, NS = ...
+local VUI = _G.VeritasUI
 -- luacheck: globals VUIGP_GamepadRadial MainMenuBarBackpackButton GameTimeFrame TimeManagerClockButton
 -- luacheck: globals QuickJoinToastButton IsBagOpen BINDING_NAME_TOGGLEHOUSINGDASHBOARD ADVENTURE_JOURNAL ACHIEVEMENTS
 -- luacheck: globals FCFDock_GetSelectedWindow GENERAL_CHAT_DOCK
@@ -241,6 +242,45 @@ local function AddEntries()
         -- Achievements at the top, Adventure Guide top-left (owner 2026-12-16).
         if options.achievements and right[3] == nil then right[3] = "achievements" end
         if options.adventure and right[4] == nil then right[4] = "adventure" end
+    end
+    -- AddOns, where Forever's VeritasUI puts it (QualityOfLife Trainer.lua: right page, slot 7; the minimap AddOns
+    -- button's atlas at its own size with the AddOn count on it, label ADDONS). It opens VeritasUI's list of that
+    -- button's entries (Lib VUI.OpenAddOnsList), as Forever's does: Blizzard's menu opens only on a mouse press
+    -- (AddonCompartment.xml OnMouseDown). Our own Lua here: Retail's radial is VeritasUI_Gamepad's port.
+    local basic = options.bags and getmetatable(options.bags) and getmetatable(options.bags).__index
+    if right and right[7] == nil and basic and basic.Create and VUI.OpenAddOnsList and _G.AddonCompartmentFrame then
+        local function count() return VUI.AddOnsCompartmentEntries and #VUI.AddOnsCompartmentEntries() or 0 end
+        local addons = basic.Create({ label = _G.ADDONS or "AddOns",
+            action = function()
+                if NS.NavHoldBarsFor then NS.NavHoldBarsFor(0.5) end
+                VUI.OpenAddOnsList()
+            end,
+            isEnabled = function() return not InCombatLockdown() and count() > 0 end,
+            disabledMsg = function() return InCombatLockdown() and (_G.ERR_NOT_IN_COMBAT or nil) or nil end,
+            icons = { up = "ui-hud-minimap-addon-indicator" } })
+        -- Forever's look (Trainer.lua BuildRadialUI): the atlas at its own size, not scaled up to the radial's 57,
+        -- and the count on it in GameFontHighlight.
+        local update = basic.UpdateIcon
+        function addons:UpdateIcon()
+            update(self)
+            local seg = self.segment
+            if not seg then return end
+            seg.SegmentIcon:SetScale(1)
+            seg.SegmentIcon:SetAtlas("ui-hud-minimap-addon-indicator", true)
+            if not seg.vuiAddonCount then
+                seg.vuiAddonCount = seg:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                seg.vuiAddonCount:SetPoint("CENTER", seg.SegmentIcon, "CENTER", 0, 0)
+            end
+            seg.vuiAddonCount:SetText(count())
+            seg.vuiAddonCount:Show()
+        end
+        local detach = basic.Detach
+        function addons:Detach()
+            if self.segment and self.segment.vuiAddonCount then self.segment.vuiAddonCount:Hide() end
+            detach(self)
+        end
+        options.addons = addons
+        right[7] = "addons"
     end
 end
 
