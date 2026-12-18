@@ -352,11 +352,13 @@ local function Build()
     end)
     -- A click anywhere else deselects it, as clicking off a Blizzard system does (its dialog counts as itself).
     -- Edit Mode's Revert All Changes drops our move too (RevertAllChanges, EditModeManager.lua:1670, sends no
-    -- notice, so the click on it is watched: a read of the button, nothing hooked).
+    -- notice, so the click on it is watched: a read of the button, nothing hooked). Not gated on the button being
+    -- enabled (owner 2026-12-17: gated, Revert All did nothing to the bar; likely, unmeasured: its click runs first
+    -- and Blizzard's revert turns it off). While our move is pending it is always lit (LightSave).
     box:SetScript("OnEvent", function(self, event)
         if event == "GLOBAL_MOUSE_UP" then
             local revert = EditModeManagerFrame and EditModeManagerFrame.RevertAllChangesButton
-            if pending and revert and revert:IsEnabled() and revert:IsMouseOver() then
+            if pending and revert and revert:IsVisible() and revert:IsMouseOver() then
                 C_Timer.After(0, function() Drop(); UnlightSave() end)
             end
             return
