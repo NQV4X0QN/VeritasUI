@@ -1099,7 +1099,7 @@ NS.RefreshCraft = RefreshCraft
 -- Square in professions (Press.lua apply binds it while "craftjob" is set): down and up both arrive.
 local craftButton = CreateFrame("Button", "VUIGP_NavCraft", header or UIParent)
 craftButton:RegisterForClicks("AnyDown", "AnyUp")
-local craftDownAt, craftAll, craftWant, craftStarts
+local craftDownAt, craftAll, craftWant, craftStarts, craftAmount
 local function ClickCraft(key)
     local page = CraftPage()
     local b = page and page[key]
@@ -1147,18 +1147,20 @@ end)
 craftButton:SetScript("OnClick", function(_, _, down)
     if down then
         craftDownAt, craftWant, craftStarts = GetTime(), nil, 0
+        -- The amount Create would make, read before Create All runs: during the repeat Blizzard shows the whole
+        -- count in the box (craftTrace 2026-12-19 on c5e2567: "want 8" after a tap, the repeat never stopped).
+        local page = CraftPage()
+        local box = page and page.CreateMultipleInputBox
+        craftAmount = math.max(1, box and box.GetValue and tonumber(box:GetValue()) or 1)
         craftAll = ClickCraft("CreateAllButton")
         if not craftAll then ClickCraft("CreateButton") end
-        CraftTrace(("down: all=%s repeating=%s"):format(tostring(craftAll), Repeating()))
+        CraftTrace(("down: all=%s amount=%d repeating=%s"):format(tostring(craftAll), craftAmount, Repeating()))
     elseif craftDownAt then
         local held = GetTime() - craftDownAt
         craftDownAt = nil
         CraftTrace(("up after %.2f s"):format(held))
         if craftAll and held < CRAFT_HOLD then
-            local page = CraftPage()
-            local box = page and page.CreateMultipleInputBox
-            local want = box and box.GetValue and tonumber(box:GetValue()) or 1
-            craftWant = math.max(1, want)
+            craftWant = craftAmount
             -- The first craft's cast began with the press (counted 1 if it has started already).
             if pcall(function() assert(UnitCastingInfo("player")) end) then craftStarts = 1 end
             CraftTrace(("tap: want %d, casting now %s"):format(craftWant, tostring(craftStarts == 1)))
