@@ -1009,6 +1009,36 @@ local function CraftGlyph(b, hold)
     end
     return g
 end
+-- One button's Forever layout. Blizzard sets the buttons' text and width again whenever it re-checks the recipe
+-- (ValidateControls -> SetTextToFit -> SetText + FitToText -> SetWidth, Blizzard_ProfessionsCrafting.lua:776-787,
+-- SecureUIPanelTemplates.lua:83-92); applied only once a look, ours and Blizzard's took turns (owner 2026-12-19: the
+-- buttons flickered). So it is also applied straight after each of those calls (post hooks), in the same frame.
+local craftHooked, craftApplying = {}, false
+local function ApplyCraft(b, hold)
+    if craftApplying or InCombatLockdown() or not craftSaved[b] then return end
+    craftApplying = true
+    if math.abs(b:GetWidth() - 130) > 0.5 then b:SetWidth(130) end
+    local fs = b.GetFontString and b:GetFontString()
+    local g = CraftGlyph(b, hold)
+    local size = math.floor(b:GetHeight() * 0.8)
+    g:SetSize(size, size)
+    if b:IsEnabled() and fs then
+        local x = (size + 3) * 0.5
+        local p, rel, rp, px = fs:GetPoint(1)
+        if fs:GetNumPoints() ~= 1 or p ~= "CENTER" or rel ~= b or rp ~= "CENTER" or math.abs((px or 0) - x) > 0.1 then
+            fs:ClearAllPoints()
+            fs:SetPoint("CENTER", b, "CENTER", x, 0)
+        end
+        if select(2, g:GetPoint(1)) ~= fs then
+            g:ClearAllPoints()
+            g:SetPoint("RIGHT", fs, "LEFT", -3, 0)
+        end
+        g:Show()
+    else
+        g:Hide()
+    end
+    craftApplying = false
+end
 local function RefreshCraft()
     local page = not InCombatLockdown() and CraftPage()
     for _, key in ipairs({ "CreateAllButton", "CreateButton" }) do
@@ -1016,6 +1046,7 @@ local function RefreshCraft()
             and _G.ProfessionsFrame.CraftingPage[key]
         if b then
             local fs = b.GetFontString and b:GetFontString()
+            local hold = key == "CreateAllButton"
             if page then
                 if not craftSaved[b] then
                     local pts = {}
@@ -1023,29 +1054,26 @@ local function RefreshCraft()
                     craftSaved[b] = { width = b:GetWidth(), font = pts }
                     NS.navIgnored[b] = true
                 end
-                if math.abs(b:GetWidth() - 130) > 0.5 then b:SetWidth(130) end
-                local g = CraftGlyph(b, key == "CreateAllButton")
-                local size = math.floor(b:GetHeight() * 0.8)
-                g:SetSize(size, size)
-                if b:IsEnabled() and fs then
-                    fs:ClearAllPoints()
-                    fs:SetPoint("CENTER", b, "CENTER", (size + 3) * 0.5, 0)
-                    g:ClearAllPoints()
-                    g:SetPoint("RIGHT", fs, "LEFT", -3, 0)
-                    g:Show()
-                else
-                    g:Hide()
+                if not craftHooked[b] then
+                    craftHooked[b] = true
+                    local function again() ApplyCraft(b, hold) end
+                    hooksecurefunc(b, "SetWidth", again)
+                    hooksecurefunc(b, "SetText", again)
+                    hooksecurefunc(b, "SetEnabled", again)
+                    hooksecurefunc(b, "Enable", again)
+                    hooksecurefunc(b, "Disable", again)
                 end
+                ApplyCraft(b, hold)
             elseif craftSaved[b] then
                 local saved = craftSaved[b]
                 if not InCombatLockdown() then
+                    craftSaved[b] = nil         -- first: the post hooks re-apply only while saved
+                    NS.navIgnored[b] = nil
                     b:SetWidth(saved.width)
                     if fs and #saved.font > 0 then
                         fs:ClearAllPoints()
                         for _, p in ipairs(saved.font) do fs:SetPoint(unpack(p)) end
                     end
-                    craftSaved[b] = nil
-                    NS.navIgnored[b] = nil
                 end
                 if craftGlyphs[b] then craftGlyphs[b]:Hide() end
             end
@@ -1054,6 +1082,15 @@ local function RefreshCraft()
     if header and not InCombatLockdown() and (header:GetAttribute("craftjob") == 1) ~= (page and true or false) then
         header:SetAttribute("craftjob", page and 1 or 0)
         if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
+        -- TEMPORARY (test branch): each switch of the crafting layout, VeritasUI_GamepadDB.viewTrace (a flicker
+        -- from the layout switching on and off would show as a run of lines).
+        local db = _G.VeritasUI_GamepadDB
+        if db then
+            db.viewTrace = db.viewTrace or {}
+            table.insert(db.viewTrace, ("%s craft layout %s (focus %s, controller to %s)"):format(date("%H:%M:%S"),
+                page and "on" or "off", tostring(focus and focus:GetDebugName()), uiOff and "game" or "window"))
+            if #db.viewTrace > 30 then table.remove(db.viewTrace, 1) end
+        end
     end
 end
 NS.RefreshCraft = RefreshCraft
