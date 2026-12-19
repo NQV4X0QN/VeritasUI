@@ -1108,8 +1108,24 @@ local function ClickCraft(key)
         return true
     end
 end
-local function StopRepeat()
-    pcall(C_TradeSkillUI.StopRecipeRepeat)
+-- TEMPORARY (test branch, owner 2026-12-19 on f3511fe: a short tap still made several): what the stop did,
+-- VeritasUI_GamepadDB.craftTrace.
+local function CraftTrace(line)
+    local db = _G.VeritasUI_GamepadDB
+    if not db then return end
+    db.craftTrace = db.craftTrace or {}
+    table.insert(db.craftTrace, date("%H:%M:%S ") .. line)
+    if #db.craftTrace > 30 then table.remove(db.craftTrace, 1) end
+end
+local function Repeating()
+    local ok, r = pcall(C_TradeSkillUI.IsRecipeRepeating)
+    return ok and tostring(r) or "err"
+end
+local function StopRepeat(why)
+    local before = Repeating()
+    local ok, err = pcall(C_TradeSkillUI.StopRecipeRepeat)
+    CraftTrace(("stop (%s): ok=%s err=%s repeating %s -> %s"):format(why, tostring(ok), tostring(err), before,
+        Repeating()))
     craftWant, craftStarts = nil, 0
 end
 -- Forever's hold makes all the moment the hold time is reached, from its own secure binding code. Here a craft has
@@ -1123,18 +1139,21 @@ end
 local craftWatch = CreateFrame("Frame")
 craftWatch:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
 craftWatch:SetScript("OnEvent", function()
+    CraftTrace(("cast start (want %s, starts %s)"):format(tostring(craftWant), tostring(craftStarts)))
     if not craftWant then return end
     craftStarts = (craftStarts or 0) + 1
-    if craftStarts >= craftWant then StopRepeat() end
+    if craftStarts >= craftWant then StopRepeat("cast " .. craftStarts) end
 end)
 craftButton:SetScript("OnClick", function(_, _, down)
     if down then
         craftDownAt, craftWant, craftStarts = GetTime(), nil, 0
         craftAll = ClickCraft("CreateAllButton")
         if not craftAll then ClickCraft("CreateButton") end
+        CraftTrace(("down: all=%s repeating=%s"):format(tostring(craftAll), Repeating()))
     elseif craftDownAt then
         local held = GetTime() - craftDownAt
         craftDownAt = nil
+        CraftTrace(("up after %.2f s"):format(held))
         if craftAll and held < CRAFT_HOLD then
             local page = CraftPage()
             local box = page and page.CreateMultipleInputBox
@@ -1142,7 +1161,8 @@ craftButton:SetScript("OnClick", function(_, _, down)
             craftWant = math.max(1, want)
             -- The first craft's cast began with the press (counted 1 if it has started already).
             if pcall(function() assert(UnitCastingInfo("player")) end) then craftStarts = 1 end
-            if craftStarts >= craftWant then StopRepeat() end
+            CraftTrace(("tap: want %d, casting now %s"):format(craftWant, tostring(craftStarts == 1)))
+            if craftStarts >= craftWant then StopRepeat("release") end
         end
     end
 end)
