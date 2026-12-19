@@ -406,7 +406,8 @@ end
 -- button (owner 2026-12-17: a window opened with the arrow on its close button or its help button).
 local function IsCornerButton(b)
     local name = b:GetDebugName() or ""
-    if name:find("[Cc]lose") or name:find("Tutorial") or name:find("HelpButton") or name:find("HelpPlate") then
+    if name:find("[Cc]lose") or name:find("Tutorial") or name:find("HelpButton") or name:find("HelpPlate")
+        or name:find("MaximizeMinimize") then
         return true
     end
     return b.mainHelpPlateButtonTooltipText ~= nil or b.helpPlate ~= nil   -- MainHelpPlateButton (HelpPlate.xml)
@@ -458,25 +459,53 @@ local function TargetButton(w, list)
     end
     -- A profession opens on the first recipe of its list, not a header or a corner button (owner 2026-12-18:
     -- "should start on the first item in the left panel list", Magical Mulch under the Mulch header). Rows are
-    -- ScrollBox frames whose tree node data has recipeInfo (headers: categoryInfo; Blizzard_ProfessionsRecipeList.lua).
+    -- ScrollBox frames whose element data has data.recipeInfo (headers: categoryInfo; Blizzard_ProfessionsRecipeList
+    -- .lua:359-360). 0125aa2 started on the window's shrink button instead: this one matches any row inside the
+    -- list's ScrollBox, reads the data both ways, and traces what it found (TEMPORARY, db.viewTrace).
     local pf = _G.ProfessionsFrame
     local rl = pf and w == pf and pf.CraftingPage and pf.CraftingPage.RecipeList
     if rl and rl.ScrollBox then
-        local target = rl.ScrollBox.ScrollTarget or rl.ScrollBox
-        return FirstOf(list, function(b)
-            if b:GetParent() ~= target or not b.GetElementData then return false end
+        local inList, recipes = 0, 0
+        local pick = FirstOf(list, function(b)
+            local p = b:GetParent()
+            while p and p ~= rl.ScrollBox and p ~= w do p = p:GetParent() end
+            if p ~= rl.ScrollBox or not b.GetElementData then return false end
+            inList = inList + 1
             local ok, node = pcall(b.GetElementData, b)
-            local data = ok and node and node.GetData and node:GetData()
-            return type(data) == "table" and data.recipeInfo ~= nil
+            if not ok or type(node) ~= "table" then return false end
+            local data = node.data or (node.GetData and node:GetData())
+            local isRecipe = type(data) == "table" and data.recipeInfo ~= nil
+            if isRecipe then recipes = recipes + 1 end
+            return isRecipe
         end)
+        local db = _G.VeritasUI_GamepadDB
+        if db then
+            db.viewTrace = db.viewTrace or {}
+            table.insert(db.viewTrace, date("%H:%M:%S ")
+                .. ("profession start: %d buttons, %d in list, %d recipes, pick %s")
+                :format(#list, inList, recipes, tostring(pick and pick:GetDebugName())))
+            if #db.viewTrace > 20 then table.remove(db.viewTrace, 1) end
+        end
+        return pick
     end
 end
 local function StartButton(w, list)
     local last = w and lastButton[w]
-    if last and Contains(list, last) then return last end
+    -- TEMPORARY (test branch): which window and which rule picked the start, db.viewTrace.
+    local db = _G.VeritasUI_GamepadDB
+    local function T(how, b)
+        if db and w and (w:GetDebugName() or ""):find("Profession") then
+            db.viewTrace = db.viewTrace or {}
+            table.insert(db.viewTrace, date("%H:%M:%S ") .. ("start in %s by %s: %s"):format(w:GetDebugName(), how,
+                tostring(b and b:GetDebugName())))
+            if #db.viewTrace > 20 then table.remove(db.viewTrace, 1) end
+        end
+        return b
+    end
+    if last and Contains(list, last) then return T("last", last) end
     local target = w and TargetButton(w, list)
-    if target and Contains(list, target) then return target end
-    return FirstButton(list)
+    if target and Contains(list, target) then return T("target", target) end
+    return T("first", FirstButton(list))
 end
 
 -- Nearest button in a direction: within a 60 degree-ish cone first, by distance along the direction plus twice the
@@ -804,7 +833,7 @@ local SEARCHES = {
     { box = function()
         local p = _G.ProfessionsFrame
         return p and p.CraftingPage and p.CraftingPage.RecipeList and p.CraftingPage.RecipeList.SearchBox
-    end, size = 28, x = -8, center = true },
+    end, size = 28, x = -8 },
 }
 
 local function Inside(f, w)
@@ -846,9 +875,12 @@ local function RefreshSearchGlyph(show)
     searchGlyph:SetSize(s.size, s.size)
     searchGlyph:SetFrameLevel(box:GetFrameLevel() + 5)
     searchGlyph:ClearAllPoints()
-    if s.center then
-        -- Forever's spot (left of the box) is outside Retail's professions window, whose box starts at the window's
-        -- edge; owner 2026-12-18: in the middle of the box instead.
+    -- Forever's spot, left of the box, unless that falls outside the window (Retail's professions box starts at the
+    -- window's edge): then the middle of the box (owner 2026-12-18: only where there is no room).
+    local scale = box:GetEffectiveScale()
+    local glyphLeft = ((box:GetLeft() or 0) + s.x - s.size) * scale
+    local windowLeft = (focus and focus:GetLeft() or 0) * (focus and focus:GetEffectiveScale() or 1)
+    if glyphLeft < windowLeft then
         searchGlyph:SetPoint("CENTER", box, "CENTER")
     else
         searchGlyph:SetPoint("RIGHT", box, "LEFT", s.x, 0)
