@@ -170,6 +170,47 @@ local function OpenWindows()
     return list
 end
 
+-- Window chrome. Forever's gamepad setup of each window hides its close button and its expand / shrink button --
+-- Circle closes the window instead (e.g. Blizzard_WorldMap.lua:1284-1286 CloseButton + MaximizeMinimizeFrame,
+-- Blizzard_ProfessionsFrame.lua:1106, ContainerFrame.lua:3083, CharacterFrame.lua:679, MerchantFrame.lua:1323; about
+-- 30 windows). Owner 2026-12-19: on all windows while the Gamepad UI is on. Popups keep theirs (Forever's
+-- GameDialog.lua:188 shows it when the dialog asks for one). Checked every look: some windows show them again
+-- themselves (Blizzard_ProfessionsFrame.lua:413 on a tab change). Only what was hidden here is shown again.
+local chromeHidden = {}
+local function IsChrome(f, wname)
+    local name = f:GetDebugName() or ""
+    local last = name:match("([^%.]+)$") or name
+    return last == "CloseButton" or last == "MaximizeMinimize" or last == "MaximizeMinimizeFrame"
+        or (wname ~= "" and (last == wname .. "CloseButton"))
+end
+local function HideChrome(windows)
+    for _, w in ipairs(windows) do
+        local wname = w:GetName() or ""
+        if not wname:match("^StaticPopup%d$") and not NS.navMenus[w] then
+            local function walk(f, depth)
+                if depth > 3 then return end
+                for _, c in ipairs({ f:GetChildren() }) do
+                    if not (c.IsForbidden and c:IsForbidden()) then
+                        if IsChrome(c, wname) then
+                            if c:IsShown() then
+                                c:Hide()
+                                chromeHidden[c] = true
+                            end
+                        else
+                            walk(c, depth + 1)
+                        end
+                    end
+                end
+            end
+            walk(w, 0)
+        end
+    end
+end
+local function RestoreChrome()
+    for f in pairs(chromeHidden) do pcall(f.Show, f) end
+    chromeHidden = {}
+end
+
 -- Seen: its centre inside every ancestor that clips its children (a scroll list's window), and on screen. Owner
 -- 2026-12-16 on 5fabfbc: rows a list had scrolled out of view are still IsVisible(), so Down walked off the window.
 local function Seen(f)
@@ -423,6 +464,26 @@ local function FirstButton(list)
     return best
 end
 
+-- A window with no button of its own to start on starts top-left, as Forever's SelectFirstButton falls back to
+-- FindTopLeftButton (SmartNavigation.lua:956, :1711-1745). Forever's loop keeps a button only if it is both left of
+-- and above the one kept so far, which depends on the order buttons were registered; here it is the button whose
+-- top-left corner is nearest the window's own (owner 2026-12-19: the professions window opens on its first list row,
+-- the header, as in Forever -- not on the top-right tiles Retail's window adds).
+local function TopLeftButton(w, list)
+    local wl, wt = w:GetLeft(), w:GetTop()
+    if not (wl and wt) then return FirstButton(list) end
+    local best, bestD
+    for _, b in ipairs(list) do
+        local l, t = b:GetLeft(), b:GetTop()
+        if l and t and not IsCornerButton(b) then
+            local dx, dy = l - wl, wt - t
+            local d = dx * dx + dy * dy
+            if not bestD or d < bestD then best, bestD = b, d end
+        end
+    end
+    return best
+end
+
 -- Where the arrow starts in a window, as Forever's SmartNavigation picks it (SmartNavigation.lua:949-964
 -- SelectFirstButton): the window's last button if it is still there, else the button the window names for itself
 -- (SetTargetButtonForFrame), else the first button. Forever's Options names its selected category
@@ -457,55 +518,13 @@ local function TargetButton(w, list)
             if ok2 then return b end
         end
     end
-    -- A profession opens on the first recipe of its list, not a header or a corner button (owner 2026-12-18:
-    -- "should start on the first item in the left panel list", Magical Mulch under the Mulch header). Rows are
-    -- ScrollBox frames whose element data has data.recipeInfo (headers: categoryInfo; Blizzard_ProfessionsRecipeList
-    -- .lua:359-360). 0125aa2 started on the window's shrink button instead: this one matches any row inside the
-    -- list's ScrollBox, reads the data both ways, and traces what it found (TEMPORARY, db.viewTrace).
-    local pf = _G.ProfessionsFrame
-    local rl = pf and w == pf and pf.CraftingPage and pf.CraftingPage.RecipeList
-    if rl and rl.ScrollBox then
-        local inList, recipes = 0, 0
-        local pick = FirstOf(list, function(b)
-            local p = b:GetParent()
-            while p and p ~= rl.ScrollBox and p ~= w do p = p:GetParent() end
-            if p ~= rl.ScrollBox or not b.GetElementData then return false end
-            inList = inList + 1
-            local ok, node = pcall(b.GetElementData, b)
-            if not ok or type(node) ~= "table" then return false end
-            local data = node.data or (node.GetData and node:GetData())
-            local isRecipe = type(data) == "table" and data.recipeInfo ~= nil
-            if isRecipe then recipes = recipes + 1 end
-            return isRecipe
-        end)
-        local db = _G.VeritasUI_GamepadDB
-        if db then
-            db.viewTrace = db.viewTrace or {}
-            table.insert(db.viewTrace, date("%H:%M:%S ")
-                .. ("profession start: %d buttons, %d in list, %d recipes, pick %s")
-                :format(#list, inList, recipes, tostring(pick and pick:GetDebugName())))
-            if #db.viewTrace > 20 then table.remove(db.viewTrace, 1) end
-        end
-        return pick
-    end
 end
 local function StartButton(w, list)
     local last = w and lastButton[w]
-    -- TEMPORARY (test branch): which window and which rule picked the start, db.viewTrace.
-    local db = _G.VeritasUI_GamepadDB
-    local function T(how, b)
-        if db and w and (w:GetDebugName() or ""):find("Profession") then
-            db.viewTrace = db.viewTrace or {}
-            table.insert(db.viewTrace, date("%H:%M:%S ") .. ("start in %s by %s: %s"):format(w:GetDebugName(), how,
-                tostring(b and b:GetDebugName())))
-            if #db.viewTrace > 20 then table.remove(db.viewTrace, 1) end
-        end
-        return b
-    end
-    if last and Contains(list, last) then return T("last", last) end
+    if last and Contains(list, last) then return last end
     local target = w and TargetButton(w, list)
-    if target and Contains(list, target) then return T("target", target) end
-    return T("first", FirstButton(list))
+    if target and Contains(list, target) then return target end
+    return w and TopLeftButton(w, list) or FirstButton(list)
 end
 
 -- Nearest button in a direction: within a 60 degree-ish cone first, by distance along the direction plus twice the
@@ -827,15 +846,12 @@ end
 --     18 x 18, RIGHT to the box's LEFT -7.
 --   * Professions: View selects the recipe search box and puts the cursor in it, unless it is already the selected
 --     button -- then View is the focus toggle again (Blizzard_ProfessionsFrame.lua:986-996, :1036-1039); glyph
---     Blizzard_ProfessionsRecipeList.xml:63-71 GamepadFocusIcon, 28 x 28, RIGHT to the box's LEFT -8.
-local SEARCHES = {
-    { box = function() return _G.BagItemSearchBox end, size = 18, x = -7, bags = true },
-    { box = function()
-        local p = _G.ProfessionsFrame
-        return p and p.CraftingPage and p.CraftingPage.RecipeList and p.CraftingPage.RecipeList.SearchBox
-    end, size = 28, x = -8 },
-}
-
+--     Blizzard_ProfessionsRecipeList.xml:63-71 GamepadFocusIcon, 28 x 28, RIGHT to the box's LEFT -8. Forever moves the
+--     box right to make room (Blizzard_ProfessionsFrame.lua:1122-1124: TOPLEFT of the list 42, -8; Retail's own
+--     anchor is 13, -8, Blizzard_ProfessionsRecipeList.xml:58-59, RIGHT to the Filter dropdown's LEFT -4).
+-- A box with no Forever position whose glyph would fall outside the window is narrowed from the left just enough
+-- (owner 2026-12-19: make the box narrower, never put the glyph in it). Moved boxes get their own anchors back when
+-- the Gamepad UI goes off.
 local function Inside(f, w)
     local p = f:GetParent()
     while p and p ~= UIParent do
@@ -843,6 +859,69 @@ local function Inside(f, w)
         p = p:GetParent()
     end
     return false
+end
+
+local SEARCHES = {
+    { box = function() return _G.BagItemSearchBox end, size = 18, x = -7, bags = true },
+    { box = function()
+        local p = _G.ProfessionsFrame
+        return p and p.CraftingPage and p.CraftingPage.RecipeList and p.CraftingPage.RecipeList.SearchBox
+    end, size = 28, x = -8, room = function(box)
+        local list = box:GetParent()
+        box:SetPoint("TOPLEFT", list, "TOPLEFT", 42, -8)
+        if list.FilterDropdown then box:SetPoint("RIGHT", list.FilterDropdown, "LEFT", -4, 0) end
+    end },
+}
+
+local movedBoxes = {}       -- box -> its own anchors, as GetPoint returned them
+local function SavePoints(box)
+    if movedBoxes[box] then return end
+    local pts = {}
+    for i = 1, box:GetNumPoints() do pts[i] = { box:GetPoint(i) } end
+    movedBoxes[box] = pts
+end
+function NS.RestoreSearchBoxes()
+    if InCombatLockdown() then return end
+    for box, pts in pairs(movedBoxes) do
+        box:ClearAllPoints()
+        for _, p in ipairs(pts) do box:SetPoint(unpack(p)) end
+    end
+    movedBoxes = {}
+end
+
+-- Room for the glyph left of the box, inside its window: Forever's position where it has one, else the box's left
+-- edge moved right by what is missing. Applied every look while the box shows, as Forever moves its boxes for as long
+-- as the gamepad UI is on (a window may lay its box out again).
+local function MakeRoom(s, box, w)
+    if InCombatLockdown() or not w then return end
+    local scale = box:GetEffectiveScale()
+    local need = (w:GetLeft() or 0) * w:GetEffectiveScale() / scale - ((box:GetLeft() or 0) + s.x - s.size)
+    if s.room then
+        if movedBoxes[box] and need <= 0.5 then return end
+        SavePoints(box)
+        box:ClearAllPoints()
+        s.room(box)
+        return
+    end
+    if need <= 0.5 then return end
+    SavePoints(box)
+    local pts = {}
+    for i = 1, box:GetNumPoints() do pts[i] = { box:GetPoint(i) } end
+    box:ClearAllPoints()
+    for _, p in ipairs(pts) do
+        if p[1]:find("LEFT") then p[4] = (p[4] or 0) + need end
+        box:SetPoint(unpack(p))
+    end
+end
+local function MakeRoomAll(windows)
+    for _, s in ipairs(SEARCHES) do
+        local box = s.box()
+        if box and box:IsVisible() then
+            for _, w in ipairs(windows) do
+                if Inside(box, w) then MakeRoom(s, box, w) break end
+            end
+        end
+    end
 end
 
 -- The search job of the window the navigator holds: its spec and box, or nil.
@@ -874,17 +953,9 @@ local function RefreshSearchGlyph(show)
     searchGlyph:SetParent(box)
     searchGlyph:SetSize(s.size, s.size)
     searchGlyph:SetFrameLevel(box:GetFrameLevel() + 5)
+    MakeRoom(s, box, focus)
     searchGlyph:ClearAllPoints()
-    -- Forever's spot, left of the box, unless that falls outside the window (Retail's professions box starts at the
-    -- window's edge): then the middle of the box (owner 2026-12-18: only where there is no room).
-    local scale = box:GetEffectiveScale()
-    local glyphLeft = ((box:GetLeft() or 0) + s.x - s.size) * scale
-    local windowLeft = (focus and focus:GetLeft() or 0) * (focus and focus:GetEffectiveScale() or 1)
-    if glyphLeft < windowLeft then
-        searchGlyph:SetPoint("CENTER", box, "CENTER")
-    else
-        searchGlyph:SetPoint("RIGHT", box, "LEFT", s.x, 0)
-    end
+    searchGlyph:SetPoint("RIGHT", box, "LEFT", s.x, 0)
     searchGlyph:Show()
 end
 NS.RefreshSearchGlyph = RefreshSearchGlyph
@@ -1212,6 +1283,8 @@ watch:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + dt
     if elapsed < 0.1 or InCombatLockdown() then return end
     elapsed = 0
+    HideChrome(OpenWindows())
+    MakeRoomAll(OpenWindows())
     UpdateFocus()
     local list = Candidates(focus)
     if #list == 0 then
@@ -1242,6 +1315,10 @@ watch:SetScript("OnUpdate", function(_, dt)
         if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, false) end
         RefreshSearchGlyph(false)
         SetSearching(false)
+        -- No typing cursor left in a search box of a window the controller has left (owner's Forever screenshot
+        -- 2026-12-19, out of focus: the box shows no cursor; ours kept it).
+        local _, sbox = SearchJob()
+        if sbox and sbox:HasFocus() then sbox:ClearFocus() end
         return
     end
     NS.navWindow = focus        -- the window the navigator holds (Glue/Prompts.lua: chat gives way to it)
@@ -1305,6 +1382,8 @@ function NS.SetNavPath(on)
         if NS.RefreshNavFooter then NS.RefreshNavFooter(nil) end
         if NS.RefreshFocusArt then NS.RefreshFocusArt(nil) end
         RefreshSearchGlyph(false)
+        RestoreChrome()
+        if NS.RestoreSearchBoxes then NS.RestoreSearchBoxes() end
         focus, known = nil, {}
     end
 end
