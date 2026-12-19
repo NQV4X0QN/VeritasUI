@@ -412,6 +412,11 @@ header:SetAttribute("apply", [[
                 self:SetBindingClick(true, m .. "PADDDOWN", "VUIGP_NavDown", "LeftButton")
                 self:SetBindingClick(true, m .. "PAD1", "VUIGP_NavClick", "LeftButton")
                 self:SetBindingClick(true, m .. "PAD3", "VUIGP_NavClick", "RightButton")
+                -- Professions: Square is Create / hold Create All (Glue/Nav.lua VUIGP_NavCraft, Forever's
+                -- CreateTapOrHoldPromptedBinding on GAMEPAD_FACE_LEFT).
+                if self:GetAttribute("craftjob") == 1 then
+                    self:SetBindingClick(true, m .. "PAD3", "VUIGP_NavCraft", "LeftButton")
+                end
                 -- Typing in a window's search box (Glue/Nav.lua, Forever's search footer: ContainerFrame.lua
                 -- 3386-3427): Square clears it, Circle and L2 leave it (Back); A and the D-pad do nothing -- Forever
                 -- suspends the window while the box has focus, and a press must not jump or cast while typing.

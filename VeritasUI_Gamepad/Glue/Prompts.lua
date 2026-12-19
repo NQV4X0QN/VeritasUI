@@ -24,7 +24,7 @@ local _, NS = ...
 -- luacheck: globals CONTEXT_ACTION_LABEL_BUY GameMenuFrame MerchantFrame FRAME_ACTION_CLOSE
 -- luacheck: globals GAMEPAD_PROMPT_DIVIDER_SLASH VUIGP_InputDeviceIconVariant
 -- luacheck: globals GAMEPAD_MENU_LEFT GAMEPAD_TRIGGER_LEFT GAMEPAD_TRIGGER_RIGHT
--- luacheck: globals SEARCH NARRATION_OBJECT_CLEAR_BUTTON BACK
+-- luacheck: globals SEARCH NARRATION_OBJECT_CLEAR_BUTTON BACK GAMEPAD_FACE_TOP CONTEXT_ACTION_LABEL_MORE_ACTIONS
 
 -- Glyphs ------------------------------------------------------------------------------------------------------------
 
@@ -73,13 +73,14 @@ end
 
 -- Footer ------------------------------------------------------------------------------------------------------------
 
-local function Prompt(key, label)
+local function Prompt(key, label, enabled, hold)
     return {
         GetInputIconTemplate = function() return VUIGP_InputPromptLegends.PromptTemplates.StandardOneIcon end,
         GetDisplayKeys = function() return { key } end,
         GetFooterBindingLabel = function() return label end,
-        IsFooterConditionMet = function() return true end,
-        IsFooterHoldPrompt = function() return false end,
+        -- false shows it dimmed (InputLegendPromptGroup.lua:118 showEnabled), hold with the hold ring (:124).
+        IsFooterConditionMet = function() return enabled ~= false end,
+        IsFooterHoldPrompt = function() return hold or false end,
     }
 end
 
@@ -117,6 +118,8 @@ end
 -- lays prompts out in the order their frames were made (InputLegendPromptGroup promptFramesAddOrder), so the frames
 -- are made in that order once, before any are shown (as PromptedBindingFooter RefreshInputLegend does).
 local ORDER = { "GAMEPAD_FACE_BOTTOM", "GAMEPAD_FACE_LEFT", "GAMEPAD_FACE_TOP", "GAMEPAD_FACE_RIGHT" }
+-- Forever's CONTEXT_ACTION_LABEL_CREATE_ALL (Forever GlobalStrings enUS); Retail has no such string.
+local CREATE_ALL_LABEL = _G.CONTEXT_ACTION_LABEL_CREATE_ALL or "Hold to Create All"
 
 local legend
 local shownKey
@@ -743,8 +746,14 @@ function NS.RefreshNavFooter(window, button, tabs, search)
     -- A search box with the typing cursor: Forever's search footer (ContainerFrame.lua:3400-3410: Select labelled
     -- Search, Clear on Square only with text, Back on Circle).
     local searchText = search and search:GetText() ~= ""
+    -- Professions' crafting page: Forever's crafting footer (Blizzard_ProfessionsFrame.lua:1061-1069 and the owner's
+    -- Forever screenshot 2026-12-19): Select, Square Hold to Create All (dimmed when nothing can be made), Triangle
+    -- More (dimmed: its menus are not built yet), Back.
+    local craft = not search and NS.navCraftPage and NS.navCraftPage()
+    local canCreate = craft and craft.CreateButton and craft.CreateButton:IsEnabled()
     local key = tostring(window) .. "|" .. (x or "") .. "|" .. back .. "|" .. tabKey .. "|"
         .. (search and (searchText and "search+" or "search") or "")
+        .. (craft and (canCreate and "craft+" or "craft") or "")
     if key == shownKey and legend and legend:IsShown() then return end
     if not legend then
         legend = VUIGP_InputPromptLegends.CreateInputLegend(UIParent, "VUIGP_NavFooterLegend", false)
@@ -758,6 +767,13 @@ function NS.RefreshNavFooter(window, button, tabs, search)
         prompts = { Prompt(GAMEPAD_FACE_BOTTOM, SEARCH) }
         if searchText then prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_LEFT, NARRATION_OBJECT_CLEAR_BUTTON) end
         prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_RIGHT, BACK)
+    elseif craft then
+        prompts = {
+            Prompt(GAMEPAD_FACE_BOTTOM, ACTION_LABEL_SELECT),
+            Prompt(GAMEPAD_FACE_LEFT, CREATE_ALL_LABEL, canCreate, true),
+            Prompt(GAMEPAD_FACE_TOP, CONTEXT_ACTION_LABEL_MORE_ACTIONS, false),
+            Prompt(GAMEPAD_FACE_RIGHT, back),
+        }
     else
         prompts = { Prompt(GAMEPAD_FACE_BOTTOM, ACTION_LABEL_SELECT) }
         if x then prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_LEFT, x) end

@@ -15,7 +15,7 @@
 local _, NS = ...
 -- luacheck: globals GetUIPanel GameMenuFrame UISpecialFrames ContainerFrameCombinedBags NUM_CONTAINER_FRAMES
 -- luacheck: globals GameTooltip GetNumBuybackItems issecurevariable GetCVarNumberOrDefault C_GamePad SetCVar
--- luacheck: globals ERROR_NO_FRAME_TO_FOCUS GAMEPAD_MENU_LEFT GAMEPAD_MENU_RIGHT
+-- luacheck: globals ERROR_NO_FRAME_TO_FOCUS GAMEPAD_MENU_LEFT GAMEPAD_MENU_RIGHT GAMEPAD_FACE_LEFT
 -- luacheck: globals ContainerFrameItemButton_CalculateItemTooltipAnchors GameTooltip_ShowCompareItem
 -- luacheck: globals EquipmentFlyout_SetTooltipAnchor ItemUtil IsGamePadCursorControlEnabled SetGamePadCursorControl
 
@@ -229,12 +229,16 @@ local function Seen(f)
     return x >= 0 and y >= 0 and x <= UIParent:GetRight() and y <= UIParent:GetTop()
 end
 
+-- Buttons the pointer never lands on, as Forever's SmartNavigation_MarkFrameIgnored (e.g. Create / Create All in
+-- professions, Blizzard_ProfessionsFrame.lua:1127-1128: Square presses them instead).
+NS.navIgnored = setmetatable({}, { __mode = "k" })
 local function Candidates(w)
     local out, seen = {}, {}
     local function walk(f, depth)
         if depth > 14 or #out >= 600 or seen[f] then return end
         seen[f] = true
         if (f.IsForbidden and f:IsForbidden()) or not f:IsVisible() then return end
+        if NS.navIgnored[f] then return end
         if f:IsObjectType("Button") then
             -- Disabled too, as Forever's (SmartNavigation_CanFocusFrame, Utility.lua:263-277, never asks): owner
             -- 2026-12-17, the Auction House's Scan button greys while it scans and the arrow was bumped off it.
@@ -981,6 +985,105 @@ menuJobButton:SetScript("OnClick", function()
     if dd and dd.SetMenuOpen and dd.IsMenuOpen then pcall(dd.SetMenuOpen, dd, not dd:IsMenuOpen()) end
 end)
 
+-- Professions crafting, as Forever's SetUpGamepadCraftingPageFooter / InitializeGamepad (Blizzard_ProfessionsFrame
+-- .lua:998-1055, 1124-1128): Square taps Create, held 0.5 s Create All (CreateTapOrHoldPromptedBinding); a Square
+-- glyph on each button (AddGamepadIconToButton, FrameReformUtility.lua: height x 0.8, RIGHT to the label's LEFT -3,
+-- label moved right by half the glyph; Create All's glyph is a hold glyph), shown while the button can be pressed;
+-- both buttons 130 wide and skipped by the pointer. Our own glyphs, placed the same way: Forever's helper replaces the
+-- buttons' OnEnable / OnDisable scripts, which from AddOn code would taint them. Put back when the Gamepad UI is off.
+local CRAFT_HOLD = 0.5
+local craftGlyphs, craftSaved = {}, {}
+local function CraftPage()
+    local pf = _G.ProfessionsFrame
+    local page = pf and pf.CraftingPage
+    if page and page:IsVisible() and focus == pf and not uiOff then return page end
+end
+NS.navCraftPage = CraftPage
+local function CraftGlyph(b, hold)
+    local g = craftGlyphs[b]
+    if not g then
+        g = CreateFrame("Frame", nil, b, "VUIGP_InputIconTextureFrameTemplate")
+        g:SetInputKey(GAMEPAD_FACE_LEFT)
+        if hold and g.SetIsHoldAction then g:SetIsHoldAction(true) end
+        craftGlyphs[b] = g
+    end
+    return g
+end
+local function RefreshCraft()
+    local page = not InCombatLockdown() and CraftPage()
+    for _, key in ipairs({ "CreateAllButton", "CreateButton" }) do
+        local b = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
+            and _G.ProfessionsFrame.CraftingPage[key]
+        if b then
+            local fs = b.GetFontString and b:GetFontString()
+            if page then
+                if not craftSaved[b] then
+                    local pts = {}
+                    for i = 1, fs and fs:GetNumPoints() or 0 do pts[i] = { fs:GetPoint(i) } end
+                    craftSaved[b] = { width = b:GetWidth(), font = pts }
+                    NS.navIgnored[b] = true
+                end
+                if math.abs(b:GetWidth() - 130) > 0.5 then b:SetWidth(130) end
+                local g = CraftGlyph(b, key == "CreateAllButton")
+                local size = math.floor(b:GetHeight() * 0.8)
+                g:SetSize(size, size)
+                if b:IsEnabled() and fs then
+                    fs:ClearAllPoints()
+                    fs:SetPoint("CENTER", b, "CENTER", (size + 3) * 0.5, 0)
+                    g:ClearAllPoints()
+                    g:SetPoint("RIGHT", fs, "LEFT", -3, 0)
+                    g:Show()
+                else
+                    g:Hide()
+                end
+            elseif craftSaved[b] then
+                local saved = craftSaved[b]
+                if not InCombatLockdown() then
+                    b:SetWidth(saved.width)
+                    if fs and #saved.font > 0 then
+                        fs:ClearAllPoints()
+                        for _, p in ipairs(saved.font) do fs:SetPoint(unpack(p)) end
+                    end
+                    craftSaved[b] = nil
+                    NS.navIgnored[b] = nil
+                end
+                if craftGlyphs[b] then craftGlyphs[b]:Hide() end
+            end
+        end
+    end
+    if header and not InCombatLockdown() and (header:GetAttribute("craftjob") == 1) ~= (page and true or false) then
+        header:SetAttribute("craftjob", page and 1 or 0)
+        if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
+    end
+end
+NS.RefreshCraft = RefreshCraft
+
+-- Square in professions (Press.lua apply binds it while "craftjob" is set): down and up both arrive.
+local craftButton = CreateFrame("Button", "VUIGP_NavCraft", header or UIParent)
+craftButton:RegisterForClicks("AnyDown", "AnyUp")
+local craftDown, craftToken, craftFired = false, 0, false
+local function ClickCraft(key)
+    local page = CraftPage()
+    local b = page and page[key]
+    if b and b:IsEnabled() then b:Click() end
+end
+craftButton:SetScript("OnClick", function(_, _, down)
+    if down then
+        craftDown, craftFired = true, false
+        craftToken = craftToken + 1
+        local token = craftToken
+        C_Timer.After(CRAFT_HOLD, function()
+            if craftDown and token == craftToken then
+                craftFired = true
+                ClickCraft("CreateAllButton")
+            end
+        end)
+    else
+        craftDown = false
+        if not craftFired then ClickCraft("CreateButton") end
+    end
+end)
+
 local searchGlyph
 local function RefreshSearchGlyph(show)
     local s, box = SearchJob()
@@ -1331,6 +1434,7 @@ watch:SetScript("OnUpdate", function(_, dt)
     elapsed = 0
     HideChrome(OpenWindows())
     MakeRoomAll(OpenWindows())
+    RefreshCraft()
     UpdateFocus()
     local list = Candidates(focus)
     if #list == 0 then
@@ -1443,6 +1547,7 @@ function NS.SetNavPath(on)
         RestoreChrome()
         if NS.RestoreSearchBoxes then NS.RestoreSearchBoxes() end
         focus, known = nil, {}
+        RefreshCraft()
     end
 end
 
