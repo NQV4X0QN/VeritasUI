@@ -15,7 +15,7 @@
 local _, NS = ...
 -- luacheck: globals GetUIPanel GameMenuFrame UISpecialFrames ContainerFrameCombinedBags NUM_CONTAINER_FRAMES
 -- luacheck: globals GameTooltip GetNumBuybackItems issecurevariable GetCVarNumberOrDefault C_GamePad SetCVar
--- luacheck: globals ERROR_NO_FRAME_TO_FOCUS GAMEPAD_MENU_LEFT
+-- luacheck: globals ERROR_NO_FRAME_TO_FOCUS GAMEPAD_MENU_LEFT GAMEPAD_MENU_RIGHT
 -- luacheck: globals ContainerFrameItemButton_CalculateItemTooltipAnchors GameTooltip_ShowCompareItem
 -- luacheck: globals EquipmentFlyout_SetTooltipAnchor ItemUtil IsGamePadCursorControlEnabled SetGamePadCursorControl
 
@@ -867,10 +867,17 @@ local SEARCHES = {
         local p = _G.ProfessionsFrame
         return p and p.CraftingPage and p.CraftingPage.RecipeList and p.CraftingPage.RecipeList.SearchBox
     end, size = 28, x = -8, room = function(box)
+        -- Forever, Blizzard_ProfessionsFrame.lua:1122-1124: TOPLEFT 42, -8 of the list; RIGHT to the Filter
+        -- dropdown's Menu glyph (FilterDropdown.GamepadFocusIcon, Blizzard_ProfessionsRecipeList.xml:39-49: 28 x 28,
+        -- RIGHT to the dropdown's LEFT -2) LEFT -2.
         local list = box:GetParent()
         box:SetPoint("TOPLEFT", list, "TOPLEFT", 42, -8)
-        if list.FilterDropdown then box:SetPoint("RIGHT", list.FilterDropdown, "LEFT", -4, 0) end
-    end },
+        local glyph = NS.MenuJobGlyph and NS.MenuJobGlyph(list.FilterDropdown)
+        if glyph then box:SetPoint("RIGHT", glyph, "LEFT", -2, 0) end
+    end,
+    -- Menu (Options) opens the Filter menu while the window holds the controller (Blizzard_ProfessionsFrame.lua
+    -- 982-985 OpenFilter, :1032 GAMEPAD_MENU_RIGHT).
+    menu = function(box) return box:GetParent().FilterDropdown end },
 }
 
 local movedBoxes = {}       -- box -> its own anchors, as GetPoint returned them
@@ -938,9 +945,47 @@ local function BagSearchWindow()
     return s and s.bags and box or nil
 end
 
+-- The Menu (Options) glyph of a window whose Menu has a job, Forever's FilterDropdown.GamepadFocusIcon: 28 x 28,
+-- RIGHT to the dropdown's LEFT -2 (Blizzard_ProfessionsRecipeList.xml:39-49). Created at the dropdown so the search
+-- box can be anchored to it as Forever's is; shown while the window holds the controller.
+local menuGlyph
+function NS.MenuJobGlyph(dropdown)
+    if not dropdown then return end
+    if not menuGlyph then
+        menuGlyph = CreateFrame("Frame", nil, dropdown, "VUIGP_InputIconTextureFrameTemplate")
+        menuGlyph:SetSize(28, 28)
+        menuGlyph:EnableDropShadow()
+        menuGlyph:SetInputKey(GAMEPAD_MENU_RIGHT)
+        menuGlyph:Hide()
+    end
+    if menuGlyph:GetParent() ~= dropdown then menuGlyph:SetParent(dropdown) end
+    menuGlyph:ClearAllPoints()
+    menuGlyph:SetPoint("RIGHT", dropdown, "LEFT", -2, 0)
+    menuGlyph:SetFrameLevel(dropdown:GetFrameLevel() + 5)
+    return menuGlyph
+end
+
+-- Press.lua apply gives Menu to VUIGP_NavMenuJob while "menujob" is set.
+local function SetMenuJob(on)
+    if not header or InCombatLockdown() then return end
+    if (header:GetAttribute("menujob") == 1) == on then return end
+    header:SetAttribute("menujob", on and 1 or 0)
+    if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
+end
+local menuJobButton = CreateFrame("Button", "VUIGP_NavMenuJob", header or UIParent)
+menuJobButton:SetScript("OnClick", function()
+    local s, box = SearchJob()
+    local dd = s and s.menu and s.menu(box)
+    -- What the mouse's press does on a dropdown (DropdownButton.lua:100-106 OnMouseDown_Intrinsic).
+    if dd and dd.SetMenuOpen and dd.IsMenuOpen then pcall(dd.SetMenuOpen, dd, not dd:IsMenuOpen()) end
+end)
+
 local searchGlyph
 local function RefreshSearchGlyph(show)
     local s, box = SearchJob()
+    local dd = show and s and s.menu and s.menu(box)
+    if dd then NS.MenuJobGlyph(dd):Show() elseif menuGlyph then menuGlyph:Hide() end
+    SetMenuJob(dd and true or false)
     if not (show and s) or (not s.bags and current == box) then
         if searchGlyph then searchGlyph:Hide() end
         return

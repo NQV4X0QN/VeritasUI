@@ -340,14 +340,8 @@ menuButton:SetScript("OnClick", function()
     if VUIGP_GamepadMode and VUIGP_GamepadMode.OpenRadial then VUIGP_GamepadMode.OpenRadial() end
 end)
 header:SetAttribute("_onstate-menu", [[
-    local mods = newtable("", "ALT-", "CTRL-", "SHIFT-", "ALT-CTRL-", "ALT-SHIFT-", "CTRL-SHIFT-", "ALT-CTRL-SHIFT-")
-    for n = 1, 8 do
-        if newstate == "radial" then
-            self:SetBindingClick(true, mods[n] .. "PADFORWARD", "VUIGP_PressMenu", "LeftButton")
-        else
-            self:SetBinding(true, mods[n] .. "PADFORWARD", "TOGGLEGAMEMENU")
-        end
-    end
+    self:SetAttribute("menustate", newstate)
+    self:RunAttribute("apply")
 ]])
 
 header:SetAttribute("apply", [[
@@ -442,6 +436,19 @@ header:SetAttribute("apply", [[
     -- Glue/Nav.lua VUIGP_NavFocus gives the controller to the game or takes it back, or says there is no window.
     for n = 1, 8 do
         self:SetBindingClick(true, mods[n] .. "PADBACK", "VUIGP_NavFocus", "PADBACK")
+    end
+    -- Menu (PADFORWARD): Forever's main menu radial out of combat, the game menu in combat (menu state driver). A
+    -- window that gives Menu its own job while it holds the controller -- professions: open the Filter menu,
+    -- Blizzard_ProfessionsFrame.lua:982-985 / :1032 (GAMEPAD_MENU_RIGHT) -- gets it instead (Glue/Nav.lua, "menujob").
+    local menu = self:GetAttribute("menustate")
+    for n = 1, 8 do
+        if menu == "radial" and nav and self:GetAttribute("menujob") == 1 then
+            self:SetBindingClick(true, mods[n] .. "PADFORWARD", "VUIGP_NavMenuJob", "LeftButton")
+        elseif menu == "radial" then
+            self:SetBindingClick(true, mods[n] .. "PADFORWARD", "VUIGP_PressMenu", "LeftButton")
+        elseif menu then
+            self:SetBinding(true, mods[n] .. "PADFORWARD", "TOGGLEGAMEMENU")
+        end
     end
     -- The class action radial (Glue/Radial.lua) opens on R1+R2; it watches R2 here.
     if self:GetAttribute("radialcheck") then self:RunAttribute("radialcheck") end
