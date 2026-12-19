@@ -266,9 +266,10 @@ header:SetAttribute("_onstate-lshoulder", [[
 -- InputUtil.IsGamepadUIEnabled, which Retail never turns on). First match closes first: VeritasUI's own Options
 -- dropdown list (Lib SettingsCoverDropdown.lua; closed with its own Close, so the list's state resets) before the
 -- window under it; VeritasUI's pick lists (Lib VUI.OpenPickList: Priority Rotation's slots, Advanced Options' rows)
--- the same way.
+-- the same way. The stack split window (professions' Set Amount opens it, Glue/Nav.lua) is one of these too: neither
+-- a UI panel nor in UISpecialFrames (Retail StackSplitFrame.xml:3); Forever's B cancels it.
 local CLOSE_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
-local MANUAL_CLOSE = { "VeritasUI_PickList", "VeritasUI_SettingsDropdownList", "TimeManagerFrame" }
+local MANUAL_CLOSE = { "VeritasUI_PickList", "VeritasUI_SettingsDropdownList", "StackSplitFrame", "TimeManagerFrame" }
 NS.manualWindows = MANUAL_CLOSE
 local function OpenManualWindow()
     for _, name in ipairs(MANUAL_CLOSE) do
@@ -446,6 +447,16 @@ header:SetAttribute("apply", [[
     -- window that gives Menu its own job while it holds the controller -- professions: open the Filter menu,
     -- Blizzard_ProfessionsFrame.lua:982-985 / :1032 (GAMEPAD_MENU_RIGHT) -- gets it instead (Glue/Nav.lua, "menujob").
     local menu = self:GetAttribute("menustate")
+    -- R3: the ping wheel (TOGGLEPINGLISTENER, set with the path), or professions' Set Amount while the crafting page
+    -- holds the controller (Forever: GAMEPAD_STICK_RIGHT_PRESS -> SetAmount, Blizzard_ProfessionsFrame.lua:1052-1053).
+    local amount = nav and self:GetAttribute("craftjob") == 1 and self:GetAttribute("craftamount") == 1
+    for n = 1, 8 do
+        if amount then
+            self:SetBindingClick(true, mods[n] .. "PADRSTICK", "VUIGP_NavSetAmount", "LeftButton")
+        else
+            self:SetBinding(true, mods[n] .. "PADRSTICK", "TOGGLEPINGLISTENER")
+        end
+    end
     for n = 1, 8 do
         if menu == "radial" and nav and self:GetAttribute("menujob") == 1 then
             self:SetBindingClick(true, mods[n] .. "PADFORWARD", "VUIGP_NavMenuJob", "LeftButton")
