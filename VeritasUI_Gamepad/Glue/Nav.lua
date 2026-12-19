@@ -519,13 +519,14 @@ local function TargetButton(w, list)
         end
     end
 end
-local function StartButton(w, list)
-    local last = w and lastButton[w]
+local function StartButton(w, list, noLast)
+    local last = not noLast and w and lastButton[w]
     if last and Contains(list, last) then return last end
     local target = w and TargetButton(w, list)
     if target and Contains(list, target) then return target end
     return w and TopLeftButton(w, list) or FirstButton(list)
 end
+local startPick         -- the start just picked by the look, re-picked while the window settles (see the look)
 
 -- Nearest button in a direction: within a 60 degree-ish cone first, by distance along the direction plus twice the
 -- sideways distance; if the cone is empty, anything on that side.
@@ -1382,7 +1383,19 @@ watch:SetScript("OnUpdate", function(_, dt)
     -- A window's search box stays selected once View put the pointer on it (professions), though it is not one of
     -- the navigator's buttons (Forever marks it smartNavigationIgnored and selects it by hand).
     if not current or not (Contains(list, current) or current == select(2, SearchJob())) then
-        Select(NS.navNearestInStickList and NS.navNearestInStickList() or StartButton(focus, list))
+        local remembered = lastButton[focus] and Contains(list, lastButton[focus])
+        local stickPick = NS.navNearestInStickList and NS.navNearestInStickList()
+        Select(stickPick or StartButton(focus, list))
+        startPick = not (remembered or stickPick) and { w = focus, b = current, untilT = GetTime() + 1 } or nil
+    elseif startPick and startPick.w == focus and startPick.b == current and GetTime() < startPick.untilT then
+        -- A window lays out its parts over its first moments (owner 2026-12-19 on 6e8742d: professions opened on its
+        -- Journal tab -- the recipe list was not in yet at the first look). Until the player moves, the start is
+        -- picked again for one second, so it lands where it would on the finished window.
+        local again = StartButton(focus, list, true)
+        if again and again ~= current then
+            Select(again)
+            startPick.b = current
+        end
     end
     SetActive(true)
     local list2 = ScrollList()
