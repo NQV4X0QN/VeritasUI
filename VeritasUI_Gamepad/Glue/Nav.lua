@@ -18,6 +18,7 @@ local _, NS = ...
 -- luacheck: globals ERROR_NO_FRAME_TO_FOCUS GAMEPAD_MENU_LEFT GAMEPAD_MENU_RIGHT GAMEPAD_FACE_LEFT
 -- luacheck: globals ContainerFrameItemButton_CalculateItemTooltipAnchors GameTooltip_ShowCompareItem
 -- luacheck: globals EquipmentFlyout_SetTooltipAnchor ItemUtil IsGamePadCursorControlEnabled SetGamePadCursorControl
+-- luacheck: globals UnitCastingInfo
 
 local PANEL_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
 
@@ -1098,23 +1099,51 @@ NS.RefreshCraft = RefreshCraft
 -- Square in professions (Press.lua apply binds it while "craftjob" is set): down and up both arrive.
 local craftButton = CreateFrame("Button", "VUIGP_NavCraft", header or UIParent)
 craftButton:RegisterForClicks("AnyDown", "AnyUp")
-local craftDownAt
+local craftDownAt, craftAll, craftWant, craftStarts
 local function ClickCraft(key)
     local page = CraftPage()
     local b = page and page[key]
-    if b and b:IsEnabled() then b:Click() end
+    if b and b:IsEnabled() then
+        b:Click()
+        return true
+    end
+end
+local function StopRepeat()
+    pcall(C_TradeSkillUI.StopRecipeRepeat)
+    craftWant, craftStarts = nil, 0
 end
 -- Forever's hold makes all the moment the hold time is reached, from its own secure binding code. Here a craft has
--- to come from the button press itself: made from a timer, Create All was refused ("Interface action failed because
--- of an AddOn", owner 2026-12-19 on 98bfe2f, while the tap's Create made one). So the press is decided on release:
--- held 0.5 s or more makes all, shorter makes one.
+-- to come from the button press itself: started from a timer, Create All was refused ("Interface action failed
+-- because of an AddOn", owner 2026-12-19 on 98bfe2f), and deciding on release left the player holding the button
+-- with nothing happening (owner on 988b7c0). EXPERIMENT: the press starts Create All at once (a press, so allowed);
+-- let go before 0.5 s and the repeat is stopped once the amount Create would have made has started
+-- (C_TradeSkillUI.StopRecipeRepeat; the amount box, 1 by default; casts counted on UNIT_SPELLCAST_START). Held 0.5 s
+-- or more: it runs to the end, as Forever's Create All. Unmeasured: StopRecipeRepeat from AddOn code; crafts with no
+-- cast time (several could finish inside 0.5 s).
+local craftWatch = CreateFrame("Frame")
+craftWatch:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
+craftWatch:SetScript("OnEvent", function()
+    if not craftWant then return end
+    craftStarts = (craftStarts or 0) + 1
+    if craftStarts >= craftWant then StopRepeat() end
+end)
 craftButton:SetScript("OnClick", function(_, _, down)
     if down then
-        craftDownAt = GetTime()
+        craftDownAt, craftWant, craftStarts = GetTime(), nil, 0
+        craftAll = ClickCraft("CreateAllButton")
+        if not craftAll then ClickCraft("CreateButton") end
     elseif craftDownAt then
         local held = GetTime() - craftDownAt
         craftDownAt = nil
-        ClickCraft(held >= CRAFT_HOLD and "CreateAllButton" or "CreateButton")
+        if craftAll and held < CRAFT_HOLD then
+            local page = CraftPage()
+            local box = page and page.CreateMultipleInputBox
+            local want = box and box.GetValue and tonumber(box:GetValue()) or 1
+            craftWant = math.max(1, want)
+            -- The first craft's cast began with the press (counted 1 if it has started already).
+            if pcall(function() assert(UnitCastingInfo("player")) end) then craftStarts = 1 end
+            if craftStarts >= craftWant then StopRepeat() end
+        end
     end
 end)
 
