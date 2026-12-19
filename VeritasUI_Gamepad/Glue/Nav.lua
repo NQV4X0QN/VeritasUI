@@ -1098,26 +1098,23 @@ NS.RefreshCraft = RefreshCraft
 -- Square in professions (Press.lua apply binds it while "craftjob" is set): down and up both arrive.
 local craftButton = CreateFrame("Button", "VUIGP_NavCraft", header or UIParent)
 craftButton:RegisterForClicks("AnyDown", "AnyUp")
-local craftDown, craftToken, craftFired = false, 0, false
+local craftDownAt
 local function ClickCraft(key)
     local page = CraftPage()
     local b = page and page[key]
     if b and b:IsEnabled() then b:Click() end
 end
+-- Forever's hold makes all the moment the hold time is reached, from its own secure binding code. Here a craft has
+-- to come from the button press itself: made from a timer, Create All was refused ("Interface action failed because
+-- of an AddOn", owner 2026-12-19 on 98bfe2f, while the tap's Create made one). So the press is decided on release:
+-- held 0.5 s or more makes all, shorter makes one.
 craftButton:SetScript("OnClick", function(_, _, down)
     if down then
-        craftDown, craftFired = true, false
-        craftToken = craftToken + 1
-        local token = craftToken
-        C_Timer.After(CRAFT_HOLD, function()
-            if craftDown and token == craftToken then
-                craftFired = true
-                ClickCraft("CreateAllButton")
-            end
-        end)
-    else
-        craftDown = false
-        if not craftFired then ClickCraft("CreateButton") end
+        craftDownAt = GetTime()
+    elseif craftDownAt then
+        local held = GetTime() - craftDownAt
+        craftDownAt = nil
+        ClickCraft(held >= CRAFT_HOLD and "CreateAllButton" or "CreateButton")
     end
 end)
 
