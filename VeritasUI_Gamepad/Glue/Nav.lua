@@ -128,6 +128,7 @@ art:SetPoint("LEFT")
 if art.Icon then art.Icon:SetFrameStrata("TOOLTIP") end
 
 local current, active, focus = nil, false, nil
+_G.VUIGP_NavProbeCurrent = function() return current, focus end   -- TEMPORARY rectProbe (VeritasUI_Lib /vui rects)
 local known = {}            -- windows open at the last look, to notice a new one
 -- The controller given back to the game with the window left open (Forever TOGGLEUIFOCUS on View / the touchpad:
 -- FrameControlsManager.lua ToggleUIFocus -> SetUIFocusState). A window opening takes it again.
@@ -1379,6 +1380,7 @@ for name, fn in pairs({ SplitLeft = "StackSplitLeftButton_OnClick", SplitRight =
 end
 
 local searchGlyph
+_G.VUIGP_NavProbeGlyphs = function() return searchGlyph, menuGlyph end   -- TEMPORARY rectProbe (/vui rects)
 local function RefreshSearchGlyph(show)
     local s, box = SearchJob()
     local dd = show and s and s.menu and s.menu(box)

@@ -3023,34 +3023,72 @@ end
 ----------------------------------------------------------------
 -- Records exact rects of the controller-UI windows and pieces we place by hand, plus what each footer texture
 -- draws (atlas, file, desaturation, vertex colour) and which hint-box entries show, into
--- VeritasUI_LibDB.rectProbe[game].snaps[n] (each snapshot its own table, with its time and reason; the last 40
--- kept). Snapshots are taken 0.5 s after any watched window shows and on /vui rects. Strip before merge, with
--- the probe table in SavedVariables.
+-- VeritasUI_LibDB.rectProbe[game].snaps[n] (each snapshot its own table, with its time and reason; the latest per
+-- reason kept, at most 300). Snapshots are taken 0.5 s after any watched window or page shows and on /vui rects.
+-- Strip before merge, with the probe table in SavedVariables.
 -- Forever's hint box is GamepadPersistentInputLegend, ours VUIGP_; Forever's bags start on the gamepad bag bar's
 -- backpack button (ContainerFrame.lua:3564, Camelot/MainMenuBarBagButtons.xml:99-102).
-local RECT_ROOTS = { "ProfessionsFrame", "StackSplitFrame", "ContainerFrameCombinedBags", "WorldMapFrame",
-    "BagsBar", "MainMenuBarBackpackButton", "GamepadBagBar", "GamepadBackpackButton",
-    "GamepadPersistentInputLegend", "VUIGP_GamepadPersistentInputLegend", "VUIGP_NavAmountPrompt",
-    "VUIGP_NavFocusGlow" }
+-- Every window and page the audit (forever-expert/audit-2026-12-19.md) needs measured, in one pass; paths may be
+-- dotted (child pages). Names are both games' unless noted; what a game lacks is skipped. Forever's stable is
+-- PetStableFrame (Camelot), Retail's StableFrame; Forever's gamepad group loot is GamepadGroupLootRollFrame.
+local RECT_WINDOWS = { "ProfessionsFrame", "ProfessionsFrame.CraftingPage", "ProfessionsFrame.BookPage",
+    "ProfessionsFrame.SpecPage", "ProfessionsBookFrame", "StackSplitFrame", "ContainerFrameCombinedBags",
+    "WorldMapFrame", "QuestLogPopupDetailFrame", "LootFrame", "MerchantFrame", "MailFrame", "InboxFrame",
+    "SendMailFrame", "OpenMailFrame", "ClassTrainerFrame", "CharacterFrame", "PaperDollFrame", "ReputationFrame",
+    "EquipmentFlyoutFrame", "PlayerSpellsFrame", "PlayerSpellsFrame.SpellBookFrame", "PlayerSpellsFrame.TalentsFrame",
+    "GossipFrame", "QuestFrame", "ItemTextFrame", "GameMenuFrame", "TradeFrame", "InspectFrame", "MacroFrame",
+    "MacroPopupFrame", "ChannelFrame", "CreateChannelPopup", "CommunitiesFrame", "FriendsFrame", "PVEFrame",
+    "PetStableFrame", "StableFrame", "SettingsPanel", "ReadyCheckFrame", "RolePollPopup", "GuildInviteFrame",
+    "GamepadGroupLootRollFrame", "GroupLootContainer", "GroupLootFrame1", "GroupLootFrame2", "GroupLootFrame3",
+    "GroupLootFrame4", "GroupLootHistoryFrame", "PVPReadyDialog", "LFGDungeonReadyDialog", "LFGDungeonReadyPopup",
+    "ScriptErrorsFrame", "TransmogFrame", "ColorPickerFrame", "ChatFrame1", "GeneralDockManager",
+    "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4" }
 local RECT_NUM_BAGS = _G.NUM_CONTAINER_FRAMES or 13
-for i = 1, RECT_NUM_BAGS do RECT_ROOTS[#RECT_ROOTS + 1] = "ContainerFrame" .. i end
--- Windows watched for "just shown" (by our own OnUpdate below, never a hook on them).
-local RECT_WATCHED_WINDOWS = { "ProfessionsFrame", "StackSplitFrame", "ContainerFrameCombinedBags", "WorldMapFrame" }
-for i = 1, RECT_NUM_BAGS do RECT_WATCHED_WINDOWS[#RECT_WATCHED_WINDOWS + 1] = "ContainerFrame" .. i end
+for i = 1, RECT_NUM_BAGS do RECT_WINDOWS[#RECT_WINDOWS + 1] = "ContainerFrame" .. i end
+-- Recorded whenever shown (not watched for opening): bars, hint boxes, pointers, the item on the cursor, scroll
+-- hints, footer owners parented elsewhere (Minimap tracking menu / buff footers sit on GameTooltip, Minimap.lua:688,
+-- BuffFrame.lua:859).
+local RECT_ROOTS = { "BagsBar", "MainMenuBarBackpackButton", "GamepadBagBar", "GamepadBackpackButton",
+    "GamepadPersistentInputLegend", "VUIGP_GamepadPersistentInputLegend", "VUIGP_NavAmountPrompt",
+    "VUIGP_NavFocusGlow", "SmartNavigation.Pointer", "VUIGP_NavPointer", "GamepadItemPickupCursor",
+    "VUIGP_GamepadItemPickupCursor", "GamepadScrollBarHint", "VUIGP_GamepadScrollBarHint", "Minimap", "BuffFrame",
+    "GameTooltip" }
+for _, w in ipairs(RECT_WINDOWS) do RECT_ROOTS[#RECT_ROOTS + 1] = w end
+-- Windows and pages watched for "just shown" (by our own OnUpdate below, never a hook on them).
+local RECT_WATCHED_WINDOWS = RECT_WINDOWS
+-- Forever's focus effects on a window (Blizzard_SharedXMLBase/FocusEffectTemplates.xml:70-75; header dialogs
+-- FocusEffects.lua:58-73) and tab indicators; search boxes and their glyphs (Blizzard_ProfessionsFrame.lua:1122-1124,
+-- Blizzard_ProfessionsRecipeList.xml:40, ContainerFrame.xml:341); popup buttons (GameDialog.xml:179-181,
+-- StaticPopupGamepad.lua:46-80); the border pieces our glow traces (Glue/Prompts.lua:281-282).
 local RECT_KEYS = {
     "CraftingPage", "CraftingPage.SchematicForm", "CraftingPage.RecipeList", "CraftingPage.CreateAllButton",
     "CraftingPage.CreateButton", "CraftingPage.CreateAllButton.Text", "CraftingPage.CreateButton.Text",
     "CraftingPage.CreateMultipleInputBox", "CraftingPage.GamepadCreateMultiple",
     "CraftingPage.GamepadCreateMultiple.ControlDescText.FontString", "CraftingPage.GamepadCreateMultiple.InputIcons",
-    "ControlDescText.FontString", "InputIcon1", "FrameGlow", "footer.inputLegend", "OkayButton", "CancelButton",
-    "ScrollContainer", "QuestLog", "NineSlice", "CloseButton",
+    "CraftingPage.RecipeList.SearchBox", "CraftingPage.RecipeList.FilterDropdown",
+    "CraftingPage.RecipeList.FilterDropdown.GamepadFocusIcon", "SearchBoxIcon",
+    "ControlDescText.FontString", "InputIcon1", "FrameGlow", "FrameGlow.GlowTexture", "FrameGlow.HeaderGlowTexture",
+    "LeftJumpHint", "RightJumpHint", "FocusJumpHint", "TabIndicators", "footer.inputLegend", "OkayButton",
+    "CancelButton", "ScrollContainer", "QuestLog", "NineSlice", "Border", "Header", "CloseButton",
+    "MaximizeMinimizeButton", "Inset", "TitleContainer",
+    "ButtonContainer.Button1", "ButtonContainer.Button2", "ButtonContainer.Button3", "ButtonContainer.Button4",
+    "ExtraButton",
 }
--- Buttons whose glyph children are recorded (Forever's AddGamepadIconToButton frames, our craft glyphs).
-local RECT_CHILDREN = { "CraftingPage.CreateAllButton", "CraftingPage.CreateButton" }
--- Footer legends: ours are parent keys on UIParent (CreateInputLegend's SetParentKey), Forever's is the stack split
--- footer's inputLegend (PromptedBindingFooter RefreshInputLegend).
-local RECT_LEGENDS = { "UIParent.VUIGP_NavFooterLegend", "UIParent.VUIGP_ChatFooterLegend",
-    "StackSplitFrame.footer.inputLegend", "ProfessionsFrame.craftingPageFooter.inputLegend" }
+-- Frames whose children are recorded (Forever's AddGamepadIconToButton glyphs, our craft glyphs, tab indicators,
+-- popup buttons' glyphs).
+local RECT_CHILDREN = { "CraftingPage.CreateAllButton", "CraftingPage.CreateButton", "TabIndicators",
+    "ButtonContainer.Button1", "ButtonContainer.Button2", "ButtonContainer.Button3", "ButtonContainer.Button4",
+    "ExtraButton" }
+-- Our footer legends (parent keys on UIParent, CreateInputLegend's SetParentKey). Forever's footers are found on each
+-- window: any field holding a PromptedBindingFooter (.inputLegend), any field that is a legend itself (.promptFrames:
+-- a footer's legend is the child key debugName.."inputLegend" on its parent, PromptedBindingFooter.lua:283), or the
+-- window's own .inputLegend (ScriptErrorsFrame, Blizzard_ScriptErrorsFrame.lua:293).
+local RECT_LEGENDS = { "UIParent.VUIGP_NavFooterLegend", "UIParent.VUIGP_ChatFooterLegend" }
+-- Our L2/R2/View jump hints and L1/R1 tab glyphs (Glue/Prompts.lua tables, TEMPORARY globals).
+local RECT_OUR_SETS = { "VUIGP_NavProbeHints", "VUIGP_NavProbeIndicators", "VUIGP_NavProbeChatIndicators" }
+-- Our lazily made glyphs (TEMPORARY getters in Glue/Nav.lua, Glue/Prompts.lua).
+local RECT_OUR_GETTERS = { VUIGP_NavProbeGlyphs = { "search glyph", "menu glyph" },
+    VUIGP_NavProbeChatHint = { "chat scroll hint" } }
 
 local function RectResolve(path)
     local obj = _G
@@ -3070,6 +3108,9 @@ local function RectOf(o)
         e.l, e.r, e.t, e.b = Num(o:GetLeft()), Num(o:GetRight()), Num(o:GetTop()), Num(o:GetBottom())
         e.w, e.h = Num(o:GetWidth()), Num(o:GetHeight())
         e.es = Num(o.GetEffectiveScale and o:GetEffectiveScale())
+        -- Forever dims by alpha (prompts 0.5, InputPrompts.lua:132,168; unfocused popups; the glow's opacity).
+        e.a = Num(o.GetAlpha and o:GetAlpha())
+        e.ea = Num(o.GetEffectiveAlpha and o:GetEffectiveAlpha())
         if o.GetText then e.text = o:GetText() end
         if o.GetStringWidth then e.sw = Num(o:GetStringWidth()) end
         if o.GetTextColor then
@@ -3152,7 +3193,78 @@ local function ChildDump(out, path, f)
     end
 end
 
-local function RectSnapshot(reason)
+-- One window, page or frame: its rect, the keyed pieces, glyph children, hint entries, footers, and the focus
+-- effects on its FocusFrameParent when it names one (the world map's are on BorderFrame, Blizzard_WorldMap.xml:69,
+-- FocusEffects.lua:101).
+local function RectWalk(f, key)
+    local o = f
+    for part in key:gmatch("[^%.]+") do o = type(o) == "table" and o[part] or nil end
+    if type(o) == "table" then return o end
+end
+
+local RectSnapshot   -- defined below; the menu callback calls it
+
+local function RecordRoot(snap, root, f, depth)
+    snap[root] = RectOf(f)
+    for _, key in ipairs(RECT_KEYS) do
+        local o = RectWalk(f, key)
+        if key == "CraftingPage.GamepadCreateMultiple.InputIcons" and o then
+            for i, icon in ipairs(o) do snap[root .. "." .. key .. "." .. i] = RectOf(icon) end
+        elseif o then
+            snap[root .. "." .. key] = RectOf(o)
+        end
+    end
+    for _, key in ipairs(RECT_CHILDREN) do
+        local o = RectWalk(f, key)
+        if o then
+            ChildDump(snap, root .. "." .. key, o)
+            -- Forever's Camelot buttons (SharedButtonSmallTemplate) have no .Text key.
+            if o.GetFontString then snap[root .. "." .. key .. "#fontstring"] = RectOf(o:GetFontString()) end
+        end
+    end
+    if root == "VUIGP_GamepadPersistentInputLegend" or root == "GamepadPersistentInputLegend" then
+        HintDump(snap, root, f)
+    end
+    -- Forever's footers: the window's own .inputLegend, every field holding a footer (.inputLegend), every field
+    -- that is a legend (.promptFrames). One pcall per field, so one bad field never hides the others.
+    local function Footer(path, lg)
+        if type(lg) == "table" and type(lg.promptFrames) == "table" and lg.IsVisible and lg:IsVisible() then
+            snap[path] = RectOf(lg)
+            LegendDump(snap, path, lg)
+        end
+    end
+    pcall(Footer, root .. ".inputLegend", f.inputLegend)
+    local okPairs, fields = pcall(function()
+        local t = {}
+        for k, v in pairs(f) do
+            if type(k) == "string" and type(v) == "table" then t[#t + 1] = k end
+        end
+        return t
+    end)
+    if okPairs then
+        for _, k in ipairs(fields) do
+            pcall(function()
+                local v = f[k]
+                Footer(root .. "." .. k .. ".inputLegend", v.inputLegend)
+                Footer(root .. "." .. k, v)
+            end)
+        end
+    end
+    local fp = type(f.FocusFrameParent) == "string" and f[f.FocusFrameParent]
+    if type(fp) == "table" and not depth then
+        RecordRoot(snap, root .. "." .. f.FocusFrameParent, fp, 1)
+    end
+end
+
+local rectOpenMenu
+if EventRegistry then
+    EventRegistry:RegisterCallback("MenuProxy.OnShow", function(_, m)
+        rectOpenMenu = m
+        C_Timer.After(0.5, function() RectSnapshot("menu shown") end)
+    end, RECT_LEGENDS)
+end
+
+RectSnapshot = function(reason)
     local db = LibDB()
     db.rectProbe = db.rectProbe or {}
     local game = VUI.IS_FOREVER and "forever" or "retail"
@@ -3163,34 +3275,24 @@ local function RectSnapshot(reason)
         _when = date("%Y-%m-%d %H:%M:%S"), _reason = tostring(reason),
         _uiparent = { es = Num(UIParent:GetEffectiveScale()), w = Num(UIParent:GetWidth()),
             h = Num(UIParent:GetHeight()) } }
+    for i = #g.snaps, 1, -1 do
+        if g.snaps[i]._reason == snap._reason then table.remove(g.snaps, i) end   -- the latest per reason
+    end
     g.snaps[#g.snaps + 1] = snap
-    while #g.snaps > 40 do table.remove(g.snaps, 1) end
+    while #g.snaps > 300 do table.remove(g.snaps, 1) end
     local count = 0
     for _, root in ipairs(RECT_ROOTS) do
         local f = RectResolve(root)
         if f and f.IsVisible and f:IsVisible() then
-            snap[root] = RectOf(f)
+            RecordRoot(snap, root, f)
             count = count + 1
-            for _, key in ipairs(RECT_KEYS) do
-                local o = RectResolve(root .. "." .. key)
-                if key == "CraftingPage.GamepadCreateMultiple.InputIcons" and type(o) == "table" then
-                    for i, icon in ipairs(o) do snap[root .. "." .. key .. "." .. i] = RectOf(icon) end
-                elseif o then
-                    snap[root .. "." .. key] = RectOf(o)
-                end
-            end
-            for _, key in ipairs(RECT_CHILDREN) do
-                local o = RectResolve(root .. "." .. key)
-                if o then
-                    ChildDump(snap, root .. "." .. key, o)
-                    -- Forever's Camelot buttons (SharedButtonSmallTemplate) have no .Text key.
-                    if o.GetFontString then snap[root .. "." .. key .. "#fontstring"] = RectOf(o:GetFontString()) end
-                end
-            end
-            if root == "VUIGP_GamepadPersistentInputLegend" or root == "GamepadPersistentInputLegend" then
-                HintDump(snap, root, f)
-            end
         end
+    end
+    -- The open Blizzard menu (our MenuProxy.OnShow callback below keeps it; Menu.lua:1848).
+    if rectOpenMenu and rectOpenMenu.IsVisible and rectOpenMenu:IsVisible() then
+        RecordRoot(snap, "#menu", rectOpenMenu)
+        ChildDump(snap, "#menu", rectOpenMenu)
+        count = count + 1
     end
     for _, path in ipairs(RECT_LEGENDS) do
         local lg = RectResolve(path)
@@ -3199,6 +3301,55 @@ local function RectSnapshot(reason)
             LegendDump(snap, path, lg)
         end
     end
+    -- Our jump hints and tab glyphs.
+    for _, set in ipairs(RECT_OUR_SETS) do
+        local t = _G[set]
+        if type(t) == "table" then
+            for k, fr in pairs(t) do
+                if type(fr) == "table" and fr.IsVisible and fr:IsVisible() then
+                    snap[set .. "." .. tostring(k)] = RectOf(fr)
+                    ChildDump(snap, set .. "." .. tostring(k), fr)
+                end
+            end
+        end
+    end
+    for getter, labels in pairs(RECT_OUR_GETTERS) do
+        local fn = _G[getter]
+        if type(fn) == "function" then
+            local got = { fn() }
+            for i, label in ipairs(labels) do
+                local fr = got[i]
+                if type(fr) == "table" and fr.IsVisible and fr:IsVisible() then
+                    snap["#ours " .. label] = RectOf(fr)
+                    ChildDump(snap, "#ours " .. label, fr)
+                end
+            end
+        end
+    end
+    -- The button the controller is on (0.5 s after a window shows = its start button): Forever's SmartNavigation,
+    -- ours VUIGP_NavProbeCurrent (Glue/Nav.lua).
+    pcall(function()
+        local sn = _G.SmartNavigation
+        local b = sn and sn.GetCurrentButton and sn:GetCurrentButton()
+        if b then
+            local e = RectOf(b) or {}
+            e.debugName = b.GetDebugName and b:GetDebugName() or nil
+            local af = sn.GetActiveFrame and sn:GetActiveFrame()
+            e.window = af and af.GetDebugName and af:GetDebugName() or nil
+            snap["#current forever"] = e
+        end
+    end)
+    pcall(function()
+        local fn = _G.VUIGP_NavProbeCurrent
+        local b, win
+        if fn then b, win = fn() end
+        if b then
+            local e = RectOf(b) or {}
+            e.debugName = b.GetDebugName and b:GetDebugName() or nil
+            e.window = win and win.GetDebugName and win:GetDebugName() or nil
+            snap["#current ours"] = e
+        end
+    end)
     return count
 end
 
@@ -3211,7 +3362,7 @@ rectWatch:SetScript("OnUpdate", function(_, dt)
     if rectElapsed < 0.25 then return end
     rectElapsed = 0
     for _, root in ipairs(RECT_WATCHED_WINDOWS) do
-        local f = _G[root]
+        local f = RectResolve(root)
         local shown = f and f.IsVisible and f:IsVisible() or false
         if shown and not rectWasShown[root] then
             C_Timer.After(0.5, function() RectSnapshot("shown " .. root) end)
@@ -3220,10 +3371,13 @@ rectWatch:SetScript("OnUpdate", function(_, dt)
     end
 end)
 
-function VUI.ProbeRects()
-    local n = RectSnapshot("/vui rects")
-    VUI.Print("VeritasUI", ("rectProbe: %d window(s) recorded (%s). Saved at /reload or logout."):format(n,
-        VUI.IS_FOREVER and "Forever" or "Retail"))
+-- label: "/vui rects buyback" keeps its own snapshot (the latest per reason is kept, so unlabelled manual
+-- snapshots replace each other).
+function VUI.ProbeRects(label)
+    local reason = "/vui rects" .. ((label and label ~= "") and (" " .. label) or "")
+    local n = RectSnapshot(reason)
+    VUI.Print("VeritasUI", ("rectProbe: %d window(s) recorded as \"%s\" (%s). Saved at /reload or logout."):format(n,
+        reason, VUI.IS_FOREVER and "Forever" or "Retail"))
 end
 
 ----------------------------------------------------------------
@@ -3260,11 +3414,11 @@ SlashCmdList["VERITASUI"] = function(msg)
         VUI.ProbeGamepadNav()
     elseif cmd == "padtrace" then
         VUI.PadTrace()
-    elseif cmd == "rects" then   -- TEMPORARY rectProbe
-        VUI.ProbeRects()   -- TEMPORARY rectProbe
     elseif cmd == "rects clear" then   -- TEMPORARY rectProbe
         if type(_G.VeritasUI_LibDB) == "table" then _G.VeritasUI_LibDB.rectProbe = nil end   -- TEMPORARY rectProbe
         VUI.Print("VeritasUI", "rectProbe cleared.")   -- TEMPORARY rectProbe
+    elseif cmd == "rects" or cmd:match("^rects%s") then   -- TEMPORARY rectProbe
+        VUI.ProbeRects(cmd:match("^rects%s+(.-)$"))   -- TEMPORARY rectProbe
     elseif cmd == "probe search" and VUI.ProbeSearchTaint then
         VUI.ProbeSearchTaint()
     elseif cmd == "copy" or cmd:match("^copy%s") then

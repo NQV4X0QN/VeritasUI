@@ -134,6 +134,7 @@ local CREATE_ALL_LABEL = _G.CONTEXT_ACTION_LABEL_CREATE_ALL or "Hold to Create A
 local legend
 local shownKey
 local indicators = {}
+_G.VUIGP_NavProbeIndicators = indicators   -- TEMPORARY rectProbe (VeritasUI_Lib /vui rects)
 
 local function Hide()
     if legend then legend:Hide() end
@@ -672,6 +673,7 @@ local function ShowGlow(w)
 end
 
 local hints = {}
+_G.VUIGP_NavProbeHints = hints   -- TEMPORARY rectProbe (VeritasUI_Lib /vui rects)
 
 local function Hint(name, key, w)
     local f = hints[name]
@@ -860,6 +862,7 @@ end
 -- luacheck: globals ACTION_LABEL_SEND ACTION_LABEL_CHAT_CHANNELS ACTION_LABEL_TAB_SETTINGS GAMEPAD_FACE_TOP
 
 local chatLegend, chatIndicators, chatBox, chatFrameShown = nil, {}, nil, nil
+_G.VUIGP_NavProbeChatIndicators = chatIndicators   -- TEMPORARY rectProbe (VeritasUI_Lib /vui rects)
 NS.chatPadTrace = {}        -- TEMPORARY (test branch): which listener saw which key, VeritasUI_GamepadDB.chatPadTrace
 
 local function DockFrames()
@@ -962,6 +965,7 @@ end
 
 local chatIndicatorParent
 local chatHint      -- the right stick's prompt on the chat scroll bar's thumb
+_G.VUIGP_NavProbeChatHint = function() return chatHint end   -- TEMPORARY rectProbe (VeritasUI_Lib /vui rects)
 RefreshChatIndicators = function()
     if chatIndicatorParent and not InCombatLockdown() then
         ShowIndicators(chatIndicatorParent, ChatTabs(), chatIndicators)
