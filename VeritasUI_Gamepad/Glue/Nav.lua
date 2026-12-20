@@ -18,7 +18,7 @@ local _, NS = ...
 -- luacheck: globals ERROR_NO_FRAME_TO_FOCUS GAMEPAD_MENU_LEFT GAMEPAD_MENU_RIGHT GAMEPAD_FACE_LEFT
 -- luacheck: globals ContainerFrameItemButton_CalculateItemTooltipAnchors GameTooltip_ShowCompareItem
 -- luacheck: globals EquipmentFlyout_SetTooltipAnchor ItemUtil IsGamePadCursorControlEnabled SetGamePadCursorControl
--- luacheck: globals UnitCastingInfo
+-- luacheck: globals UnitCastingInfo GAMEPAD_STICK_RIGHT_PRESS
 
 local PANEL_SLOTS = { "left", "center", "right", "doublewide", "fullscreen" }
 
@@ -1170,79 +1170,133 @@ craftButton:SetScript("OnClick", function(_, _, down)
     end
 end)
 
--- Set Amount, as Forever's crafting page in gamepad mode: Retail's own R3 "Set Amount" prompt
--- (CraftingPage.GamepadCreateMultiple, Blizzard_ProfessionsCrafting.xml:210-218) in place of the amount box and its
--- arrows (Blizzard_ProfessionsCrafting.lua:731-732 pick one by the interface style, which Retail never sets to
--- gamepad), its text 60 wide on two lines (Blizzard_ProfessionsFrame.lua:1129-1130), Create moved left to make room
--- (BOTTOMRIGHT x -96 instead of -9, Blizzard_ProfessionsCrafting.lua:1019); R3 opens the stack split window for the
--- amount (SetAmount, Blizzard_ProfessionsFrame.lua:1009-1023). Blizzard sets these again on every re-check, so post
--- hooks put ours back in the same frame (as the craft buttons above). The split window reports to a frame of ours,
--- so no field of Blizzard's frames is written.
-local amountOn, amountWanted, amountApplying, amountHooked, createX = false, false, false, false, nil
+-- Set Amount, as Forever's crafting page in gamepad mode (owner's Forever screenshot 2026-12-19):
+--   * the amount box and its arrows give way to an R3 "Set Amount" prompt (Blizzard_ProfessionsCrafting.xml:210-218
+--     GamepadCreateMultiple, BOTTOMRIGHT of the page x 10, y 10; :731-732 choose by interface style). Retail's copy of
+--     that prompt draws no R3 glyph (its icons follow Retail's interface style, which stays keyboard-and-mouse;
+--     owner's Retail screenshot on bef9d67: text only), so the prompt shown is ours, the port's
+--     VUIGP_InputPromptOneIconWithTextTemplate, and Retail's stays hidden. Text 60 wide on two lines
+--     (Blizzard_ProfessionsFrame.lua:1129-1130), "Set Amount" as Forever's XML;
+--   * Create at the page's BOTTOMRIGHT x -96 (Blizzard_ProfessionsCrafting.lua:1019 gamepad offset) and Create All at
+--     BOTTOMLEFT -362, 7 of the page's BOTTOMRIGHT (Forever's Camelot SetControlAnchors,
+--     Camelot/Blizzard_ProfessionsCrafting.lua:32-38) -- Retail's own anchors keep Create All left of the hidden box
+--     (owner on bef9d67: a wide gap);
+--   * R3 opens the stack split window for the amount (SetAmount, Blizzard_ProfessionsFrame.lua:1009-1023).
+-- Blizzard sets these again on every re-check, so post hooks put ours back in the same frame (as the craft buttons
+-- above). The split window reports to a frame of ours, so no field of Blizzard's frames is written. Everything is
+-- put back when the Gamepad UI is off.
+local amountOn, amountWanted, amountApplying, amountHooked = false, false, false, false
+local savedPoints = {}      -- button -> its own anchors
 local amountAnchor = CreateFrame("Frame", nil, UIParent)
 amountAnchor:SetSize(1, 1)
+local amountPrompt
 local function AmountParts()
     local page = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
-    if page then return page, page.CreateMultipleInputBox, page.GamepadCreateMultiple, page.CreateButton end
+    if page then
+        return page, page.CreateMultipleInputBox, page.GamepadCreateMultiple, page.CreateButton, page.CreateAllButton
+    end
+end
+local function OurPrompt(page)
+    if not amountPrompt then
+        amountPrompt = CreateFrame("Frame", nil, page, "VUIGP_InputPromptOneIconWithTextTemplate")
+        amountPrompt:SetPromptInputIconKey(1, GAMEPAD_STICK_RIGHT_PRESS)
+        amountPrompt:SetPromptText("Set Amount")
+        local fs = amountPrompt.ControlDescText and amountPrompt.ControlDescText.FontString
+        if fs then
+            fs:SetWidth(60)
+            fs:SetMaxLines(2)
+            amountPrompt.ControlDescText:SetWidth(60)
+        end
+        amountPrompt:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 10, 10)
+        amountPrompt:Hide()
+    end
+    return amountPrompt
+end
+local function SaveAnchors(b)
+    if savedPoints[b] then return end
+    local pts = {}
+    for i = 1, b:GetNumPoints() do pts[i] = { b:GetPoint(i) } end
+    savedPoints[b] = pts
+end
+local function Anchored(b, p, rel, rp, x, y)
+    local p1, rel1, rp1, x1, y1 = b:GetPoint(1)
+    return b:GetNumPoints() == 1 and p1 == p and rel1 == rel and rp1 == rp and math.abs((x1 or 0) - x) < 0.1
+        and math.abs((y1 or 0) - y) < 0.1
 end
 local function ApplyAmount()
-    if amountApplying or InCombatLockdown() then return end
-    local _, box, prompt, create = AmountParts()
-    if not (box and prompt and create) then return end
+    if amountApplying or InCombatLockdown() or not amountOn then return end
+    local page, box, retailPrompt, create, createAll = AmountParts()
+    if not (page and box and create and createAll) then return end
     amountApplying = true
-    if amountOn then
-        if box:IsShown() then box:Hide() end
-        if prompt:IsShown() ~= amountWanted then prompt:SetShown(amountWanted) end
-        local p, rel, rp, x, y = create:GetPoint(1)
-        if p and math.abs((x or 0) + 96) > 0.1 then
-            createX = createX or x
-            create:SetPoint(p, rel, rp, -96, y)
-        end
+    if box:IsShown() then box:Hide() end
+    if retailPrompt and retailPrompt:IsShown() then retailPrompt:Hide() end
+    local prompt = OurPrompt(page)
+    prompt:SetShown(amountWanted)
+    prompt:EnableOrDisablePrompt(box:IsEnabled())
+    local _, _, _, _, cy = create:GetPoint(1)
+    cy = cy or 7
+    SaveAnchors(create)
+    if not Anchored(create, "BOTTOMRIGHT", page, "BOTTOMRIGHT", -96, cy) then
+        create:ClearAllPoints()
+        create:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -96, cy)
+    end
+    SaveAnchors(createAll)
+    if not Anchored(createAll, "BOTTOMLEFT", page, "BOTTOMRIGHT", -362, cy) then
+        createAll:ClearAllPoints()
+        createAll:SetPoint("BOTTOMLEFT", page, "BOTTOMRIGHT", -362, cy)
     end
     amountApplying = false
 end
-local function Track(frame)
-    -- What Blizzard asked for: the box shown or not (it stands for "this recipe takes an amount").
+local function Track(frame, isBox)
     local function after()
         if amountApplying then return end
-        if frame == select(2, AmountParts()) then amountWanted = frame:IsShown() end
+        -- What Blizzard asked for: the box shown or not ("this recipe takes an amount").
+        if isBox then amountWanted = frame:IsShown() end
         ApplyAmount()
     end
     hooksecurefunc(frame, "Show", after)
     hooksecurefunc(frame, "Hide", after)
     hooksecurefunc(frame, "SetShown", after)
 end
+local function Restore(b)
+    local pts = savedPoints[b]
+    if not pts then return end
+    b:ClearAllPoints()
+    for _, p in ipairs(pts) do b:SetPoint(unpack(p)) end
+    savedPoints[b] = nil
+end
 function NS.RefreshSetAmount(page)
     if InCombatLockdown() then return end
-    local _, box, prompt, create = AmountParts()
-    if not (box and prompt and create) then return end
+    local _, box, retailPrompt, create, createAll = AmountParts()
+    if not (box and create and createAll) then return end
     local on = page and true or false
     if on and not amountHooked then
         amountHooked = true
-        Track(box)
-        Track(prompt)
-        hooksecurefunc(create, "SetPoint", function() if not amountApplying then ApplyAmount() end end)
+        Track(box, true)
+        if retailPrompt then Track(retailPrompt, false) end
+        local function again() if not amountApplying then ApplyAmount() end end
+        hooksecurefunc(create, "SetPoint", again)
+        hooksecurefunc(createAll, "SetPoint", again)
+        hooksecurefunc(box, "SetEnabled", again)
+        hooksecurefunc(box, "Enable", again)
+        hooksecurefunc(box, "Disable", again)
     end
     if on ~= amountOn then
         if on then
             amountWanted = box:IsShown()
-            local fs = prompt.ControlDescText and prompt.ControlDescText.FontString
-            if fs then
-                pcall(fs.SetWidth, fs, 60)
-                pcall(fs.SetMaxLines, fs, 2)
-            end
             amountOn = true
             ApplyAmount()
         else
             amountOn = false
             amountApplying = true
             box:SetShown(amountWanted)
-            prompt:Hide()
-            local p, rel, rp, _, y = create:GetPoint(1)
-            if p and createX then create:SetPoint(p, rel, rp, createX, y) end
-            createX = nil
+            if amountPrompt then amountPrompt:Hide() end
+            Restore(create)
+            Restore(createAll)
             amountApplying = false
         end
+    elseif on then
+        ApplyAmount()
     end
     local can = amountOn and amountWanted and box:IsEnabled()
     if header and (header:GetAttribute("craftamount") == 1) ~= (can and true or false) then
@@ -1256,11 +1310,11 @@ amountAnchor.SplitStack = function(_, amount)
 end
 local setAmount = CreateFrame("Button", "VUIGP_NavSetAmount", header or UIParent)
 setAmount:SetScript("OnClick", function()
-    local _, box, prompt = AmountParts()
+    local _, box = AmountParts()
     local split = _G.StackSplitFrame
-    if not (box and prompt and split and split.OpenStackSplitFrame and box.GetMaxValue) then return end
+    if not (box and amountPrompt and split and split.OpenStackSplitFrame and box.GetMaxValue) then return end
     amountAnchor:ClearAllPoints()
-    amountAnchor:SetPoint("BOTTOMRIGHT", prompt, "BOTTOMRIGHT")
+    amountAnchor:SetPoint("BOTTOMRIGHT", amountPrompt, "BOTTOMRIGHT")
     pcall(split.OpenStackSplitFrame, split, box:GetMaxValue(), amountAnchor, "BOTTOMRIGHT", "TOPRIGHT")
 end)
 
