@@ -421,6 +421,18 @@ header:SetAttribute("apply", [[
                 -- Typing in a window's search box (Glue/Nav.lua, Forever's search footer: ContainerFrame.lua
                 -- 3386-3427): Square clears it, Circle and L2 leave it (Back); A and the D-pad do nothing -- Forever
                 -- suspends the window while the box has focus, and a press must not jump or cast while typing.
+                -- The stack split window, as Forever's (StackSplitFrame.lua:40-75): D-pad left / right the amount,
+                -- Cross Okay, Circle Cancel; up / down and the rest quiet (Glue/Nav.lua VUIGP_Split*).
+                if self:GetAttribute("splitting") == 1 then
+                    self:SetBindingClick(true, m .. "PADDLEFT", "VUIGP_SplitLeft", "LeftButton")
+                    self:SetBindingClick(true, m .. "PADDRIGHT", "VUIGP_SplitRight", "LeftButton")
+                    self:SetBindingClick(true, m .. "PADDUP", "VUIGP_SearchNoop", "LeftButton")
+                    self:SetBindingClick(true, m .. "PADDDOWN", "VUIGP_SearchNoop", "LeftButton")
+                    self:SetBindingClick(true, m .. "PAD1", "VUIGP_SplitOkay", "LeftButton")
+                    self:SetBindingClick(true, m .. "PAD2", "VUIGP_SplitCancel", "LeftButton")
+                    self:SetBindingClick(true, m .. "PAD3", "VUIGP_SearchNoop", "LeftButton")
+                    self:SetBindingClick(true, m .. "PAD4", "VUIGP_SearchNoop", "LeftButton")
+                end
                 if self:GetAttribute("searching") == 1 then
                     local quiet = newtable("PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD1", "PAD4")
                     for q = 1, 6 do

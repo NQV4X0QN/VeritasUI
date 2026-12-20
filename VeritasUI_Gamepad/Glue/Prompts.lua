@@ -25,6 +25,7 @@ local _, NS = ...
 -- luacheck: globals GAMEPAD_PROMPT_DIVIDER_SLASH VUIGP_InputDeviceIconVariant
 -- luacheck: globals GAMEPAD_MENU_LEFT GAMEPAD_TRIGGER_LEFT GAMEPAD_TRIGGER_RIGHT
 -- luacheck: globals SEARCH NARRATION_OBJECT_CLEAR_BUTTON BACK GAMEPAD_FACE_TOP CONTEXT_ACTION_LABEL_MORE_ACTIONS
+-- luacheck: globals OKAY CANCEL GAMEPAD_DPAD_HORIZONTAL
 
 -- Glyphs ------------------------------------------------------------------------------------------------------------
 
@@ -117,7 +118,10 @@ end
 -- Forever's order, left to right: A, X, Y, ..., B last (PromptedBindingFooter.lua:17 KEYS_IN_SORT_ORDER). The legend
 -- lays prompts out in the order their frames were made (InputLegendPromptGroup promptFramesAddOrder), so the frames
 -- are made in that order once, before any are shown (as PromptedBindingFooter RefreshInputLegend does).
-local ORDER = { "GAMEPAD_FACE_BOTTOM", "GAMEPAD_FACE_LEFT", "GAMEPAD_FACE_TOP", "GAMEPAD_FACE_RIGHT" }
+local ORDER = { "GAMEPAD_FACE_BOTTOM", "GAMEPAD_FACE_LEFT", "GAMEPAD_FACE_TOP", "GAMEPAD_FACE_RIGHT",
+    "GAMEPAD_DPAD_HORIZONTAL" }
+-- Forever's FRAME_ACTION_AMOUNT (Forever GlobalStrings enUS); Retail has no such string.
+local AMOUNT_LABEL = _G.FRAME_ACTION_AMOUNT or "Amount"
 -- Forever's CONTEXT_ACTION_LABEL_CREATE_ALL (Forever GlobalStrings enUS); Retail has no such string.
 local CREATE_ALL_LABEL = _G.CONTEXT_ACTION_LABEL_CREATE_ALL or "Hold to Create All"
 
@@ -733,7 +737,7 @@ end
 
 -- Called by Nav.lua each look (0.1 s, out of combat) with the window it drives, the highlighted button and the tabs
 -- L1 / R1 page (nil when they page none).
-function NS.RefreshNavFooter(window, button, tabs, search)
+function NS.RefreshNavFooter(window, button, tabs, search, split)
     if not window or InCombatLockdown() or (window:GetName() or ""):match("^StaticPopup%d$") then
         Hide()
         return
@@ -753,7 +757,7 @@ function NS.RefreshNavFooter(window, button, tabs, search)
     local canCreate = craft and craft.CreateButton and craft.CreateButton:IsEnabled()
     local key = tostring(window) .. "|" .. (x or "") .. "|" .. back .. "|" .. tabKey .. "|"
         .. (search and (searchText and "search+" or "search") or "")
-        .. (craft and (canCreate and "craft+" or "craft") or "")
+        .. (craft and (canCreate and "craft+" or "craft") or "") .. (split and "split" or "")
     if key == shownKey and legend and legend:IsShown() then return end
     if not legend then
         legend = VUIGP_InputPromptLegends.CreateInputLegend(UIParent, "VUIGP_NavFooterLegend", false)
@@ -763,7 +767,15 @@ function NS.RefreshNavFooter(window, button, tabs, search)
         end
     end
     local prompts
-    if search then
+    if split then
+        -- The stack split window: Forever's footer Okay / Amount / Cancel (StackSplitFrame.lua:40-66, the owner's
+        -- Forever screenshot 2026-12-19).
+        prompts = {
+            Prompt(GAMEPAD_FACE_BOTTOM, OKAY),
+            Prompt(GAMEPAD_DPAD_HORIZONTAL, AMOUNT_LABEL),
+            Prompt(GAMEPAD_FACE_RIGHT, CANCEL),
+        }
+    elseif search then
         prompts = { Prompt(GAMEPAD_FACE_BOTTOM, SEARCH) }
         if searchText then prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_LEFT, NARRATION_OBJECT_CLEAR_BUTTON) end
         prompts[#prompts + 1] = Prompt(GAMEPAD_FACE_RIGHT, BACK)

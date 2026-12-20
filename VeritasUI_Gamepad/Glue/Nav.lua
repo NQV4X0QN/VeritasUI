@@ -1000,6 +1000,16 @@ local function CraftPage()
     if page and page:IsVisible() and focus == pf and not uiOff then return page end
 end
 NS.navCraftPage = CraftPage
+-- The crafting page's Forever layout (button widths and places, Set Amount) stays for as long as the page shows with
+-- the Gamepad UI on, as Forever lays it out once in gamepad mode (InitializeGamepad); only the Square glyphs and the
+-- jobs follow the controller (owner 2026-12-19 on 6c4762f: with the stack split window holding the controller the
+-- amount box was back under it; Forever's out-of-focus screenshot: no Square glyphs, Set Amount still shown).
+local navPathOn = false
+local function LayoutPage()
+    local pf = _G.ProfessionsFrame
+    local page = pf and pf.CraftingPage
+    if navPathOn and page and page:IsVisible() then return page end
+end
 local function CraftGlyph(b, hold)
     local g = craftGlyphs[b]
     if not g then
@@ -1023,13 +1033,18 @@ local function ApplyCraft(b, hold)
     local g = CraftGlyph(b, hold)
     local size = math.floor(b:GetHeight() * 0.8)
     g:SetSize(size, size)
-    if b:IsEnabled() and fs then
-        local x = (size + 3) * 0.5
+    -- Glyph only while the window holds the controller; without it the label is centred again (Forever's
+    -- UpdateGamepadIconAnchor hideFontOffset 0, FrameReformUtility.lua).
+    local shown = b:IsEnabled() and fs and CraftPage() and true or false
+    if fs then
+        local x = shown and (size + 3) * 0.5 or 0
         local p, rel, rp, px = fs:GetPoint(1)
         if fs:GetNumPoints() ~= 1 or p ~= "CENTER" or rel ~= b or rp ~= "CENTER" or math.abs((px or 0) - x) > 0.1 then
             fs:ClearAllPoints()
             fs:SetPoint("CENTER", b, "CENTER", x, 0)
         end
+    end
+    if shown then
         if select(2, g:GetPoint(1)) ~= fs then
             g:ClearAllPoints()
             g:SetPoint("RIGHT", fs, "LEFT", -3, 0)
@@ -1041,7 +1056,7 @@ local function ApplyCraft(b, hold)
     craftApplying = false
 end
 local function RefreshCraft()
-    local page = not InCombatLockdown() and CraftPage()
+    local page = not InCombatLockdown() and LayoutPage()
     for _, key in ipairs({ "CreateAllButton", "CreateButton" }) do
         local b = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
             and _G.ProfessionsFrame.CraftingPage[key]
@@ -1081,8 +1096,9 @@ local function RefreshCraft()
         end
     end
     if NS.RefreshSetAmount then NS.RefreshSetAmount(page) end
-    if header and not InCombatLockdown() and (header:GetAttribute("craftjob") == 1) ~= (page and true or false) then
-        header:SetAttribute("craftjob", page and 1 or 0)
+    local job = not InCombatLockdown() and CraftPage()
+    if header and not InCombatLockdown() and (header:GetAttribute("craftjob") == 1) ~= (job and true or false) then
+        header:SetAttribute("craftjob", job and 1 or 0)
         if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
         -- TEMPORARY (test branch): each switch of the crafting layout, VeritasUI_GamepadDB.viewTrace (a flicker
         -- from the layout switching on and off would show as a run of lines).
@@ -1090,7 +1106,7 @@ local function RefreshCraft()
         if db then
             db.viewTrace = db.viewTrace or {}
             table.insert(db.viewTrace, ("%s craft layout %s (focus %s, controller to %s)"):format(date("%H:%M:%S"),
-                page and "on" or "off", tostring(focus and focus:GetDebugName()), uiOff and "game" or "window"))
+                job and "on" or "off", tostring(focus and focus:GetDebugName()), uiOff and "game" or "window"))
             if #db.viewTrace > 30 then table.remove(db.viewTrace, 1) end
         end
     end
@@ -1207,7 +1223,10 @@ local function OurPrompt(page)
             fs:SetMaxLines(2)
             amountPrompt.ControlDescText:SetWidth(60)
         end
-        amountPrompt:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 10, 10)
+        -- Forever's spacing from the owner's Forever screenshot (2026-12-19), kept inside Retail's window, whose
+        -- page reaches the border (Forever's page BOTTOMRIGHT +10 put the text past it: owner on 6c4762f, no text):
+        -- the text ends 8 inside the edge (glyph 24 + 4 + text 60), the glyph 12 right of Create.
+        amountPrompt:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -72, 10)
         amountPrompt:Hide()
     end
     return amountPrompt
@@ -1236,14 +1255,15 @@ local function ApplyAmount()
     local _, _, _, _, cy = create:GetPoint(1)
     cy = cy or 7
     SaveAnchors(create)
-    if not Anchored(create, "BOTTOMRIGHT", page, "BOTTOMRIGHT", -96, cy) then
+    if not Anchored(create, "BOTTOMRIGHT", page, "BOTTOMRIGHT", -108, cy) then
         create:ClearAllPoints()
-        create:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -96, cy)
+        create:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -108, cy)
     end
     SaveAnchors(createAll)
-    if not Anchored(createAll, "BOTTOMLEFT", page, "BOTTOMRIGHT", -362, cy) then
+    -- Create All 6 left of Create, Forever's -362 / -96 with both 130 wide.
+    if not Anchored(createAll, "BOTTOMLEFT", page, "BOTTOMRIGHT", -374, cy) then
         createAll:ClearAllPoints()
-        createAll:SetPoint("BOTTOMLEFT", page, "BOTTOMRIGHT", -362, cy)
+        createAll:SetPoint("BOTTOMLEFT", page, "BOTTOMRIGHT", -374, cy)
     end
     amountApplying = false
 end
@@ -1317,6 +1337,39 @@ setAmount:SetScript("OnClick", function()
     amountAnchor:SetPoint("BOTTOMRIGHT", amountPrompt, "BOTTOMRIGHT")
     pcall(split.OpenStackSplitFrame, split, box:GetMaxValue(), amountAnchor, "BOTTOMRIGHT", "TOPRIGHT")
 end)
+
+-- The stack split window in Forever's gamepad mode (Blizzard_FrameXML/Mainline/StackSplitFrame.lua:40-112, owner's
+-- Forever screenshot 2026-12-19): no Okay / Cancel buttons (InitializeGamepad hides them), no pointer (custom
+-- navigation), the D-pad left / right change the amount (StackSplitLeft/RightButton_OnClick), Cross is Okay, Circle is
+-- Cancel, footer Okay / Amount / Cancel. Press.lua apply binds those while "splitting" is set.
+local function SplitWindow()
+    local f = _G.StackSplitFrame
+    if f and f:IsVisible() then return f end
+end
+local function HideSplitButtons()
+    local f = SplitWindow()
+    if not f then return end
+    for _, key in ipairs({ "OkayButton", "CancelButton" }) do
+        local b = f[key]
+        if b and b:IsShown() then
+            b:Hide()
+            chromeHidden[b] = true
+        end
+    end
+end
+local function SetSplitting(on)
+    if not header or InCombatLockdown() then return end
+    if (header:GetAttribute("splitting") == 1) == on then return end
+    header:SetAttribute("splitting", on and 1 or 0)
+    if (header:GetAttribute("barstate") or 0) == 0 then header:Execute([[ self:RunAttribute("apply") ]]) end
+end
+for name, fn in pairs({ SplitLeft = "StackSplitLeftButton_OnClick", SplitRight = "StackSplitRightButton_OnClick",
+    SplitOkay = "StackSplitOkayButton_OnClick", SplitCancel = "StackSplitCancelButton_OnClick" }) do
+    local b = CreateFrame("Button", "VUIGP_" .. name, header or UIParent)
+    b:SetScript("OnClick", function()
+        if SplitWindow() and type(_G[fn]) == "function" then _G[fn]() end
+    end)
+end
 
 local searchGlyph
 local function RefreshSearchGlyph(show)
@@ -1707,6 +1760,18 @@ watch:SetScript("OnUpdate", function(_, dt)
     end
     NS.navWindow = focus        -- the window the navigator holds (Glue/Prompts.lua: chat gives way to it)
     NoStickCursor()
+    HideSplitButtons()
+    if focus == SplitWindow() then
+        SetSplitting(true)
+        Select(nil)
+        SetStick(false)
+        SetActive(true)
+        if NS.RefreshNavFooter then NS.RefreshNavFooter(focus, nil, nil, nil, true) end
+        if NS.RefreshFocusArt then NS.RefreshFocusArt(Steppable(), focus, true) end
+        RefreshSearchGlyph(false)
+        return
+    end
+    SetSplitting(false)
     if Searching() then
         SetSearching(true)
         Select(nil)
@@ -1768,6 +1833,7 @@ watch:Hide()
 
 function NS.SetNavPath(on)
     watch:SetShown(on)
+    navPathOn = on and true or false
     if not on then
         Select(nil)
         SetActive(false)
