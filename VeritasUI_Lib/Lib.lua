@@ -3113,6 +3113,13 @@ local function RectOf(o)
         e.ea = Num(o.GetEffectiveAlpha and o:GetEffectiveAlpha())
         if o.GetText then e.text = o:GetText() end
         if o.GetStringWidth then e.sw = Num(o:GetStringWidth()) end
+        -- What draws over what (the Set Amount text went missing at Forever's spot on 6c4762f).
+        if o.GetFrameLevel then
+            e.lvl = ("%s %s"):format(tostring(o:GetFrameStrata()), tostring(o:GetFrameLevel()))
+        elseif o.GetDrawLayer then
+            e.lvl = ("%s %s"):format(tostring((o:GetDrawLayer())), tostring(select(2, o:GetDrawLayer())))
+        end
+        if o.IsTruncated then e.trunc = o:IsTruncated() end
         if o.GetTextColor then
             local r, g, b, a = o:GetTextColor()
             e.tc = ("%s,%s,%s,%s"):format(Num(r), Num(g), Num(b), Num(a))

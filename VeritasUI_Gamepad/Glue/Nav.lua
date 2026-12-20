@@ -1194,10 +1194,10 @@ end)
 --     owner's Retail screenshot on bef9d67: text only), so the prompt shown is ours, the port's
 --     VUIGP_InputPromptOneIconWithTextTemplate, and Retail's stays hidden. Text 60 wide on two lines
 --     (Blizzard_ProfessionsFrame.lua:1129-1130), "Set Amount" as Forever's XML;
---   * Create at the page's BOTTOMRIGHT x -96 (Blizzard_ProfessionsCrafting.lua:1019 gamepad offset) and Create All at
---     BOTTOMLEFT -362, 7 of the page's BOTTOMRIGHT (Forever's Camelot SetControlAnchors,
---     Camelot/Blizzard_ProfessionsCrafting.lua:32-38) -- Retail's own anchors keep Create All left of the hidden box
---     (owner on bef9d67: a wide gap);
+--   * Create at the page's BOTTOMRIGHT x -96 (Retail's own gamepad offset, live Blizzard_ProfessionsCrafting.lua:1020,
+--     1038; the same in Forever) and Create All 6 left of Create (Forever's Camelot SetControlAnchors -362 with both
+--     130 wide, Camelot/Blizzard_ProfessionsCrafting.lua:32-38; measured 6 in Forever, forever-expert 1f section 1) --
+--     Retail's own anchors keep Create All left of the hidden box (owner on bef9d67: a wide gap);
 --   * R3 opens the stack split window for the amount (SetAmount, Blizzard_ProfessionsFrame.lua:1009-1023).
 -- Blizzard sets these again on every re-check, so post hooks put ours back in the same frame (as the craft buttons
 -- above). The split window reports to a frame of ours, so no field of Blizzard's frames is written. Everything is
@@ -1225,11 +1225,10 @@ local function OurPrompt(page)
             fs:SetMaxLines(2)
             amountPrompt.ControlDescText:SetWidth(60)
         end
-        -- Forever's spacing from the owner's Forever screenshot (2026-12-19), kept inside Retail's window, whose
-        -- page reaches the border (Forever's page BOTTOMRIGHT +10 put the text past it: owner on 6c4762f, no
-        -- text). The prompt frame spans glyph and text (RefreshInputPromptSize), so its right edge is the text's:
-        -- 8 inside the page; Create and Create All are placed from it (owner on 42428fd: the glyph sat on Create).
-        amountPrompt:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -8, 10)
+        -- Forever's and Retail's own spot (Blizzard_ProfessionsCrafting.xml:216, both builds): the prompt frame hangs
+        -- 10 past the page, its text ends inside (measured: Forever text 1.7 inside the edge, ours 0.6 at this spot;
+        -- forever-expert 1f section 1). On 6c4762f the text did not show here; the probe records what covers it.
+        amountPrompt:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 10, 10)
         amountPrompt:Hide()
         _G.VUIGP_NavAmountPrompt = amountPrompt   -- TEMPORARY rectProbe (VeritasUI_Lib /vui rects)
     end
@@ -1262,13 +1261,12 @@ local function ApplyAmount()
     if rel == page and by then createY = by end
     local cy = createY or 7
     SaveAnchors(create)
-    -- Create 12 left of the glyph, on its own line (prompt bottom is the page's + 10).
-    if not Anchored(create, "BOTTOMRIGHT", prompt, "BOTTOMLEFT", -12, cy - 10) then
+    if not Anchored(create, "BOTTOMRIGHT", page, "BOTTOMRIGHT", -96, cy) then
         create:ClearAllPoints()
-        create:SetPoint("BOTTOMRIGHT", prompt, "BOTTOMLEFT", -12, cy - 10)
+        create:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -96, cy)
     end
     SaveAnchors(createAll)
-    -- Create All 6 left of Create, Forever's -362 / -96 with both 130 wide.
+    -- Create All 6 left of Create (forever-expert 1f section 1).
     if not Anchored(createAll, "BOTTOMRIGHT", create, "BOTTOMLEFT", -6, 0) then
         createAll:ClearAllPoints()
         createAll:SetPoint("BOTTOMRIGHT", create, "BOTTOMLEFT", -6, 0)
@@ -1341,8 +1339,10 @@ setAmount:SetScript("OnClick", function()
     local _, box = AmountParts()
     local split = _G.StackSplitFrame
     if not (box and amountPrompt and split and split.OpenStackSplitFrame and box.GetMaxValue) then return end
+    -- The split window sits on the prompt's top right, as Forever's (Blizzard_ProfessionsFrame.lua:1019 anchors to
+    -- GamepadCreateMultiple; measured: window bottom = prompt top, rights equal, forever-expert 1f section 2).
     amountAnchor:ClearAllPoints()
-    amountAnchor:SetPoint("BOTTOMRIGHT", amountPrompt, "BOTTOMRIGHT")
+    amountAnchor:SetAllPoints(amountPrompt)
     pcall(split.OpenStackSplitFrame, split, box:GetMaxValue(), amountAnchor, "BOTTOMRIGHT", "TOPRIGHT")
 end)
 
