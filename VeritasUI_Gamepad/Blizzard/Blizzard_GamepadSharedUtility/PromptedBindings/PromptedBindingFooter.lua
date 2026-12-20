@@ -45,6 +45,9 @@ local KEYS_IN_SORT_ORDER =
 	GAMEPAD_FACE_RIGHT
 };
 
+-- VeritasUI: exported for Glue/Prompts.lua's footers (see PATCHES).
+VUIGP_KEYS_IN_SORT_ORDER = KEYS_IN_SORT_ORDER;
+
 local parentFrameToFooterMap = {};
 
 function VUIGP_PromptedBindingFooterMixin:Init(parentFrame, debugName)

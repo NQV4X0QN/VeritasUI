@@ -3019,6 +3019,214 @@ function VUI.ProbeItemStats()
 end
 
 ----------------------------------------------------------------
+--  TEMPORARY rectProbe (Forever Expert plan step 2, 2026-12-19): measured positions in BOTH games
+----------------------------------------------------------------
+-- Records exact rects of the controller-UI windows and pieces we place by hand, plus what each footer texture
+-- draws (atlas, file, desaturation, vertex colour) and which hint-box entries show, into
+-- VeritasUI_LibDB.rectProbe[game].snaps[n] (each snapshot its own table, with its time and reason; the last 40
+-- kept). Snapshots are taken 0.5 s after any watched window shows and on /vui rects. Strip before merge, with
+-- the probe table in SavedVariables.
+-- Forever's hint box is GamepadPersistentInputLegend, ours VUIGP_; Forever's bags start on the gamepad bag bar's
+-- backpack button (ContainerFrame.lua:3564, Camelot/MainMenuBarBagButtons.xml:99-102).
+local RECT_ROOTS = { "ProfessionsFrame", "StackSplitFrame", "ContainerFrameCombinedBags", "WorldMapFrame",
+    "BagsBar", "MainMenuBarBackpackButton", "GamepadBagBar", "GamepadBackpackButton",
+    "GamepadPersistentInputLegend", "VUIGP_GamepadPersistentInputLegend", "VUIGP_NavAmountPrompt",
+    "VUIGP_NavFocusGlow" }
+local RECT_NUM_BAGS = _G.NUM_CONTAINER_FRAMES or 13
+for i = 1, RECT_NUM_BAGS do RECT_ROOTS[#RECT_ROOTS + 1] = "ContainerFrame" .. i end
+-- Windows watched for "just shown" (by our own OnUpdate below, never a hook on them).
+local RECT_WATCHED_WINDOWS = { "ProfessionsFrame", "StackSplitFrame", "ContainerFrameCombinedBags", "WorldMapFrame" }
+for i = 1, RECT_NUM_BAGS do RECT_WATCHED_WINDOWS[#RECT_WATCHED_WINDOWS + 1] = "ContainerFrame" .. i end
+local RECT_KEYS = {
+    "CraftingPage", "CraftingPage.SchematicForm", "CraftingPage.RecipeList", "CraftingPage.CreateAllButton",
+    "CraftingPage.CreateButton", "CraftingPage.CreateAllButton.Text", "CraftingPage.CreateButton.Text",
+    "CraftingPage.CreateMultipleInputBox", "CraftingPage.GamepadCreateMultiple",
+    "CraftingPage.GamepadCreateMultiple.ControlDescText.FontString", "CraftingPage.GamepadCreateMultiple.InputIcons",
+    "ControlDescText.FontString", "InputIcon1", "FrameGlow", "footer.inputLegend", "OkayButton", "CancelButton",
+    "ScrollContainer", "QuestLog", "NineSlice", "CloseButton",
+}
+-- Buttons whose glyph children are recorded (Forever's AddGamepadIconToButton frames, our craft glyphs).
+local RECT_CHILDREN = { "CraftingPage.CreateAllButton", "CraftingPage.CreateButton" }
+-- Footer legends: ours are parent keys on UIParent (CreateInputLegend's SetParentKey), Forever's is the stack split
+-- footer's inputLegend (PromptedBindingFooter RefreshInputLegend).
+local RECT_LEGENDS = { "UIParent.VUIGP_NavFooterLegend", "UIParent.VUIGP_ChatFooterLegend",
+    "StackSplitFrame.footer.inputLegend", "ProfessionsFrame.craftingPageFooter.inputLegend" }
+
+local function RectResolve(path)
+    local obj = _G
+    for part in path:gmatch("[^%.]+") do
+        if type(obj) ~= "table" then return end
+        obj = obj[part]
+    end
+    if type(obj) == "table" then return obj end
+end
+
+local function Num(v) return type(v) == "number" and math.floor(v * 100 + 0.5) / 100 or nil end
+
+local function RectOf(o)
+    if type(o) ~= "table" or not o.GetLeft then return end
+    local e = { shown = o.IsVisible and o:IsVisible() or false, objType = o.GetObjectType and o:GetObjectType() }
+    local ok = pcall(function()
+        e.l, e.r, e.t, e.b = Num(o:GetLeft()), Num(o:GetRight()), Num(o:GetTop()), Num(o:GetBottom())
+        e.w, e.h = Num(o:GetWidth()), Num(o:GetHeight())
+        e.es = Num(o.GetEffectiveScale and o:GetEffectiveScale())
+        if o.GetText then e.text = o:GetText() end
+        if o.GetStringWidth then e.sw = Num(o:GetStringWidth()) end
+        if o.GetTextColor then
+            local r, g, b, a = o:GetTextColor()
+            e.tc = ("%s,%s,%s,%s"):format(Num(r), Num(g), Num(b), Num(a))
+        end
+        if o.GetFont then
+            local font, size, flags = o:GetFont()
+            e.font = ("%s %s %s"):format(tostring(font), tostring(Num(size)), tostring(flags))
+        end
+        if o.GetObjectType and o:GetObjectType() == "Texture" then
+            e.atlas = o.GetAtlas and o:GetAtlas() or nil
+            e.file = o.GetTexture and o:GetTexture() or nil
+            e.desat = Num(o.GetDesaturation and o:GetDesaturation())
+            local r, g, b, a = o:GetVertexColor()
+            e.vc = ("%s,%s,%s,%s"):format(Num(r), Num(g), Num(b), Num(a))
+            e.vuiAtlas = o.vuiAtlas
+        end
+        local n = o.GetNumPoints and o:GetNumPoints() or 0
+        for i = 1, n do
+            local p, rel, rp, x, y = o:GetPoint(i)
+            e["pt" .. i] = ("%s %s %s %s %s"):format(tostring(p), rel and (rel.GetName and rel:GetName()
+                or tostring(rel)) or "nil", tostring(rp), tostring(Num(x)), tostring(Num(y)))
+        end
+    end)
+    if not ok then e.err = true end
+    return e
+end
+
+-- Every texture under a footer legend (depth 4), and every prompt frame it holds.
+local function LegendDump(out, path, legend)
+    local n = 0
+    local function walk(f, depth, label)
+        if not f or depth > 4 then return end
+        if f.GetRegions then
+            for _, r in ipairs({ f:GetRegions() }) do
+                if r.GetObjectType and r:GetObjectType() == "Texture" then
+                    n = n + 1
+                    out[path .. "#tex" .. n .. " " .. label] = RectOf(r)
+                end
+            end
+        end
+        if f.GetChildren then
+            for i, c in ipairs({ f:GetChildren() }) do walk(c, depth + 1, label .. "." .. i) end
+        end
+    end
+    walk(legend, 1, "")
+    if type(legend.promptFrames) == "table" then
+        for key, pf in pairs(legend.promptFrames) do
+            local e = RectOf(pf)
+            local fs = pf.ControlDescText and pf.ControlDescText.FontString
+            if e and fs then e.text = fs:GetText() end
+            out[path .. "#prompt " .. tostring(key)] = e
+            if fs then out[path .. "#prompt " .. tostring(key) .. " text"] = RectOf(fs) end
+        end
+    end
+end
+
+-- Shown entries of the hint box (persistent legend): which groups are up.
+local function HintDump(out, path, frame)
+    local function walk(f, depth, label)
+        if not f or depth > 5 then return end
+        local fs = f.ControlDescText and f.ControlDescText.FontString
+        if fs and f:IsVisible() then out[path .. "#entry " .. label] = RectOf(fs) end
+        if f.GetChildren then
+            for i, c in ipairs({ f:GetChildren() }) do walk(c, depth + 1, label .. "." .. i) end
+        end
+    end
+    walk(frame, 1, "")
+end
+
+-- A button's child frames (glyphs) and their textures, one level down.
+local function ChildDump(out, path, f)
+    if not (f and f.GetChildren) then return end
+    for i, c in ipairs({ f:GetChildren() }) do
+        out[path .. "#child" .. i] = RectOf(c)
+        if c.GetRegions then
+            for j, r in ipairs({ c:GetRegions() }) do out[path .. "#child" .. i .. ".r" .. j] = RectOf(r) end
+        end
+    end
+end
+
+local function RectSnapshot(reason)
+    local db = LibDB()
+    db.rectProbe = db.rectProbe or {}
+    local game = VUI.IS_FOREVER and "forever" or "retail"
+    local g = db.rectProbe[game] or { snaps = {} }
+    db.rectProbe[game] = g
+    local version, build = GetBuildInfo()
+    local snap = { _build = tostring(version) .. " (" .. tostring(build) .. ")",
+        _when = date("%Y-%m-%d %H:%M:%S"), _reason = tostring(reason),
+        _uiparent = { es = Num(UIParent:GetEffectiveScale()), w = Num(UIParent:GetWidth()),
+            h = Num(UIParent:GetHeight()) } }
+    g.snaps[#g.snaps + 1] = snap
+    while #g.snaps > 40 do table.remove(g.snaps, 1) end
+    local count = 0
+    for _, root in ipairs(RECT_ROOTS) do
+        local f = RectResolve(root)
+        if f and f.IsVisible and f:IsVisible() then
+            snap[root] = RectOf(f)
+            count = count + 1
+            for _, key in ipairs(RECT_KEYS) do
+                local o = RectResolve(root .. "." .. key)
+                if key == "CraftingPage.GamepadCreateMultiple.InputIcons" and type(o) == "table" then
+                    for i, icon in ipairs(o) do snap[root .. "." .. key .. "." .. i] = RectOf(icon) end
+                elseif o then
+                    snap[root .. "." .. key] = RectOf(o)
+                end
+            end
+            for _, key in ipairs(RECT_CHILDREN) do
+                local o = RectResolve(root .. "." .. key)
+                if o then
+                    ChildDump(snap, root .. "." .. key, o)
+                    -- Forever's Camelot buttons (SharedButtonSmallTemplate) have no .Text key.
+                    if o.GetFontString then snap[root .. "." .. key .. "#fontstring"] = RectOf(o:GetFontString()) end
+                end
+            end
+            if root == "VUIGP_GamepadPersistentInputLegend" or root == "GamepadPersistentInputLegend" then
+                HintDump(snap, root, f)
+            end
+        end
+    end
+    for _, path in ipairs(RECT_LEGENDS) do
+        local lg = RectResolve(path)
+        if lg and lg.IsVisible and lg:IsVisible() then
+            snap[path] = RectOf(lg)
+            LegendDump(snap, path, lg)
+        end
+    end
+    return count
+end
+
+-- No script hook on any Blizzard frame (landmine 2: HookScript on a Blizzard frame is a taint source; landmine 114:
+-- BagsBar). Our own frame looks every 0.25 s; a window that became visible is recorded 0.5 s later.
+local rectWatch = CreateFrame("Frame")
+local rectWasShown, rectElapsed = {}, 0
+rectWatch:SetScript("OnUpdate", function(_, dt)
+    rectElapsed = rectElapsed + dt
+    if rectElapsed < 0.25 then return end
+    rectElapsed = 0
+    for _, root in ipairs(RECT_WATCHED_WINDOWS) do
+        local f = _G[root]
+        local shown = f and f.IsVisible and f:IsVisible() or false
+        if shown and not rectWasShown[root] then
+            C_Timer.After(0.5, function() RectSnapshot("shown " .. root) end)
+        end
+        rectWasShown[root] = shown
+    end
+end)
+
+function VUI.ProbeRects()
+    local n = RectSnapshot("/vui rects")
+    VUI.Print("VeritasUI", ("rectProbe: %d window(s) recorded (%s). Saved at /reload or logout."):format(n,
+        VUI.IS_FOREVER and "Forever" or "Retail"))
+end
+
+----------------------------------------------------------------
 --  /veritasui slash command
 ----------------------------------------------------------------
 -- Each module's command, for the /vui listing. Only modules that are actually loaded are shown.
@@ -3052,6 +3260,11 @@ SlashCmdList["VERITASUI"] = function(msg)
         VUI.ProbeGamepadNav()
     elseif cmd == "padtrace" then
         VUI.PadTrace()
+    elseif cmd == "rects" then   -- TEMPORARY rectProbe
+        VUI.ProbeRects()   -- TEMPORARY rectProbe
+    elseif cmd == "rects clear" then   -- TEMPORARY rectProbe
+        if type(_G.VeritasUI_LibDB) == "table" then _G.VeritasUI_LibDB.rectProbe = nil end   -- TEMPORARY rectProbe
+        VUI.Print("VeritasUI", "rectProbe cleared.")   -- TEMPORARY rectProbe
     elseif cmd == "probe search" and VUI.ProbeSearchTaint then
         VUI.ProbeSearchTaint()
     elseif cmd == "copy" or cmd:match("^copy%s") then

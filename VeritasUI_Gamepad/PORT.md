@@ -19,13 +19,19 @@ from an in-game `C_Texture.GetAtlasInfo` dump of Forever 1.60.1.71427. The BLPs 
 Retail's grey metal palette (owner decision 2026-12-15) by `~/.agents/skills/veritasui/scripts/retail_tint_blp.py
 <forever BLPs> Art`: low-saturation browns become grey, saturated colour (highlights, Xbox button colours) is kept.
 
-The tool makes three changes and nothing else:
+What the tool changes (port_forever.py; nothing in `Blizzard/` is edited by hand):
 
 1. Every global and XML name Blizzard defines in these files gets the prefix `VUIGP_`. That includes
    `GamepadMode` and `GamepadSharedUtility`, so the port runs on its own copy and never writes into Blizzard's
    tables in Retail. `InputUtil` becomes `VUIGP_InputUtil`, our stand-in for the Gamepad UI switch Retail lacks.
 2. Forever atlases in XML become the bundled file plus Forever's texture coordinates.
-3. Lua `obj:SetAtlas(...)` becomes `VUIGP_SetAtlas(obj, ...)` (see `Atlas.lua`).
+3. Lua `obj:SetAtlas(...)` becomes `VUIGP_SetAtlas(obj, ...)`, button state atlases `VUIGP_SetButtonAtlas`, and
+   `C_Texture.GetAtlasInfo` `NS.GetAtlasInfo` (see `Atlas.lua`).
+4. Override bindings owned by `UIParent` are owned by our `VUIGP_BindingOwner`; FrameControlsManager's
+   `SecureHelper:WrapFunction` wrappers are removed (they refuse AddOn callers).
+5. The `PATCHES` list: exact-text hand changes, each with its reason, re-applied on every regeneration (e.g. no Edit
+   Mode registration, combat deferrals, Retail frame names, and `VUIGP_KEYS_IN_SORT_ORDER`, Forever's footer order
+   exported for `Glue/Prompts.lua`).
 
-Everything the port needs beyond that (button presses through secure bindings, combat-safe resizing, the
+Everything else the port needs (button presses through secure bindings, combat-safe resizing, the
 `VUIGP_InputUtil` switch, the Edit Mode focus effects) lives in our own files next to `Blizzard/`, never inside it.

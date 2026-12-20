@@ -1230,6 +1230,7 @@ local function OurPrompt(page)
         -- 8 inside the page; Create and Create All are placed from it (owner on 42428fd: the glyph sat on Create).
         amountPrompt:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -8, 10)
         amountPrompt:Hide()
+        _G.VUIGP_NavAmountPrompt = amountPrompt   -- TEMPORARY rectProbe (VeritasUI_Lib /vui rects)
     end
     return amountPrompt
 end

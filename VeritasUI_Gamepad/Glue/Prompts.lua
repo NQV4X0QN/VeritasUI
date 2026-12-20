@@ -19,6 +19,7 @@
 -- the tabs L1 / R1 page get Forever's L1 / R1 glyphs at their ends.
 local _, NS = ...
 -- luacheck: globals VUIGP_InputIconTextureSetUtility VUIGP_InputDeviceIconSetManager VUIGP_InputPromptLegends
+-- luacheck: globals VUIGP_KEYS_IN_SORT_ORDER
 -- luacheck: globals GAMEPAD_FACE_BOTTOM GAMEPAD_FACE_LEFT GAMEPAD_FACE_RIGHT ACTION_LABEL_SELECT FRAME_ACTION_BACK
 -- luacheck: globals RETURN_TO_GAME CONTEXT_ACTION_LABEL_USE CONTEXT_ACTION_LABEL_EQUIP CONTEXT_ACTION_LABEL_SELL
 -- luacheck: globals CONTEXT_ACTION_LABEL_BUY GameMenuFrame MerchantFrame FRAME_ACTION_CLOSE
@@ -115,11 +116,16 @@ local function BackLabel(window)
     return FRAME_ACTION_BACK
 end
 
--- Forever's order, left to right: A, X, Y, ..., B last (PromptedBindingFooter.lua:17 KEYS_IN_SORT_ORDER). The legend
+-- Forever's order, left to right: A, X, Y, D-pad, ..., B last -- Forever's own KEYS_IN_SORT_ORDER table
+-- (PromptedBindingFooter.lua:16-42), exported by the port (port_forever.py PATCHES), never re-typed here. The legend
 -- lays prompts out in the order their frames were made (InputLegendPromptGroup promptFramesAddOrder), so the frames
--- are made in that order once, before any are shown (as PromptedBindingFooter RefreshInputLegend does).
-local ORDER = { "GAMEPAD_FACE_BOTTOM", "GAMEPAD_FACE_LEFT", "GAMEPAD_FACE_TOP", "GAMEPAD_FACE_RIGHT",
-    "GAMEPAD_DPAD_HORIZONTAL" }
+-- are made in that order once, before any are shown (as PromptedBindingFooter RefreshInputLegend does). One shared
+-- legend serves every window, so a frame is made for every key in the table, not only the keys one footer uses.
+local function MakePromptFrames(legend)
+    for _, key in ipairs(VUIGP_KEYS_IN_SORT_ORDER) do
+        legend:GetOrCreatePromptFrameUsingTemplateAndInputs("StandardOneIcon", { key }, GAMEPAD_PROMPT_DIVIDER_SLASH)
+    end
+end
 -- Forever's FRAME_ACTION_AMOUNT (Forever GlobalStrings enUS); Retail has no such string.
 local AMOUNT_LABEL = _G.FRAME_ACTION_AMOUNT or "Amount"
 -- Forever's CONTEXT_ACTION_LABEL_CREATE_ALL (Forever GlobalStrings enUS); Retail has no such string.
@@ -564,6 +570,7 @@ local function ShowGlow(w)
     end
     if not glowFrame then
         glowFrame = CreateFrame("Frame", nil, UIParent)
+        _G.VUIGP_NavFocusGlow = glowFrame   -- TEMPORARY rectProbe (VeritasUI_Lib /vui rects)
         glowPieces = {}
         for i = 1, 9 do
             local p = glowFrame:CreateTexture(nil, "BACKGROUND")
@@ -761,10 +768,7 @@ function NS.RefreshNavFooter(window, button, tabs, search, split)
     if key == shownKey and legend and legend:IsShown() then return end
     if not legend then
         legend = VUIGP_InputPromptLegends.CreateInputLegend(UIParent, "VUIGP_NavFooterLegend", false)
-        for _, k in ipairs(ORDER) do
-            legend:GetOrCreatePromptFrameUsingTemplateAndInputs("StandardOneIcon", { _G[k] },
-                GAMEPAD_PROMPT_DIVIDER_SLASH)
-        end
+        MakePromptFrames(legend)
     end
     local prompts
     if split then
@@ -1069,10 +1073,7 @@ chatWatch:SetScript("OnUpdate", function(_, dt)
     end
     if not chatLegend then
         chatLegend = VUIGP_InputPromptLegends.CreateInputLegend(UIParent, "VUIGP_ChatFooterLegend", false)
-        for _, k in ipairs(ORDER) do
-            chatLegend:GetOrCreatePromptFrameUsingTemplateAndInputs("StandardOneIcon", { _G[k] },
-                GAMEPAD_PROMPT_DIVIDER_SLASH)
-        end
+        MakePromptFrames(chatLegend)
     end
     chatLegend:SetFrameStrata("DIALOG")
     chatLegend:RefreshWithPromptedBindings({ Prompt(GAMEPAD_FACE_BOTTOM, ACTION_LABEL_SEND),
