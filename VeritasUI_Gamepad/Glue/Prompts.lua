@@ -217,9 +217,9 @@ end
 --     portrait). Measured on the owner's screenshots (ruler: 37-unit item slots), Retail's visible edge sits ~2
 --     units inside the frame rect (left ~1) on Character and bags alike; Forever's outline touches its edge (peak
 --     ~1.4 units out). So:
---       - the outline is Forever's plain window glow (gamepad-uiframemetal-focus; line centres 25 / 18 / 24 / 21 art
---         px in from left / top / right / bottom), nine pieces at half size, placed so its line lies on the frame
---         rect's edge (0.4 out at the left, 0.6 in elsewhere);
+--       - the outline is Forever's plain window glow (gamepad-uiframemetal-focus; line centres 26 / 20 / 24 / 20 art
+--         px in from left / top / right / bottom, measured 2026-12-20; first read as 25 / 18 / 24 / 21), nine pieces
+--         at half size, placed so its line lies on the frame rect's edge (0.1 / 1.6 / 0.6 / 0.1 units inside);
 --       - a window with a portrait gets a ring round it: Forever's own portrait arc (the large-portrait art's
 --         circle, line radius 62.25 art px) made round (Art/vuigp-focus-ring.tga, its radial profile sampled from
 --         that art), centred on the portrait texture, line radius = half its width + 1.6 (Character: ring 31.2
@@ -245,11 +245,18 @@ end
 -- { atlas, x, y, x1, y1 (frame offsets), cut, edge (corner pieces, art px) }
 local WINDOW_GLOW = { "gamepad-uiframemetal-focus", -12.9, 8.4, 11.4, -9.9, 48, 48 }
 local MENU_GLOW = { "gamepad-menuproxy-focus-prototype", -17, 17, 17, -17, 50, 50 }   -- line at 32 art px = 16
--- The Set Amount box (StackSplitFrame): Forever's own offsets (StackSplitFrame.lua:92-104 StartFocus, measured in
--- Forever, forever-expert 1f section 2). The .lua is identical in Retail and so is the art (one texture,
--- Interface\MoneyFrame\UI-MoneyFrame, Camelot/ and Mainline/StackSplitFrame.xml; Camelot only adds the gamepad
--- children, its layoutType is the FrameGlowTable key, FocusEffects.lua:14).
-local SPLIT_GLOW = { "gamepad-uiframemetal-focus", 2, 1, 2, 4, 48, 48 }
+-- The Set Amount box (StackSplitFrame). Same art in both games (Interface\MoneyFrame\UI-MoneyFrame, Camelot/ and
+-- Mainline/StackSplitFrame.xml; Camelot only adds the gamepad children). Forever's own glow, 2,1,2,4
+-- (StackSplitFrame.lua:92-104), puts its line inside the box and its halo over the box's rim, so nothing glows
+-- outside it (owner on 7fbdfde: "a dull yellow bar that wraps around the edge", not a glow fading outward). Our Retail
+-- glows sit outside the rim with the halo fading outward (the traced glow, above: line on the silhouette, alpha >=
+-- 135, no gap); so here too: the line's inner edge on the box's silhouette. Silhouette from the BLP (FileDataID
+-- 136494, 172 x 96 px on the 172 x 96 frame) at alpha >= 135: 8 / 4 / 6 / 6 units inside the frame (left / top /
+-- right / bottom). The art's line (Art/6227333 focus pieces, half size) has its inner edge 14 / 11 / 13 / 11 units in
+-- from the glow frame's edge, the halo 12 / 9 / 11 / 9 units outward from the line, nothing inside it (measured
+-- 2026-12-20, forever-expert 1f section 2b). Glow frame edge = silhouette - inner edge. The multi-item box
+-- (UI-MoneyFrame-Large) keeps Forever's numbers until measured.
+local SPLIT_GLOW = { "gamepad-uiframemetal-focus", 8 - 14, -(4 - 11), -(6 - 13), 6 - 11, 48, 48 }
 local SPLIT_GLOW_MULTI = { "gamepad-uiframemetal-focus", 2, 3, 2, 13, 48, 48 }
 local ART = "Interface\\AddOns\\VeritasUI_Gamepad\\Art\\"
 local RING_LINE, RING_OUTER = 62.25, 92  -- art px: the ring's line radius, and the radius the ring file spans
