@@ -245,8 +245,10 @@ end
 -- { atlas, x, y, x1, y1 (frame offsets), cut, edge (corner pieces, art px) }
 local WINDOW_GLOW = { "gamepad-uiframemetal-focus", -12.9, 8.4, 11.4, -9.9, 48, 48 }
 local MENU_GLOW = { "gamepad-menuproxy-focus-prototype", -17, 17, 17, -17, 50, 50 }   -- line at 32 art px = 16
--- The stack split window: Forever's own offsets for the same atlas (StackSplitFrame.lua:92-106 StartFocus, measured
--- in Forever, forever-expert 1f section 2); StackSplitFrame.lua is identical in Retail, the XML layout the same.
+-- The Set Amount box (StackSplitFrame): Forever's own offsets (StackSplitFrame.lua:92-104 StartFocus, measured in
+-- Forever, forever-expert 1f section 2). The .lua is identical in Retail and so is the art (one texture,
+-- Interface\MoneyFrame\UI-MoneyFrame, Camelot/ and Mainline/StackSplitFrame.xml; Camelot only adds the gamepad
+-- children, its layoutType is the FrameGlowTable key, FocusEffects.lua:14).
 local SPLIT_GLOW = { "gamepad-uiframemetal-focus", 2, 1, 2, 4, 48, 48 }
 local SPLIT_GLOW_MULTI = { "gamepad-uiframemetal-focus", 2, 3, 2, 13, 48, 48 }
 local ART = "Interface\\AddOns\\VeritasUI_Gamepad\\Art\\"
@@ -259,6 +261,15 @@ local function GlowRoot(w)
     return type(root) == "table" and root.GetFrameLevel and root or w
 end
 local function GlowLevel(w) return math.max(GlowRoot(w):GetFrameLevel() + 50, 505) end
+-- Forever's FrameGlow and footer are children of the Set Amount box (Camelot/StackSplitFrame.xml:28 FrameGlow
+-- frameLevel 505; StackSplitFrame.lua:62 CreatePromptedBindingFooter(self)), so they draw over it and rise with it.
+-- Ours are UIParent's (D25: a window drawn into its own frame buffer would composite its children under anything
+-- above it); the box has no frame buffer, so for it ours are its children too (owner on f571a3b: the footer's top
+-- under the box, no glow -- HYPOTHESIS: drawn below the toplevel box once it raised itself). Same strata and levels.
+local function OwnParent(w)
+    if w == _G.StackSplitFrame then return w end
+    return UIParent
+end
 
 local function Portrait(w)
     local p = (w.PortraitContainer and w.PortraitContainer.portrait) or w.portrait
@@ -602,7 +613,9 @@ local function ShowGlow(w)
     local container = root.NineSlice or root
     local portrait = spec == WINDOW_GLOW and Portrait(root) or nil
     glowFrame.vuiRoot = root
-    glowFrame:SetScale(root:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    local parent = OwnParent(root)
+    if glowFrame:GetParent() ~= parent then glowFrame:SetParent(parent) end
+    glowFrame:SetScale(parent == UIParent and root:GetEffectiveScale() / UIParent:GetEffectiveScale() or 1)
     glowFrame:SetFrameStrata(root:GetFrameStrata())
     glowFrame:SetFrameLevel(GlowLevel(w))
     local traced = TracedPieces(root, spec == MENU_GLOW)
@@ -806,8 +819,9 @@ function NS.RefreshNavFooter(window, button, tabs, search, split)
     -- behind the glow): a child of a window that draws into its own frame buffer (the map, Blizzard_WorldMap.xml:67
     -- frameBuffer="true") is composited with that window, under anything above the window, whatever its level. Same
     -- parent, strata and scale as the glow, one level above it, on every window.
-    legend:SetParent(UIParent)
-    legend:SetScale(window:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    local parent = OwnParent(window)
+    legend:SetParent(parent)
+    legend:SetScale(parent == UIParent and window:GetEffectiveScale() / UIParent:GetEffectiveScale() or 1)
     AboveGlow(legend, window)
     if not legend.vuiWatch then
         legend.vuiWatch = true
@@ -835,8 +849,8 @@ function NS.RefreshNavFooter(window, button, tabs, search, split)
     -- window's footer jutted out past it; Forever's footer sits on its frame's edge, where Forever's outline is).
     local vx, vy = VisibleEdge(window, border)
     if split then
-        -- Forever's own offsets (StackSplitFrame.lua:82-90 FocusGamepad SetAnchorOffsets, measured in Forever,
-        -- forever-expert 1f section 2): the window's art does not reach its frame's bottom edge.
+        -- Forever's own offsets (StackSplitFrame.lua:82-90 FocusGamepad SetAnchorOffsets, measured in Forever, 1f
+        -- section 2): its top overlaps the box's bottom, drawn over it (OwnParent).
         legend:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 12, window.isMultiStack and 22 or 12)
     elseif menuBg then
         legend:SetPoint("TOPLEFT", menuBg, "BOTTOMLEFT", MENU_EDGE_LEFT, MENU_EDGE_BOTTOM)

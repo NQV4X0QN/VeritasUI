@@ -787,6 +787,7 @@ local function FocusRank(w)
     return 1
 end
 
+local openedFrom = {}      -- window -> the window that held the controller when it opened
 local function UpdateFocus()
     local windows = ByScreenOrder(OpenWindows())
     local now, fresh, freshRank = {}, nil, 0
@@ -797,13 +798,25 @@ local function UpdateFocus()
             if rank > freshRank then fresh, freshRank = w, rank end
         end
     end
+    local back
     for w in pairs(known) do
-        if not now[w] then lastButton[w] = nil end      -- closed: forgotten, as Forever's RemovePanelInfo does
+        if not now[w] then
+            lastButton[w] = nil                         -- closed: forgotten, as Forever's RemovePanelInfo does
+            if w == focus then back = openedFrom[w] end
+            openedFrom[w] = nil
+        end
     end
     known = now
     if fresh and #Candidates(fresh) > 0 then
+        if fresh == _G.StackSplitFrame and focus == _G.ProfessionsFrame then openedFrom[fresh] = focus end
         focus = fresh
         uiOff = false
+    elseif back and now[back] and #Candidates(back) > 0 then
+        -- The Set Amount box opened from professions gives the controller back to professions. Forever goes to the
+        -- leftmost window (FrameControlsManager.lua:526-529; the box is a plain frame, StackSplitFrame.lua:280),
+        -- which there is professions itself: Forever's book is a page of it. Retail's book is a window of its own,
+        -- left of professions. Opened from bags / merchant / bank the box keeps Forever's rule.
+        focus = back
     elseif not (focus and now[focus] and #Candidates(focus) > 0) then
         focus = nil
         for _, w in ipairs(windows) do
@@ -1863,7 +1876,7 @@ function NS.SetNavPath(on)
         RefreshSearchGlyph(false)
         RestoreChrome()
         if NS.RestoreSearchBoxes then NS.RestoreSearchBoxes() end
-        focus, known = nil, {}
+        focus, known, openedFrom = nil, {}, {}
         RefreshCraft()
     end
 end
