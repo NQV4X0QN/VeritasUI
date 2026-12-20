@@ -1202,6 +1202,7 @@ end)
 -- above). The split window reports to a frame of ours, so no field of Blizzard's frames is written. Everything is
 -- put back when the Gamepad UI is off.
 local amountOn, amountWanted, amountApplying, amountHooked = false, false, false, false
+local createY
 local savedPoints = {}      -- button -> its own anchors
 local amountAnchor = CreateFrame("Frame", nil, UIParent)
 amountAnchor:SetSize(1, 1)
@@ -1224,9 +1225,10 @@ local function OurPrompt(page)
             amountPrompt.ControlDescText:SetWidth(60)
         end
         -- Forever's spacing from the owner's Forever screenshot (2026-12-19), kept inside Retail's window, whose
-        -- page reaches the border (Forever's page BOTTOMRIGHT +10 put the text past it: owner on 6c4762f, no text):
-        -- the text ends 8 inside the edge (glyph 24 + 4 + text 60), the glyph 12 right of Create.
-        amountPrompt:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -72, 10)
+        -- page reaches the border (Forever's page BOTTOMRIGHT +10 put the text past it: owner on 6c4762f, no
+        -- text). The prompt frame spans glyph and text (RefreshInputPromptSize), so its right edge is the text's:
+        -- 8 inside the page; Create and Create All are placed from it (owner on 42428fd: the glyph sat on Create).
+        amountPrompt:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -8, 10)
         amountPrompt:Hide()
     end
     return amountPrompt
@@ -1252,18 +1254,22 @@ local function ApplyAmount()
     local prompt = OurPrompt(page)
     prompt:SetShown(amountWanted)
     prompt:EnableOrDisablePrompt(box:IsEnabled())
-    local _, _, _, _, cy = create:GetPoint(1)
-    cy = cy or 7
+    -- Blizzard's own height for Create (7, or 13 minimized: Blizzard_ProfessionsCrafting.lua:1027-1038), read while
+    -- the button is still on Blizzard's anchor (to the page), kept once ours is on.
+    local _, rel, _, _, by = create:GetPoint(1)
+    if rel == page and by then createY = by end
+    local cy = createY or 7
     SaveAnchors(create)
-    if not Anchored(create, "BOTTOMRIGHT", page, "BOTTOMRIGHT", -108, cy) then
+    -- Create 12 left of the glyph, on its own line (prompt bottom is the page's + 10).
+    if not Anchored(create, "BOTTOMRIGHT", prompt, "BOTTOMLEFT", -12, cy - 10) then
         create:ClearAllPoints()
-        create:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -108, cy)
+        create:SetPoint("BOTTOMRIGHT", prompt, "BOTTOMLEFT", -12, cy - 10)
     end
     SaveAnchors(createAll)
     -- Create All 6 left of Create, Forever's -362 / -96 with both 130 wide.
-    if not Anchored(createAll, "BOTTOMLEFT", page, "BOTTOMRIGHT", -374, cy) then
+    if not Anchored(createAll, "BOTTOMRIGHT", create, "BOTTOMLEFT", -6, 0) then
         createAll:ClearAllPoints()
-        createAll:SetPoint("BOTTOMLEFT", page, "BOTTOMRIGHT", -374, cy)
+        createAll:SetPoint("BOTTOMRIGHT", create, "BOTTOMLEFT", -6, 0)
     end
     amountApplying = false
 end
