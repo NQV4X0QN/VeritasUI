@@ -1225,10 +1225,7 @@ local function OurPrompt(page)
             fs:SetMaxLines(2)
             amountPrompt.ControlDescText:SetWidth(60)
         end
-        -- Forever's and Retail's own spot (Blizzard_ProfessionsCrafting.xml:216, both builds): the prompt frame hangs
-        -- 10 past the page, its text ends inside (measured: Forever text 1.7 inside the edge, ours 0.6 at this spot;
-        -- forever-expert 1f section 1). On 6c4762f the text did not show here; the probe records what covers it.
-        amountPrompt:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 10, 10)
+        -- Placed in ApplyAmount.
         amountPrompt:Hide()
         _G.VUIGP_NavAmountPrompt = amountPrompt   -- TEMPORARY rectProbe (VeritasUI_Lib /vui rects)
     end
@@ -1260,10 +1257,21 @@ local function ApplyAmount()
     local _, rel, _, _, by = create:GetPoint(1)
     if rel == page and by then createY = by end
     local cy = createY or 7
+    -- The prompt: NOT Forever's spot (Blizzard_ProfessionsCrafting.xml:216, page BOTTOMRIGHT +10, +10): in Retail its
+    -- text does not show there (owner, twice: 6c4762f and 1b7e708; cause unmeasured). Inside the page it showed
+    -- (owner on 068165f reported only the position): at Retail's own right inset for this page's rightmost bottom
+    -- control, -9 (Blizzard_ProfessionsCrafting.lua:1020, Create's keyboard-and-mouse x). Its bottom on Create's
+    -- (Blizzard's y): with Retail's 22-high buttons its centre sits 1 above Create's, as Forever's (forever-expert
+    -- 1f section 1: 512 vs 511).
+    if not Anchored(prompt, "BOTTOMRIGHT", page, "BOTTOMRIGHT", -9, cy) then
+        prompt:ClearAllPoints()
+        prompt:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -9, cy)
+    end
     SaveAnchors(create)
-    if not Anchored(create, "BOTTOMRIGHT", page, "BOTTOMRIGHT", -96, cy) then
+    -- Create 6 left of the prompt's glyph (Forever measured 6.3, 1f section 1).
+    if not Anchored(create, "BOTTOMRIGHT", prompt, "BOTTOMLEFT", -6, 0) then
         create:ClearAllPoints()
-        create:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", -96, cy)
+        create:SetPoint("BOTTOMRIGHT", prompt, "BOTTOMLEFT", -6, 0)
     end
     SaveAnchors(createAll)
     -- Create All 6 left of Create (forever-expert 1f section 1).

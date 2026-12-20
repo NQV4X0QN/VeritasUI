@@ -245,6 +245,10 @@ end
 -- { atlas, x, y, x1, y1 (frame offsets), cut, edge (corner pieces, art px) }
 local WINDOW_GLOW = { "gamepad-uiframemetal-focus", -12.9, 8.4, 11.4, -9.9, 48, 48 }
 local MENU_GLOW = { "gamepad-menuproxy-focus-prototype", -17, 17, 17, -17, 50, 50 }   -- line at 32 art px = 16
+-- The stack split window: Forever's own offsets for the same atlas (StackSplitFrame.lua:92-106 StartFocus, measured
+-- in Forever, forever-expert 1f section 2); StackSplitFrame.lua is identical in Retail, the XML layout the same.
+local SPLIT_GLOW = { "gamepad-uiframemetal-focus", 2, 1, 2, 4, 48, 48 }
+local SPLIT_GLOW_MULTI = { "gamepad-uiframemetal-focus", 2, 3, 2, 13, 48, 48 }
 local ART = "Interface\\AddOns\\VeritasUI_Gamepad\\Art\\"
 local RING_LINE, RING_OUTER = 62.25, 92  -- art px: the ring's line radius, and the radius the ring file spans
 local GLOW_TINT = { 0.98, 0.98, 0.81 }
@@ -264,6 +268,7 @@ end
 local function GlowSpec(w)
     if NS.navMenus and NS.navMenus[w] then return MENU_GLOW end
     if (w:GetName() or ""):match("^StaticPopup%d$") then return end
+    if w == _G.StackSplitFrame then return w.isMultiStack and SPLIT_GLOW_MULTI or SPLIT_GLOW end
     return WINDOW_GLOW
 end
 
@@ -601,7 +606,7 @@ local function ShowGlow(w)
     glowFrame:SetFrameStrata(root:GetFrameStrata())
     glowFrame:SetFrameLevel(GlowLevel(w))
     local traced = TracedPieces(root, spec == MENU_GLOW)
-    local key = tostring(root) .. tostring(portrait) .. (portrait and portrait:GetWidth() or 0)
+    local key = tostring(root) .. tostring(spec) .. tostring(portrait) .. (portrait and portrait:GetWidth() or 0)
         .. tostring(traced ~= nil) .. (traced and TraceSig(traced) or "")
     if glowFrame.vuiKey == key and glowFrame:IsShown() then return end
     glowFrame.vuiKey = key
@@ -829,7 +834,11 @@ function NS.RefreshNavFooter(window, button, tabs, search, split)
     -- Every other traced border: the footer's left on the border's visible left edge (owner 2026-12-17: the Options
     -- window's footer jutted out past it; Forever's footer sits on its frame's edge, where Forever's outline is).
     local vx, vy = VisibleEdge(window, border)
-    if menuBg then
+    if split then
+        -- Forever's own offsets (StackSplitFrame.lua:82-90 FocusGamepad SetAnchorOffsets, measured in Forever,
+        -- forever-expert 1f section 2): the window's art does not reach its frame's bottom edge.
+        legend:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 12, window.isMultiStack and 22 or 12)
+    elseif menuBg then
         legend:SetPoint("TOPLEFT", menuBg, "BOTTOMLEFT", MENU_EDGE_LEFT, MENU_EDGE_BOTTOM)
     elseif dialogBL and not low then
         legend:SetPoint("TOPLEFT", dialogBL, "BOTTOMLEFT", DIALOG_EDGE + 6, DIALOG_EDGE - 1)
